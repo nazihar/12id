@@ -1,0 +1,7 @@
+{
+  "GHSA-f9j6-8p6x-r9j6": {
+    "package": "@sd-jwt/decode <=0.19.0 (via @animo-id/pex and @sphereon/ssi-types, dependencies of @credo-ts/core 0.7.4)",
+    "reason": "Tampered SD-JWT disclosures are dropped instead of rejected. No fixed @sd-jwt/decode exists (0.19.0 is its last release; the code moved to @owf/identity-common). Credo uses it only for SD-JWT presentation exchange, which 12iD never runs: credentials and proofs are AnonCreds over the v1 protocols. Credo's own SD-JWT code is on the fixed @sd-jwt/core 0.21.1. Recorded 2026-11-05 (implement/33, R9).",
+    "reviewBy": "2027-02-05"
+  }
+}

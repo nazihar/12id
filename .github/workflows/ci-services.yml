@@ -44,4 +44,6 @@ jobs:
       - run: npm run typecheck --workspaces --if-present
       - run: npm test --workspaces --if-present
       # What ships (review L12): dev-only tooling advisories do not block a push; run a full `npm audit` when bumping.
-      - run: npm audit --omit=dev --audit-level=high
+      # High and critical block, except the advisories audit-allowlist.json explains, each until its review date
+      # (owner's choice 2026-11-05, implement/33 R9).
+      - run: node audit-check.mjs
