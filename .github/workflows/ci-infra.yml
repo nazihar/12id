@@ -38,6 +38,7 @@ jobs:
           SECRETS_REV: ci
           ENV_DIR: /opt/12id/infra/env/staging
           GENESIS_DIR: /opt/12id/genesis
+          TAILS_DIR: /opt/12id/tails
           METRICS_DIR: /opt/12id/metrics
           METRICS_UID: '1000'
           METRICS_GID: '1000'
