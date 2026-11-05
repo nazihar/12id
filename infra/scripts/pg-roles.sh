@@ -149,7 +149,7 @@ SQL
   database "$c" console console
   database "$c" biometric biometric
   monitor "$c" platform_api exchange_gate_events exchange_gates webhook_deliveries wallets idempotency_keys
-  monitor "$c" agent_service outbox tenants          # review M16: outbox lag
+  monitor "$c" agent_service outbox tenants revocation_registries revocation_allocations ledger_objects  # review M16 outbox lag; implement/32 revocation
   monitor "$c" endorser_service endorsement_audit    # review M16: refusals and ledger-write pressure
   echo "agent-postgres: roles and ownership applied"
 }

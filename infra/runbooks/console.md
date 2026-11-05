@@ -87,7 +87,7 @@ password?** or an operator sends a new one from the row's **Send password link**
   read-only. Role changes and removals apply on the member's next request.
 - **Custom roles** (implement/26). Owners make their own from **Roles** (`/t/<slug>/roles`): a name, a
   description and the actions it allows (Manage people, Manage integration, Manage setup, Erase
-  personal data, Export, Approve changes; everyone sees every page). Clone a built-in role to start
+  personal data, Revoke and suspend credentials, Export, Approve changes; everyone sees every page). Clone a built-in role to start
   from it. At most 20 per organisation; a role somebody holds, or a pending invitation names, cannot
   be deleted. Where approvals are on, creating, changing and deleting a role waits for a second person.
   platform-api only ever sees the nearest built-in role (owner, admin or member) as a ceiling.
@@ -166,7 +166,8 @@ password?** or an operator sends a new one from the row's **Send password link**
 - **Approval by a second person** (implement/22 C17–C19). An organisation's owner or admin switches it
   on from Approvals in the portal (it needs two people with one of those roles); from then on a fixed
   list of changes waits until someone other than the person who asked approves it. The list is on
-  the page; what only closes access (revoke, remove, disable) never waits. A request expires after 7
+  the page; what only closes access (revoke, remove, disable, and suspending or revoking a credential)
+  never waits, while reinstating a suspended credential does (implement/32). A request expires after 7
   days. Switching it off is itself a change that waits. For operator accounts (add, change role,
   re-enable) the switch is `OPERATOR_APPROVALS=on` in the environment file, then `deploy.sh platform`; have
   two operators first, because nobody approves their own request. If a deployment is left with one

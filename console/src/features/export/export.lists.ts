@@ -71,6 +71,8 @@ export const TENANT_EXPORTS = {
       text('External id', (row) => row.externalId),
       text('State', (row) => row.state),
       text('Face check', (row) => faceCheck(row.biometric)),
+      // implement/32: what verifiers see, or the change on its way; empty when not revocable.
+      text('Revocation', (row) => row.revocation?.status ?? null),
       text('Credential definition', (row) => row.credentialDefinitionId),
       text('Error', (row) => row.errorMessage),
       text('Exchange id', (row) => row.id),

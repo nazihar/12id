@@ -60,6 +60,9 @@ export const tenantStatsView = z.object({
     /** Issued credentials whose `expiresOn` date falls within the next 30 days. */
     expiringCredentials: z.number().int(),
     expiredCredentials: z.number().int(),
+    /** Issued credentials revoked or suspended on the ledger (implement/32, MTB row 6.92). */
+    revokedCredentials: z.number().int(),
+    suspendedCredentials: z.number().int(),
     walletsNeverConnected: z.number().int(),
   }),
   series: z.array(seriesPoint),
@@ -191,6 +194,15 @@ const expiryCounts = async (db: Database, tenantId: string) => {
   return { expiring: Number(result.rows[0]?.expiring ?? 0), expired: Number(result.rows[0]?.expired ?? 0) }
 }
 
+/** Issued credentials by what the ledger shows (implement/32); `revocation` is null for non-revocable ones. */
+const revocationCounts = async (db: Database, tenantId: string) => {
+  const result = await db.execute<{ revoked: number; suspended: number }>(sql`
+    select (count(*) filter (where revocation = 'revoked'))::int as revoked,
+           (count(*) filter (where revocation = 'suspended'))::int as suspended
+    from credentials where tenant_id = ${tenantId} and revocation is not null and state in ('credential-issued', 'done')`)
+  return { revoked: Number(result.rows[0]?.revoked ?? 0), suspended: Number(result.rows[0]?.suspended ?? 0) }
+}
+
 const sumCounts = (counts: Record<string, number>) => Object.values(counts).reduce((total, n) => total + n, 0)
 const totals = (counts: Record<string, number>) => ({ byState: counts, total: sumCounts(counts) })
 
@@ -213,7 +225,7 @@ export const tenantStatsRoutes = (deps: { db: Database }): FastifyPluginAsyncZod
     async (request) => {
       const t = tenant(request)
       const { days } = request.query
-      const [tenantRow, activity, wallets, keys, dead, endpoint, deliveries, stuckCredentials, stuckProofs, walletsNeverConnected, expiry, series, verification] = await Promise.all([
+      const [tenantRow, activity, wallets, keys, dead, endpoint, deliveries, stuckCredentials, stuckProofs, walletsNeverConnected, expiry, series, verification, revocation] = await Promise.all([
         deps.db.select().from(tenants).where(eq(tenants.id, t.id)).then((rows) => rows[0]),
         exchangeActivityByTenant(deps.db, t.id),
         activeRevokedByTenant(deps.db, 'wallets', t.id),
@@ -229,6 +241,7 @@ export const tenantStatsRoutes = (deps: { db: Database }): FastifyPluginAsyncZod
         expiryCounts(deps.db, t.id),
         activitySeries(deps.db, days, t.id),
         verificationTotals(deps.db, days, t.id),
+        revocationCounts(deps.db, t.id),
       ])
       if (!tenantRow) throw notFound('tenant')
       const exchanges = activity.get(t.id) ?? emptyActivity()
@@ -254,7 +267,7 @@ export const tenantStatsRoutes = (deps: { db: Database }): FastifyPluginAsyncZod
           apiKeys: keys.get(t.id) ?? { active: 0, revoked: 0 },
         },
         webhook: { configured: endpoint !== null, url: endpoint?.url ?? null, deliveries: byStatus, lastDeliveredAt: lastDeliveredAt?.toISOString() ?? null, lastFailureAt: lastFailureAt?.toISOString() ?? null },
-        attention: { stuckCredentials, stuckProofs, deadDeliveries: dead.get(t.id) ?? 0, expiringCredentials: expiry.expiring, expiredCredentials: expiry.expired, walletsNeverConnected },
+        attention: { stuckCredentials, stuckProofs, deadDeliveries: dead.get(t.id) ?? 0, expiringCredentials: expiry.expiring, expiredCredentials: expiry.expired, revokedCredentials: revocation.revoked, suspendedCredentials: revocation.suspended, walletsNeverConnected },
         series,
         verification,
       }

@@ -78,6 +78,16 @@ const configSchema = z.object({
   // state (exchanges/message-purge.ts): lookups slow down with every message a tenant keeps. 0 = off.
   MESSAGE_PURGE_INTERVAL_MS: z.coerce.number().int().min(0).default(60 * 1000),
 
+  // Revocation (implement/32). Every new credential definition is revocable; its registries' tails files are
+  // written to TAILS_DIR (the edge serves it read-only) and published as `${TAILS_BASE_URL}/<hash>`. That URL is
+  // written into each registry on the ledger and can never change. Unset: credential definitions cannot be published.
+  TAILS_DIR: z.string().min(1).default('/var/lib/12id/tails'),
+  TAILS_BASE_URL: z.url().refine((url) => !url.endsWith('/'), 'TAILS_BASE_URL has no trailing slash').optional(),
+  // Slots per registry: 256 bytes of tails file each, downloaded once by every phone holding one of its credentials.
+  REVOCATION_REGISTRY_SIZE: z.coerce.number().int().min(100).max(100_000).default(10_000),
+  // How often the worker writes queued revocations to the ledger: one entry per registry per run.
+  REVOCATION_INTERVAL_MS: z.coerce.number().int().min(500).default(2_000),
+
   // Graceful shutdown (T3b): must be shorter than the container's stop grace period.
   DRAIN_DEADLINE_MS: z.coerce.number().int().positive().default(15_000),
 })

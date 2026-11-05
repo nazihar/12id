@@ -55,6 +55,7 @@ import org.hyperledger.ariesframework.oob.models.ReceiveOutOfBandInvitationConfi
 import org.hyperledger.ariesframework.proofs.messages.RequestPresentationMessage
 import org.hyperledger.ariesframework.proofs.models.AutoAcceptProof
 import org.hyperledger.ariesframework.proofs.models.ProofState
+import org.hyperledger.ariesframework.proofs.models.RevocationInterval
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
@@ -180,6 +181,27 @@ public object OneTwoId {
 
     public suspend fun credential(id: String): Credential? = withSession { s ->
         s.agent.credentialRepository.findSingleByQuery(tagQuery("credentialId", id))?.let(Mappers::credential)
+    }
+
+    /**
+     * Whether the organisation has revoked or suspended the credential, read from the ledger now (one request).
+     * A revoked credential stays in the wallet; proof requests simply stop offering it. Offline: [CredentialStatus.Unknown].
+     */
+    public suspend fun credentialStatus(id: String): CredentialStatus = withSession { s ->
+        val record = s.agent.credentialRepository.findSingleByQuery(tagQuery("credentialId", id)) ?: throw OneTwoIdException.NotFound(id)
+        val registryId = record.revocationRegistryId
+        val index = record.credentialRevocationId
+        if (registryId == null || index == null) return@withSession CredentialStatus.NotRevocable
+        val now = (System.currentTimeMillis() / 1000).toInt()
+        try {
+            val (revoked, _) = s.agent.revocationService.getRevocationStatus(index, registryId, RevocationInterval(now, now))
+            if (revoked) CredentialStatus.Revoked else CredentialStatus.Active
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            SdkLog.warn("credential status of $id could not be read from the ledger", error)
+            CredentialStatus.Unknown
+        }
     }
 
     public suspend fun pendingOffers(): List<CredentialOffer> = withSession { s ->

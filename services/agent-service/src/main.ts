@@ -24,6 +24,8 @@ import { startReconciler } from './exchanges/reconcile.ts'
 import { commandRoutes } from './http/command-routes.ts'
 import { type ReadinessReport, buildInternalApi } from './http/internal-api.ts'
 import { type EventSource, InFlightTracker, createDrain } from './lifecycle/drain.ts'
+import { type RegistryDeps, slotAllocator } from './revocation/registries.ts'
+import { startRevocationWorker } from './revocation/worker.ts'
 
 const config = loadConfig()
 const logger = createServiceLogger({ name: 'agent-service', level: config.LOG_LEVEL })
@@ -31,7 +33,17 @@ const logger = createServiceLogger({ name: 'agent-service', level: config.LOG_LE
 let draining = false
 const didcommApp = express()
 const { pool, db } = createDatabase(config.DATABASE_URL)
-const agent = await createRootAgent(config, logger, { didcommApp })
+const endorser = createEndorserClient({ baseUrl: config.ENDORSER_SERVICE_URL, token: config.ENDORSER_SERVICE_TOKEN })
+// The allocator needs the agent it is wired into; it is first called long after this assignment.
+let registryDeps: RegistryDeps | undefined
+const agent = await createRootAgent(config, logger, {
+  didcommApp,
+  allocateSlot: (input) => {
+    if (!registryDeps) throw new Error('agent-service is still starting')
+    return slotAllocator(registryDeps)(input)
+  },
+})
+registryDeps = { agent, db, endorser, endorserDid: config.ENDORSER_DID, logger, registrySize: config.REVOCATION_REGISTRY_SIZE }
 
 // Subscribe before initialize, so no inbound message is missed by the drain count or the outbox.
 const tracker = new InFlightTracker(agent.events as unknown as EventSource)
@@ -63,8 +75,7 @@ try {
   process.exit(1)
 }
 
-const endorser = createEndorserClient({ baseUrl: config.ENDORSER_SERVICE_URL, token: config.ENDORSER_SERVICE_TOKEN })
-const shared = { agent, db, endorser, endorserDid: config.ENDORSER_DID, logger }
+const shared = { ...registryDeps, tailsBaseUrl: config.TAILS_BASE_URL }
 const internalApi = buildInternalApi({
   logger,
   readiness,
@@ -73,6 +84,7 @@ const internalApi = buildInternalApi({
     onboarding: shared,
     catalogue: shared,
     exchanges: { agent, db, didcommEndpoint: config.DIDCOMM_ENDPOINT, logger, pendingCorrelations },
+    revocation: { db },
     outbox: { db },
   }),
 })
@@ -80,6 +92,7 @@ await internalApi.listen({ host: config.INTERNAL_API_HOST, port: config.INTERNAL
 const stopReconciler = startReconciler(agent, db, { ttlMs: config.RECONCILE_TTL_MS, intervalMs: config.RECONCILE_INTERVAL_MS }, logger)
 const stopOutboxPrune = startOutboxPrune(db, { retentionDays: config.OUTBOX_RETENTION_DAYS, intervalMs: config.OUTBOX_PRUNE_INTERVAL_MS }, logger)
 const stopMessagePurge = startMessagePurge(agent, db, { intervalMs: config.MESSAGE_PURGE_INTERVAL_MS }, logger)
+const stopRevocationWorker = startRevocationWorker(agent, db, { intervalMs: config.REVOCATION_INTERVAL_MS }, logger)
 
 const drain = createDrain(
   tracker,
@@ -92,6 +105,7 @@ const drain = createDrain(
       stopReconciler()
       await stopOutboxPrune()
       await stopMessagePurge()
+      await stopRevocationWorker()
       await agent.shutdown()
       stopOutbox()
       await pool.end()
@@ -116,6 +130,8 @@ logger.info(
     internalApi: `${config.INTERNAL_API_HOST}:${config.INTERNAL_API_PORT}`,
     endorserService: config.ENDORSER_SERVICE_URL,
     processMessagesConcurrently: config.PROCESS_MESSAGES_CONCURRENTLY,
+    tailsBaseUrl: config.TAILS_BASE_URL ?? null,
+    registrySize: config.REVOCATION_REGISTRY_SIZE,
   },
   'agent-service ready'
 )

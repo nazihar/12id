@@ -132,6 +132,24 @@
 		method GET
 		path /readyz
 	}
+	# Revocation tails files (implement/32): agent-service writes them into TAILS_DIR under their hash; phones
+	# download each once. The URL is written into the registry on the ledger, so it never changes, and a file
+	# never changes either. Only hash-named files; the `.incoming` directory is not reachable.
+	@tails {
+		method GET HEAD
+		path_regexp tails ^/tails/[1-9A-HJ-NP-Za-km-z]{32,64}$
+	}
+	handle @tails {
+		# Each phone fetches a file once per registry; the per-IP limit of the DIDComm route is enough here too.
+		import per_ip_limit agent_tails_per_ip {$EDGE_AGENT_LIMIT} 10s
+		# The volume is mounted at /srv/tails, so /tails/<hash> maps onto it as is.
+		root * /srv
+		# Only a file that exists is immutable: a 404 must not be cached for a year.
+		@found file
+		header @found Cache-Control "public, max-age=31536000, immutable"
+		header @found Content-Type "application/octet-stream"
+		file_server
+	}
 	handle @didcomm {
 		# A phone sends its replies here: about 8 requests in the minute it onboards and takes its
 		# first credential, up to 20 in a busy minute (measured on a phone, 2026-10-08). The default,

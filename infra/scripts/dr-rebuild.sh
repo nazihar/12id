@@ -41,6 +41,13 @@ stage_prep() {
   age -d -i "$OFFLINE" "$B/genesis.tar.gz.age" | tar -xz -C "$R/genesis"
   chmod -R a+rX "$R/genesis"
   echo "genesis: $(ls "$R/genesis" | tr '\n' ' ')"
+  # Revocation tails files (implement/32): agent-service writes there as uid 1000; backups before them have none.
+  mkdir -p "$R/tails"
+  if [ -f "$B/tails.tar.age" ]; then
+    age -d -i "$OFFLINE" "$B/tails.tar.age" | tar -x -C "$R/tails"
+    echo "tails: $(find "$R/tails" -maxdepth 1 -type f ! -name '.*' | wc -l) files, URL $(cat "$R/tails/.base-url" 2>/dev/null || echo 'not recorded')"
+  fi
+  chown -R 1000:1000 "$R/tails"
   if [ "${REHEARSAL:-}" = 1 ]; then
     local h hosts=""
     for h in CONSOLE_HOST API_HOST AGENT_HOST MEDIATOR_HOST GENESIS_HOST VDR_HOST; do hosts+=" $(setting $h)"; done
@@ -72,6 +79,12 @@ stage_restore() {
   done
   # Again: the restored objects belong to the service roles, and the monitoring grants find their tables.
   "$S/pg-roles.sh" all 2>&1 | tail -3
+  # Revocation (implement/32): a registry's next free slot rolled back with the backup, so a slot handed out
+  # after it could be handed out again, and revoking one credential would revoke both. Retire every registry that
+  # was active; issuing continues on new ones (each costs two ledger writes).
+  docker exec agent-agent-postgres-1 psql -U postgres -d agent_service -qtAc \
+    "update revocation_registries set status = 'full', updated_at = now() where status = 'active' returning tag" 2>/dev/null \
+    | wc -l | xargs -I{} echo "revocation registries retired after the restore: {}"
   echo "restore took $(( $(date +%s) - t0 ))s"
 }
 

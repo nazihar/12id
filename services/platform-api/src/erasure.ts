@@ -2,7 +2,7 @@
  * Personal-data erasure (Phase 7 H1). Scrubs, never deletes: the exchange row stays with its ids,
  * state, external id and timestamps, so lists, dashboards, the audit log and the biometric log keep
  * adding up. What goes, everywhere the platform holds it:
- *   - the mirror row's personal data: credential `attributes`, proof `disclosed` and the numbers sent for a
+ *   - the mirror row's personal data: credential `attributes` and revocation reason, proof `disclosed` and the numbers sent for a
  *     conditional face-check rule (`biometric_condition` inputs), connection `their_label`
  *     (the credential's `expires_at` stays: it is a validity date the dashboard counts);
  *   - the same values inside webhook delivery bodies (pending ones are never sent afterwards);
@@ -16,8 +16,8 @@
  * biometric-service are called before the platform marks the row, so a row marked erased is erased
  * everywhere.
  *
- * It does not touch the credential in the holder's wallet: without revocation (§12.3) it stays
- * usable until its expiry attribute passes.
+ * It does not touch the credential in the holder's wallet, and it does not revoke it: ending a credential is its
+ * own request (implement/32 decision 6). A revocable credential stays revocable after its data is erased.
  */
 import { and, eq, inArray, isNull, lt, or, sql } from 'drizzle-orm'
 import type { Logger as PinoLogger } from 'pino'
@@ -69,6 +69,10 @@ export function redactBody(body: string, mask: string | null = null): string {
     if (!value || typeof value !== 'object') return value
     return Object.fromEntries(
       Object.entries(value as Record<string, unknown>).map(([key, inner]) => {
+        // A revocation's reason can name the person; other `reason` fields (gate outcomes) are not personal.
+        if (key === 'revocation' && inner && typeof inner === 'object' && !Array.isArray(inner) && (inner as { reason?: unknown }).reason != null) {
+          return [key, { ...(inner as Record<string, unknown>), reason: mask === null ? null : mask }]
+        }
         if (!PERSONAL_FIELDS.has(key) || inner === null) return [key, walk(inner)]
         return [key, mask === null ? null : maskValue(inner, mask)]
       })
@@ -125,7 +129,7 @@ export async function scrubExchanges(deps: ErasureDeps, tenant: ErasureTenant, k
   for (const gate of gates) await deps.biometric!.eraseCheck(gate.checkId)
 
   await deps.db.transaction(async (tx) => {
-    const personal = kind === 'credential' ? { attributes: null } : { disclosed: null, biometricCondition: CONDITION_WITHOUT_INPUTS }
+    const personal = kind === 'credential' ? { attributes: null, revocationReason: null } : { disclosed: null, biometricCondition: CONDITION_WITHOUT_INPUTS }
     await tx.update(table).set({ ...personal, erasedAt: now, erasedBy }).where(and(eq(table.tenantId, tenant.id), inArray(table.recordId, recordIds), isNull(table.erasedAt)))
     if (gates.length > 0) {
       const gateIds = gates.map((g) => g.id)

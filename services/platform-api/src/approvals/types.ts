@@ -299,6 +299,23 @@ export const APPROVAL_TYPES = {
     },
   },
 
+  // --- credentials (implement/32) ------------------------------------------------------------------
+  // Revoke and suspend only close access, so they are never held (the rule above). Reinstate reopens a suspended
+  // credential: it waits for a second person (owner, 2026-11-03). The customer's backend can still reinstate with its
+  // API key, as it can erase.
+  'credential.reinstate': {
+    label: 'Reinstate a suspended credential',
+    executor: 'platform',
+    apply: 'on_approval',
+    // Who may press the button is the console's "Revoke and suspend credentials" action; any member role may hold it.
+    roles: ['owner', 'admin', 'member'],
+    subject: (call) => `credential:${call.params.id ?? ''}`,
+    summary: (call) => {
+      const reason = body<{ reason?: string } | null>(call)?.reason
+      return `Reinstate the suspended credential ${call.params.id ?? ''}${reason ? `: ${reason}` : ''}`
+    },
+  },
+
   // --- console actions: operator accounts (no tenant) ----------------------------------------------
   'operator.invite': {
     label: 'Add an operator account',

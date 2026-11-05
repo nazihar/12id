@@ -33,7 +33,7 @@ export function tenantAttentionItems(stats: TenantDashboard, links: TenantDashbo
     { key: 'dead-deliveries', label: 'Dead webhook deliveries', detail: 'Gave up after every retry; retry them once the endpoint is fixed.', count: a.deadDeliveries, level: 'critical', ...links.webhooks },
     { key: 'stuck-credentials', label: 'Credential exchanges stuck for over a day', detail: 'The holder never answered; re-offer on a new exchange.', count: a.stuckCredentials, level: 'warning', ...links.exchanges },
     { key: 'stuck-proofs', label: 'Proof exchanges stuck for over a day', detail: 'No presentation arrived; request again.', count: a.stuckProofs, level: 'warning', ...links.exchanges },
-    { key: 'expiring-credentials', label: 'Credentials expiring within 30 days', detail: 'Credentials cannot be revoked; re-issue before their expiresOn date passes.', count: a.expiringCredentials, level: 'warning', ...links.exchanges },
+    { key: 'expiring-credentials', label: 'Credentials expiring within 30 days', detail: 'Verifiers refuse a credential once its expiresOn date passes; re-issue before then.', count: a.expiringCredentials, level: 'warning', ...links.exchanges },
     { key: 'expired-credentials', label: 'Credentials already expired', detail: 'Verifiers refuse them; re-issue if the holder still needs one.', count: a.expiredCredentials, level: 'warning', ...links.exchanges },
     { key: 'wallets-never-connected', label: 'Wallets that never reached the mediator', detail: 'Created over a day ago with no mediator connection; usually a token that never reached the app.', count: a.walletsNeverConnected, level: 'warning', ...links.wallets },
   ]
@@ -48,7 +48,13 @@ export function TenantDashboardBody({ stats, links }: { stats: TenantDashboard; 
     <div className="space-y-4">
       <StatGrid>
         <StatTile testId="stat-connections" label="Connections" value={totals.connections.byState.completed ?? 0} sub={`${inFlight(totals.connections.byState, CONNECTION_OUTCOMES)} in progress · ${totals.connections.total} total`} />
-        <StatTile testId="stat-credentials" label="Credentials issued" value={totals.credentials.byState.done ?? 0} sub={`${inFlight(totals.credentials.byState, EXCHANGE_OUTCOMES)} in flight · ${totals.credentials.total} exchanges`} />
+        <StatTile
+          testId="stat-credentials"
+          label="Credentials issued"
+          value={totals.credentials.byState.done ?? 0}
+          // Issued, revoked, suspended and expired together (implement/32, MTB row 6.92).
+          sub={`${stats.attention.revokedCredentials} revoked · ${stats.attention.suspendedCredentials} suspended · ${stats.attention.expiredCredentials} expired · ${inFlight(totals.credentials.byState, EXCHANGE_OUTCOMES)} in flight`}
+        />
         <StatTile testId="stat-proofs" label="Proofs verified" value={totals.proofs.verified} sub={`${totals.proofs.failed} failed · ${inFlight(totals.proofs.byState, EXCHANGE_OUTCOMES)} in flight`} />
         <StatTile testId="stat-wallets" label="Active wallets" value={totals.wallets.active} sub={`${totals.wallets.revoked} revoked · ${totals.apiKeys.active} active API keys`} />
       </StatGrid>

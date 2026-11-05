@@ -45,6 +45,19 @@ records; `agent_service` maps them (tenants, catalogue, outbox). **Restore both 
   invitation.
 - The outbox resumes from the restored `outbox_cursor`; platform-api may receive events it already has
   (idempotent by id).
+- **Revocation (implement/32):** restore `tails.tar.age` from the same backup (the registries' private keys
+  are in `agent_root`, their files in the tails archive). The ledger is never rolled back:
+  - A revocation **written** to the ledger after the backup stays in force. Its row in `revocation_allocations`
+    comes back as pending or not asked for. Ask for it again (`POST /v1/credentials/{id}/revoke`): the worker
+    compares with the ledger, writes nothing, and reports it.
+  - A registry **created** after the backup is on the ledger, but its private key is lost: nothing more can be
+    issued or revoked on it. Credentials already issued from it stay valid until they expire. The next offer
+    starts a new registry.
+  - **Slots handed out after the backup would be handed out again.** `next_index` rolls back, so a new
+    credential could get the slot of one issued after the backup; revoking either would revoke both. So every
+    registry that was active is retired: `dr-rebuild.sh restore` does it, and after restoring `agent_service` by
+    hand run `UPDATE revocation_registries SET status = 'full' WHERE status = 'active'` before agent-service
+    starts. Issuing continues on new registries.
 
 ## The mediator queue
 `message_pickup.queued_message` holds still-encrypted messages waiting for a poll. Restoring an old copy

@@ -5,6 +5,9 @@ import type { ApiKeySearch, CatalogueSearch, DeliverySearch, ExchangeSearch, Wal
 
 export const exchangeQueryParams = (search: ExchangeSearch) => ({ ...pageParams(search), ...createdParams(search), state: search.state })
 
+/** The credentials list also filters by revocation (implement/32). */
+export const credentialQueryParams = (search: ExchangeSearch) => ({ ...exchangeQueryParams(search), revocation: search.revocation })
+
 export const walletQueryParams = (search: WalletSearch) => ({ ...pageParams(search), ...createdParams(search), status: search.status })
 
 export const deliveryQueryParams = (search: DeliverySearch) => ({ ...pageParams(search), ...createdParams(search), status: search.status, eventType: search.eventType })

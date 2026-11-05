@@ -4,10 +4,13 @@ import anoncreds_uniffi.Credential
 import anoncreds_uniffi.CredentialRevocationState
 import anoncreds_uniffi.Prover
 import anoncreds_uniffi.RevocationRegistryDefinition
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import org.hyperledger.ariesframework.agent.Agent
+import org.hyperledger.ariesframework.agent.AgentHttpClient
 import org.hyperledger.ariesframework.proofs.models.IndyCredentialInfo
 import org.hyperledger.ariesframework.proofs.models.PartialProof
 import org.hyperledger.ariesframework.proofs.models.ProofRequest
@@ -18,7 +21,6 @@ import org.hyperledger.ariesframework.proofs.models.RevocationStatusList
 import org.hyperledger.ariesframework.util.concurrentForEach
 import org.slf4j.LoggerFactory
 import java.io.File
-import java.net.URL
 
 private enum class ReferentType {
     Attribute,
@@ -203,19 +205,11 @@ class RevocationService(val agent: Agent) {
             tailsFolder.mkdir()
         }
 
-        val tailsFile = File(tailsFolder, revocationRegistryDefinition.tailsHash())
-        if (!tailsFile.exists()) {
-            val tailsLocation = revocationRegistryDefinition.tailsLocation()
-            logger.debug("Downloading tails file from: $tailsLocation")
-            val url = if (tailsLocation.startsWith("http")) {
-                URL(tailsLocation)
-            } else {
-                File(tailsLocation).toURI().toURL()
-            }
-            val tailsData = url.readBytes()
-            tailsFile.writeBytes(tailsData)
+        // 12id fork change (F12): the framework's client, a size limit and the hash check (TailsFile).
+        val tailsHash = revocationRegistryDefinition.tailsHash()
+        val tailsLocation = revocationRegistryDefinition.tailsLocation()
+        return withContext(Dispatchers.IO) {
+            TailsFile.fetch(AgentHttpClient.client, tailsLocation, tailsHash, File(tailsFolder, tailsHash))
         }
-
-        return tailsFile
     }
 }

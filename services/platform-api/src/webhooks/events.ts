@@ -10,7 +10,7 @@ import { eq } from 'drizzle-orm'
 import type { Database } from '../db/client.ts'
 import { webhookDeliveries, webhookEndpoints } from '../db/schema.ts'
 
-export const EVENT_TYPES = ['connection.state_changed', 'credential.state_changed', 'proof.state_changed', 'wallet.sync_requested', 'biometric.check_completed', 'record.erased'] as const
+export const EVENT_TYPES = ['connection.state_changed', 'credential.state_changed', 'proof.state_changed', 'credential.revocation_changed', 'wallet.sync_requested', 'biometric.check_completed', 'record.erased'] as const
 export type EventType = (typeof EVENT_TYPES)[number]
 
 export interface EventEnvelope {
@@ -40,7 +40,7 @@ export function outboxEventId(outboxRowId: number): string {
 /** The exchange an event is about, stored on the delivery so an erasure can find it (Phase 7 H1). */
 export function eventRecord(type: EventType, data: Record<string, unknown>): { recordType: string; recordId: string } | null {
   const str = (value: unknown) => (typeof value === 'string' ? value : null)
-  if (type.endsWith('.state_changed')) {
+  if (type.endsWith('.state_changed') || type === 'credential.revocation_changed') {
     const id = str(data.id)
     return id ? { recordType: type.split('.')[0]!, recordId: id } : null
   }

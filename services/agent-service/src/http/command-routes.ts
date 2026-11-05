@@ -32,6 +32,10 @@ import {
 import { type OnboardingDeps, createTenantRecord, onboardTenant } from '../tenants/onboarding.ts'
 import { EndorsementRefusedError } from '../endorser/endorser-client.ts'
 import { type OutboxDeps, outboxRoutes } from './outbox-routes.ts'
+import { REVOCATION_OPS, RevocationError, getRevocation, requestRevocationChange } from '../revocation/changes.ts'
+import { registryUsage } from '../revocation/registries.ts'
+import { REVOCATION_STATUSES } from '../db/schema.ts'
+import type { Database } from '../db/client.ts'
 import { credentialValuesSchema } from '@12id/credo-base/credential-values.ts'
 import { WireIdentifierError } from '@12id/credo-base/ids.ts'
 
@@ -40,6 +44,7 @@ export interface CommandDeps {
   catalogue: CatalogueDeps
   exchanges: ExchangeDeps
   outbox: OutboxDeps
+  revocation: { db: Database }
 }
 
 const tenantParams = z.object({ tenantId: z.string().min(1) })
@@ -56,13 +61,36 @@ const ledgerObjectView = z.object({
   qualifiedId: z.string().nullable(),
   unqualifiedId: z.string().nullable(),
   lastError: z.string().nullable(),
+  revocable: z.boolean(),
 })
-const catalogueItemView = ledgerObjectView.extend({ schemaObjectId: z.string().nullable(), attributes: z.array(z.string()).nullable() })
+const registryView = z.object({ tag: z.string(), status: z.string(), size: z.number().int(), used: z.number().int(), lastError: z.string().nullable() })
+const catalogueItemView = ledgerObjectView.extend({
+  schemaObjectId: z.string().nullable(),
+  attributes: z.array(z.string()).nullable(),
+  /** Revocable cred defs only: their registries, oldest first (implement/32). */
+  registries: z.array(registryView).nullable(),
+})
+const revocationView = z.object({
+  credentialExchangeId: z.string(),
+  status: z.enum(REVOCATION_STATUSES),
+  ledgerStatus: z.enum(REVOCATION_STATUSES),
+  pending: z.boolean(),
+  ledgerTimestamp: z.number().int().nullable(),
+  revocationRegistryId: z.string(),
+  index: z.number().int(),
+})
+
+/** Attaches each revocable cred def's registries to catalogue items. */
+async function withRegistries<T extends { id: string; kind: string; revocable: boolean }>(db: Database, items: T[]) {
+  const usage = await registryUsage(db, items.filter((i) => i.kind === 'credential_definition' && i.revocable).map((i) => i.id))
+  return items.map((item) => ({ ...item, registries: item.revocable ? (usage.get(item.id) ?? []) : null }))
+}
 
 export const commandRoutes = (deps: CommandDeps): FastifyPluginAsyncZod => async (app) => {
   // Map domain errors to status codes; everything else stays a generic 500 (internalApiErrorHandler).
   app.setErrorHandler((error: unknown, request, reply) => {
     if (error instanceof ExchangeError) return reply.code(error.status).send({ error: 'exchange', reason: error.message })
+    if (error instanceof RevocationError) return reply.code(error.status).send({ error: 'revocation', reason: error.message })
     const validation = (error as { validation?: unknown; message?: string }).validation
     if (error instanceof ExchangeInputError || error instanceof WireIdentifierError || validation) {
       return reply.code(400).send({ error: 'bad_request', reason: (error as Error).message })
@@ -106,7 +134,7 @@ export const commandRoutes = (deps: CommandDeps): FastifyPluginAsyncZod => async
   )
 
   app.get('/tenants/:tenantId/catalogue', { schema: { params: tenantParams, response: { 200: z.array(catalogueItemView) } } }, async (request) =>
-    listCatalogue(deps.catalogue.db, request.params.tenantId)
+    withRegistries(deps.catalogue.db, await listCatalogue(deps.catalogue.db, request.params.tenantId))
   )
 
   // One kind, paged, newest first (Phase 4 C9). The unpaged route above stays for lookups that need everything.
@@ -125,7 +153,10 @@ export const commandRoutes = (deps: CommandDeps): FastifyPluginAsyncZod => async
         response: { 200: z.object({ items: z.array(catalogueItemView), total: z.number().int(), page: z.number().int(), pageSize: z.number().int() }) },
       },
     },
-    async (request) => listCataloguePage(deps.catalogue.db, request.params.tenantId, request.query)
+    async (request) => {
+      const page = await listCataloguePage(deps.catalogue.db, request.params.tenantId, request.query)
+      return { ...page, items: await withRegistries(deps.catalogue.db, page.items) }
+    }
   )
 
   app.post(
@@ -224,6 +255,16 @@ export const commandRoutes = (deps: CommandDeps): FastifyPluginAsyncZod => async
   )
   app.post('/tenants/:tenantId/proofs/:id/abandon', { schema: { params: exchangeParams, body: abandonBody, response: { 200: transition, 404: errorBody } } }, async (request) =>
     abandonExchange(deps.exchanges, request.params.tenantId, 'proof', request.params.id, request.body.reason)
+  )
+
+  // --- revocation (implement/32): queued here, written to the ledger by the worker -----
+  app.get('/tenants/:tenantId/credentials/:id/revocation', { schema: { params: exchangeParams, response: { 200: revocationView, 404: errorBody } } }, async (request) =>
+    getRevocation(deps.revocation.db, request.params.tenantId, request.params.id)
+  )
+  app.post(
+    '/tenants/:tenantId/credentials/:id/revocation',
+    { schema: { params: exchangeParams, body: z.object({ op: z.enum(REVOCATION_OPS) }), response: { 202: revocationView, 404: errorBody, 409: errorBody } } },
+    async (request, reply) => reply.code(202).send(await requestRevocationChange(deps.revocation.db, request.params.tenantId, request.params.id, request.body.op))
   )
 
   // --- erasure (Phase 7 H1): finished exchanges and connections --------------------

@@ -14,6 +14,7 @@ import { StateBadge } from '@/components/state-badge'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import type { Eraser } from '@/features/tenant-data/data-protection'
+import type { Revoker } from '@/features/tenant-data/revocation'
 import { type BiometricLogLoader, ExchangeLists } from '@/features/tenant-data/panels'
 import { formatDateTime } from '@/lib/format'
 import { type PageSize, isFiltered, pagingFor, resetFor } from '@/lib/list-search'
@@ -36,6 +37,7 @@ export function CustomerBody({
   fetching,
   loadBiometricLog,
   eraser,
+  revoker,
 }: {
   activity: CustomerActivity
   records: CustomerRecords
@@ -45,6 +47,8 @@ export function CustomerBody({
   loadBiometricLog: BiometricLogLoader
   /** Omit when the viewer may not erase personal data. */
   eraser?: Eraser
+  /** implement/32: omit when the viewer may not revoke, suspend or reinstate credentials. */
+  revoker?: Revoker
 }) {
   const { credentials, proofs, faceChecks, wallets, connection } = activity
   const tab = search.tab ?? 'credentials'
@@ -133,7 +137,7 @@ export function CustomerBody({
           }
         />
       ) : (
-        <ExchangeLists data={records} search={{ ...search, tab: records.tab }} onSearch={({ tab: _tab, q: _q, ...patch }) => onSearch(patch)} fetching={fetching} loadBiometricLog={loadBiometricLog} eraser={eraser} showTabs={false} searchBox={false} />
+        <ExchangeLists data={records} search={{ ...search, tab: records.tab }} onSearch={({ tab: _tab, q: _q, ...patch }) => onSearch(patch)} fetching={fetching} loadBiometricLog={loadBiometricLog} eraser={eraser} revoker={revoker} showTabs={false} searchBox={false} />
       )}
     </div>
   )

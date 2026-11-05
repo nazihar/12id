@@ -80,6 +80,7 @@ internal object Mappers {
             credentialDefinitionId = record.credentialDefinitionId,
             attributes = attributes,
             expiresAtEpochSeconds = expiresAt(attributes),
+            revocable = record.revocationRegistryId != null,
         )
     }
 

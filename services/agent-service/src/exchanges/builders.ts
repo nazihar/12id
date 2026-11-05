@@ -2,6 +2,8 @@
  * Pure builders for v1 offers and proof requests, so the wire-level rules are unit-tested:
  *   - only unqualified cred def ids (4-init §2.7.2);
  *   - attributes exactly match the schema, as strings (4-init §5.2);
+ *   - every proof request asks for non-revocation as of now, with `from` (implement/33 R0: without it a holder
+ *     can prove on the status list from before its revocation);
  *   - every schema carries `expiresOn` (YYYYMMDD, UTC), and every proof request checks it is not past (4-init §4.7).
  */
 import { assertWireCredentialDefinitionId } from '@12id/credo-base/ids.ts'
@@ -76,11 +78,20 @@ export interface IndyProofRequest {
   version: string
   requested_attributes: Record<string, { names: string[]; restrictions: Array<{ cred_def_id: string }> }>
   requested_predicates: Record<string, { name: string; p_type: '>=' | '>' | '<=' | '<'; p_value: number; restrictions: Array<{ cred_def_id: string }> }>
+  /** Applies to revocable credentials only; a non-revocable one answers regardless (33 R0). */
+  non_revoked: { from: number; to: number }
 }
 
 export function buildProofRequest(name: string, groups: ProofGroupInput[], nowSeconds: number): IndyProofRequest {
   if (groups.length === 0) throw new ExchangeInputError('a proof request needs at least one group')
-  const request: IndyProofRequest = { name, version: '1.0', requested_attributes: {}, requested_predicates: {} }
+  const request: IndyProofRequest = {
+    name,
+    version: '1.0',
+    requested_attributes: {},
+    requested_predicates: {},
+    // Mandatory and not removable, like the expiry predicate: from = to = now (RFC 0441).
+    non_revoked: { from: nowSeconds, to: nowSeconds },
+  }
 
   for (const group of groups) {
     if (!/^[A-Za-z_][A-Za-z0-9_]{0,63}$/.test(group.key)) throw new ExchangeInputError(`invalid group key ${group.key}`)

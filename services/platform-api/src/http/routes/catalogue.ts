@@ -46,10 +46,16 @@ export const credentialDefinitionView = z.object({
   credentialDefinitionId: z.string().nullable(),
   qualifiedId: z.string().nullable(),
   lastError: z.string().nullable(),
+  /** Credentials of this definition can be revoked and suspended (every definition published since implement/32). */
+  revocable: z.boolean(),
+  /** Revocable definitions: their revocation registries, oldest first. A definition issues while one is `active` with room. */
+  registries: z
+    .array(z.object({ tag: z.string(), status: z.string(), size: z.number().int().describe('Slots; size - 1 credentials.'), used: z.number().int(), lastError: z.string().nullable() }))
+    .nullable(),
 })
 
 export const toSchemaView = (o: AgentLedgerObject) => ({ id: o.id, name: o.name, version: o.version, attributes: o.attributes ?? null, status: o.status, schemaId: o.unqualifiedId, qualifiedId: o.qualifiedId, lastError: o.lastError })
-export const toCredentialDefinitionView = (o: AgentLedgerObject) => ({ id: o.id, schemaId: o.schemaObjectId ?? null, schemaName: o.name, schemaVersion: o.version, tag: o.tag, status: o.status, credentialDefinitionId: o.unqualifiedId, qualifiedId: o.qualifiedId, lastError: o.lastError })
+export const toCredentialDefinitionView = (o: AgentLedgerObject) => ({ id: o.id, schemaId: o.schemaObjectId ?? null, schemaName: o.name, schemaVersion: o.version, tag: o.tag, status: o.status, credentialDefinitionId: o.unqualifiedId, qualifiedId: o.qualifiedId, lastError: o.lastError, revocable: o.revocable ?? false, registries: o.registries ?? null })
 
 /** Accepts the catalogue id or the unqualified ledger id of a published credential definition. */
 export async function resolveCredentialDefinition(agent: AgentClient, tenant: TenantContext, idOrLedgerId: string): Promise<AgentLedgerObject> {
@@ -75,7 +81,7 @@ export const catalogueRoutes = (deps: CatalogueDeps): FastifyPluginAsyncZod => a
       schema: {
         tags: writeTags,
         summary: 'Publish a schema',
-        description: 'Attributes are strings on the wire (no nested values, no native numbers). `expiresOn` (the expiry date as `YYYYMMDD`, UTC) is mandatory: v1 has no revocation, so every credential carries an expiry that every proof request checks. An attribute named `id` is refused: wallets treat it as the credential subject\'s identifier and cannot store the credential.',
+        description: 'Attributes are strings on the wire (no nested values, no native numbers). `expiresOn` (the expiry date as `YYYYMMDD`, UTC) is mandatory: every credential carries an expiry that every proof request checks, also for verifiers that never read the ledger (revocation comes on top). An attribute named `id` is refused: wallets treat it as the credential subject\'s identifier and cannot store the credential.',
         body: z.object({
           name: z.string().min(1).max(200),
           version: z.string().regex(/^\d+(\.\d+){0,2}$/, 'version like 1.0'),
@@ -123,7 +129,7 @@ export const catalogueRoutes = (deps: CatalogueDeps): FastifyPluginAsyncZod => a
       schema: {
         tags: writeTags,
         summary: 'Publish a credential definition',
-        description: 'Published without revocation support (v1 decision, cannot be changed later for this definition).',
+        description: 'Published with revocation support: its credentials can be revoked and suspended (`/v1/credentials/{id}/revoke`). Returns once its first revocation registry is on the ledger, so it can issue at once. A definition published before revocation existed stays non-revocable; publish a new one (another tag) next to it and list both in your proof templates while credentials are issued again.',
         body: z.object({ schemaId: z.uuid(), tag: z.string().regex(/^[A-Za-z0-9_-]{1,32}$/).default('default') }),
         response: { 201: credentialDefinitionView, ...held, 400: errorBody, 403: errorBody, 404: errorBody, 409: errorBody, 422: errorBody },
       },

@@ -16,6 +16,13 @@ describe('tenant roles', () => {
     for (const role of ['owner', 'admin'] as const) expect(tenantRoles[role].authorize({ exchange: ['erase'], retention: ['update'] }).success).toBe(true)
   })
 
+  it('lets owners and admins revoke, suspend and reinstate credentials; members not (implement/32)', () => {
+    for (const role of ['owner', 'admin'] as const) expect(tenantRoles[role].authorize({ credential: ['revoke'] }).success).toBe(true)
+    expect(tenantRoles.member.authorize({ credential: ['revoke'] }).success).toBe(false)
+    expect(canDo(permissionsForActions(['revoke']), { credential: ['revoke'] })).toBe(true)
+    expect(canDo(permissionsForActions(['erase']), { credential: ['revoke'] })).toBe(false)
+  })
+
   it('keeps members read-only', () => {
     const requests: TenantRequest[] = [{ apiKey: ['create'] }, { webhook: ['update'] }, { catalogue: ['publish'] }, { template: ['create'] }, { exchange: ['create'] }, { exchange: ['erase'] }, { retention: ['update'] }, { member: ['delete'] }, { invitation: ['create'] }]
     for (const request of requests) expect(tenantRoles.member.authorize(request).success).toBe(false)

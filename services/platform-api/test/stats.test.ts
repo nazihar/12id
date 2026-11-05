@@ -102,7 +102,7 @@ describe('dashboard stats', { skip: db ? false : 'no test database' }, () => {
     assert.ok(stats.webhook.lastDeliveredAt)
     assert.ok(stats.webhook.lastFailureAt)
     // k5 is stuck (offer-sent, 2 days old); k6 is fresh. p3 is fresh; Globex's p4 is another tenant's.
-    assert.deepEqual(stats.attention, { stuckCredentials: 1, stuckProofs: 0, deadDeliveries: 1, expiringCredentials: 1, expiredCredentials: 1, walletsNeverConnected: 1 })
+    assert.deepEqual(stats.attention, { stuckCredentials: 1, stuckProofs: 0, deadDeliveries: 1, expiringCredentials: 1, expiredCredentials: 1, revokedCredentials: 0, suspendedCredentials: 0, walletsNeverConnected: 1 })
   })
 
   it('returns exactly `days` series points, oldest first, with zero days present', async () => {
@@ -166,7 +166,7 @@ describe('dashboard stats', { skip: db ? false : 'no test database' }, () => {
     const text = plan.rows.map((r) => r['QUERY PLAN']).join('\n')
     // A tiny table may still be seq-scanned; only assert the index exists.
     const indexes = await db!.db.execute<{ indexname: string }>(sql`select indexname from pg_indexes where tablename in ('connections', 'credentials', 'proofs') and indexname like '%tenant_%_idx'`)
-    assert.deepEqual(indexes.rows.map((r) => r.indexname).sort(), ['connections_tenant_created_idx', 'connections_tenant_state_created_idx', 'credentials_tenant_created_idx', 'credentials_tenant_expires_idx', 'credentials_tenant_state_created_idx', 'proofs_tenant_created_idx', 'proofs_tenant_state_created_idx'])
+    assert.deepEqual(indexes.rows.map((r) => r.indexname).sort(), ['connections_tenant_created_idx', 'connections_tenant_state_created_idx', 'credentials_tenant_created_idx', 'credentials_tenant_expires_idx', 'credentials_tenant_revocation_idx', 'credentials_tenant_state_created_idx', 'proofs_tenant_created_idx', 'proofs_tenant_state_created_idx'])
     assert.ok(text.length > 0)
   })
 })

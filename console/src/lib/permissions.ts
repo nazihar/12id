@@ -30,6 +30,8 @@ export const tenantStatements = {
   template: ['create', 'update', 'delete'],
   // Phase 7 H1: erase an exchange's or a connection's personal data.
   exchange: ['create', 'erase'],
+  // implement/32: revoke, suspend and reinstate issued credentials (reinstate waits for a second person when approvals are on).
+  credential: ['revoke'],
   // Phase 6: the biometric provider, the switch and every biometric policy (default, cred def, template).
   biometrics: ['update'],
   // Phase 7 H1: the tenant's retention period.
@@ -49,6 +51,8 @@ const consoleResources = {
   template: ['create', 'update', 'delete'],
   // Phase 7 H1: erase an exchange's or a connection's personal data.
   exchange: ['create', 'erase'],
+  // implement/32: revoke, suspend and reinstate issued credentials (reinstate waits for a second person when approvals are on).
+  credential: ['revoke'],
   // Phase 6: the biometric provider, the switch and every biometric policy (default, cred def, template).
   biometrics: ['update'],
   // Phase 7 H1: the tenant's retention period.
@@ -111,6 +115,7 @@ export const PORTAL_ACTIONS = [
   { key: 'integration', label: 'Manage integration', help: 'API keys, the webhook and connection invitations.', statements: { apiKey: ['create', 'revoke'], webhook: ['update', 'rotate', 'retry'], exchange: ['create'] } },
   { key: 'setup', label: 'Manage setup', help: 'Catalogue, proof templates, face checks, data periods and the approvals switch.', statements: { organization: ['update'], catalogue: ['publish', 'deprecate'], template: ['create', 'update', 'delete'], biometrics: ['update'], retention: ['update'], approval: ['configure'] } },
   { key: 'erase', label: 'Erase personal data', help: "Erase an exchange's or a connection's personal data.", statements: { exchange: ['erase'] } },
+  { key: 'revoke', label: 'Revoke and suspend credentials', help: 'Revoke, suspend and reinstate issued credentials. Reinstating waits for a second person when approvals are on.', statements: { credential: ['revoke'] } },
   { key: 'export', label: 'Export', help: 'Take lists out of the console as Excel or CSV.', statements: { export: ['run'] } },
   { key: 'approve', label: 'Approve changes', help: 'Decide a change another person asked for.', statements: { approval: ['decide'] } },
 ] as const satisfies readonly { key: string; label: string; help: string; statements: Permissions }[]

@@ -9,13 +9,13 @@
  * transitions are compare-and-set, and the webhook event id is derived from the outbox row id, so
  * a second enqueue of it is dropped. The cursor advances per row, after the row is fully applied.
  */
-import { eq, sql } from 'drizzle-orm'
+import { and, eq, lte, sql } from 'drizzle-orm'
 import type { Logger as PinoLogger } from 'pino'
 
 import type { AgentClient, OutboxRow } from './agent-client.ts'
 import type { GateEngine } from './biometric/gate.ts'
 import type { Database } from './db/client.ts'
-import { connections, credentials, outboxCursor, proofs, tenants } from './db/schema.ts'
+import { REVOCATION_STATUSES, type RevocationStatus, connections, credentials, outboxCursor, proofs, tenants } from './db/schema.ts'
 import { expiryOf, toConnectionView, toCredentialView, toProofView } from './views.ts'
 import { type EndpointLookup, type EventType, enqueueEvent, outboxEventId } from './webhooks/events.ts'
 
@@ -60,6 +60,35 @@ export async function applyRow(deps: ConsumerDeps, resolve: TenantResolver, row:
   }
   const now = new Date()
   const guard = (table: { lastOutboxId: unknown }) => sql`${table.lastOutboxId} <= excluded.last_outbox_id`
+
+  // Revocation (implement/32): what the ledger shows for an issued credential. The first row (previousState null)
+  // says it is revocable and is not a change; every later one is, and is sent as credential.revocation_changed.
+  if (row.recordType === 'revocation') {
+    if (!(REVOCATION_STATUSES as readonly string[]).includes(row.state)) {
+      deps.logger.warn({ outboxId: row.id, state: row.state }, 'revocation row with an unknown state; skipped')
+      return null
+    }
+    const status = row.state as RevocationStatus
+    const ledgerTime = typeof row.payload.ledgerTimestamp === 'number' ? new Date(row.payload.ledgerTimestamp * 1000) : null
+    const [updated] = await deps.db
+      .update(credentials)
+      .set({
+        revocation: status,
+        // A request made after this change was written stays pending.
+        revocationPending: sql`case when ${credentials.revocationPending} = ${status} then null else ${credentials.revocationPending} end`,
+        revocationChangedAt: ledgerTime ?? sql`${credentials.revocationChangedAt}`,
+        revocationOutboxId: row.id,
+        updatedAt: now,
+      })
+      .where(and(eq(credentials.tenantId, tenantId), eq(credentials.recordId, row.recordId), lte(credentials.revocationOutboxId, row.id)))
+      .returning()
+    if (!updated) {
+      deps.logger.debug({ outboxId: row.id, recordId: row.recordId }, 'revocation row is stale or its credential is not mirrored')
+      return null
+    }
+    if (row.previousState === null) return null
+    return { tenantId, type: 'credential.revocation_changed', data: { ...toCredentialView(updated), previousRevocation: row.previousState } }
+  }
 
   if (row.recordType === 'connection') {
     const [updated] = await deps.db
@@ -113,6 +142,11 @@ export async function applyRow(deps: ConsumerDeps, resolve: TenantResolver, row:
     return { tenantId, type: 'credential.state_changed', data: { ...toCredentialView(updated, gate), previousState: row.previousState } }
   }
 
+  if (row.recordType !== 'proof') {
+    // Never guess: before implement/32 an unknown type fell through to the proof mirror.
+    deps.logger.warn({ outboxId: row.id, recordType: row.recordType }, 'outbox row of an unknown record type; skipped')
+    return null
+  }
   const [updated] = await deps.db
     .insert(proofs)
     .values({ tenantId, recordId: row.recordId, state: row.state, connectionId: str(row.payload.connectionId), threadId: row.threadId, externalId: row.correlationId, verified: typeof row.payload.isVerified === 'boolean' ? row.payload.isVerified : null, lastOutboxId: row.id, updatedAt: now })

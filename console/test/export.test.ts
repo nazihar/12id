@@ -88,6 +88,7 @@ describe('what an export contains', () => {
     externalId: 'user-001',
     credentialDefinitionId: 'ABC:3:CL:12:default',
     attributes: { name: 'Ada Lovelace', accountNumber: '00123456789' },
+    revocation: null,
     errorMessage: null,
     biometric: null,
     erasedAt: null,

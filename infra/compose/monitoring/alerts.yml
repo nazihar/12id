@@ -232,6 +232,41 @@ groups:
             platform-api's consumer reads the outbox and acknowledges it. A growing backlog means the
             consumer stopped, so mirror rows and webhooks stop with it.
 
+      # Revocation (implement/32).
+      - alert: RevocationChangesStuck
+        expr: agent_revocation_oldest_pending_change_seconds > 300
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: 'A revocation has not reached the ledger for more than 5 minutes'
+          description: >
+            agent-service writes revoke, suspend and reinstate requests to the ledger every few seconds.
+            Until one is written, verifiers still accept a credential the organisation revoked. Check the
+            agent-service log ("revocation changes not written") and the ledger write probe.
+
+      - alert: RevocationRegistryFailing
+        expr: agent_revocation_registries_failing > 0
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'A revocation registry stopped before it became active'
+          description: >
+            revocation_registries.last_error says why (an endorser refusal, a ledger error). Publishing the
+            credential definition again resumes it.
+
+      - alert: RevocableDefinitionCannotIssue
+        expr: agent_revocation_definitions_without_room > 0
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'A revocable credential definition has no registry with room: its offers are refused'
+          description: >
+            The next registry is normally created at 80% use. Look for a failing registry
+            (RevocationRegistryFailing); publishing the definition again resumes it.
+
       - alert: EndorserRefusals
         expr: delta(endorser_decisions{allowed="false"}[1h]) > 3
         labels:

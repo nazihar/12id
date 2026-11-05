@@ -8,8 +8,9 @@ import { RouteError } from '@/components/route-error'
 import { exportPortalList } from '@/features/export/export.functions'
 import { ConnectionInvitationDialog } from '@/features/portal/connection-invitation-dialog'
 import { portalExchangesQuery, portalKey } from '@/features/portal/portal.queries'
-import { erasePortalRecord, getPortalBiometricLog } from '@/features/portal/portal-data.functions'
+import { changePortalRevocation, erasePortalRecord, getPortalBiometricLog } from '@/features/portal/portal-data.functions'
 import type { Eraser } from '@/features/tenant-data/data-protection'
+import type { Revoker } from '@/features/tenant-data/revocation'
 import { type ExchangeSearch, exchangeSearch } from '@/features/tenant-data/list.schemas'
 import { ExchangeLists } from '@/features/tenant-data/panels'
 import { parseListSearch, searchPatcher } from '@/lib/list-search'
@@ -36,14 +37,19 @@ function PortalExchangesPage() {
     () => (canErase ? { erase: (kind, id, reason) => erasePortalRecord({ data: { organizationId: organization.id, kind, id, reason } }), reasonRequired: false, invalidateKey: portalKey(orgSlug) } : undefined),
     [canErase, organization.id, orgSlug]
   )
+  const canRevoke = canDo(organization.permissions, { credential: ['revoke'] })
+  const revoker = useMemo<Revoker | undefined>(
+    () => (canRevoke ? { change: (op, id, reason) => changePortalRevocation({ data: { organizationId: organization.id, op, id, reason } }), invalidateKey: portalKey(orgSlug) } : undefined),
+    [canRevoke, organization.id, orgSlug]
+  )
   return (
     <div className="space-y-6">
       <PageHeader
         title="Exchanges"
-        description="Connections, credential exchanges and proof exchanges, newest first. Search by your external id, filter by state and creation date; a row leads to everything on its connection. Credential attribute values are not shown. Erase removes a finished exchange's personal data, or a person's whole connection."
+        description="Connections, credential exchanges and proof exchanges, newest first. Search by your external id, filter by state and creation date; a row leads to everything on its connection. Credential attribute values are not shown. Erase removes a finished exchange's personal data, or a person's whole connection. An issued credential can be suspended, reinstated or revoked; verifiers see the change within seconds."
         actions={canDo(organization.permissions, { exchange: ['create'] }) && <ConnectionInvitationDialog organizationId={organization.id} orgSlug={orgSlug} />}
       />
-      <ExchangeLists data={data} search={search} onSearch={onSearch} fetching={useListPending()} loadBiometricLog={(kind, id) => getPortalBiometricLog({ data: { kind, id } })} eraser={eraser}
+      <ExchangeLists data={data} search={search} onSearch={onSearch} fetching={useListPending()} loadBiometricLog={(kind, id) => getPortalBiometricLog({ data: { kind, id } })} eraser={eraser} revoker={revoker}
         onOpenCustomer={openCustomer}
         onExport={canDo(organization.permissions, { export: ['run'] }) ? (list, format) => exportPortalList({ data: { list, format, search } }) : undefined}
       />

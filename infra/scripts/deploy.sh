@@ -36,6 +36,7 @@ export RUN_SECRETS="${RUN_SECRETS:-/opt/12id/run-secrets}"
 export SECRETS_GID="${SECRETS_GID:-12000}"
 export GENESIS_DIR="${GENESIS_DIR:-/opt/12id/genesis}"
 export METRICS_DIR="${METRICS_DIR:-/opt/12id/metrics}"
+export TAILS_DIR="${TAILS_DIR:-/opt/12id/tails}"
 export SOPS_AGE_KEY_FILE="${SOPS_AGE_KEY_FILE:-/opt/12id/secrets/age.key}"
 
 compose="$BUNDLE/compose.$STACK.yml"
@@ -117,6 +118,25 @@ mkdir -p "$METRICS_DIR"
 METRICS_UID="$(stat -c %u "$METRICS_DIR")"
 METRICS_GID="$(stat -c %g "$METRICS_DIR")"
 export METRICS_UID METRICS_GID
+
+# Revocation tails files (implement/32): agent-service writes them as the image's `node` user (uid 1000), the edge
+# serves them read-only. Losing them stops issuing and revoking on their registry: they are in the nightly backup.
+if [ ! -d "$TAILS_DIR" ] || [ "$(stat -c %u "$TAILS_DIR")" != 1000 ]; then
+  sudo install -d -o 1000 -g 1000 -m 0755 "$TAILS_DIR"
+fi
+# The tails URL is written into every revocation registry on the ledger and can never change. It follows
+# AGENT_HOST; the first deploy records it, and any later deploy with another one is refused.
+if [ "$STACK" = agent ] || [ "$STACK" = edge ]; then
+  agent_host="$(sed -n 's/^AGENT_HOST=//p' "$ENV_FILE" | tail -1 | tr -d '"'"'"'')"
+  tails_url="https://$agent_host/tails"
+  recorded="$TAILS_DIR/.base-url"
+  if [ -s "$recorded" ] && [ "$(cat "$recorded")" != "$tails_url" ]; then
+    echo "refusing: the tails URL would change from $(cat "$recorded") to $tails_url." >&2
+    echo "Revocation registries on the ledger name the old one; phones could no longer fetch their tails files." >&2
+    exit 3
+  fi
+  [ -s "$recorded" ] || echo "$tails_url" | sudo tee "$recorded" >/dev/null
+fi
 
 docker compose --project-directory "$BUNDLE" "${files[@]}" \
   --env-file "$ENV_FILE" --env-file "$RELEASE_FILE" "$@"

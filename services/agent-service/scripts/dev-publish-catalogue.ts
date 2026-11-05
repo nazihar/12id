@@ -31,6 +31,8 @@ try {
     endorser: createEndorserClient({ baseUrl: config.ENDORSER_SERVICE_URL, token: config.ENDORSER_SERVICE_TOKEN }),
     endorserDid: config.ENDORSER_DID,
     logger,
+    registrySize: config.REVOCATION_REGISTRY_SIZE,
+    tailsBaseUrl: config.TAILS_BASE_URL,
   }
   const started = Date.now()
   const schema = await publishSchema(deps, tenantId, { name: schemaName, version, attributes: ['name', 'employeeNumber', 'department', 'expiresOn'] })

@@ -20,6 +20,7 @@ import { SelectFilter } from '@/components/data-table/list-toolbar'
 import { useListPending } from '@/components/data-table/use-list-pending'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { type CatalogueSearch, catalogueSearch, catalogueStatusOptions } from '@/features/tenant-data/list.schemas'
+import { RegistryCell } from '@/features/tenant-data/revocation'
 import type { CredentialDefinitionRow, SchemaRow } from '@/features/tenant-data/types'
 import { isFiltered, pagingFor, resetFor, parseListSearch, searchPatcher } from '@/lib/list-search'
 import { canDo } from '@/lib/permissions'
@@ -40,6 +41,7 @@ const definitionColumns = definitionColumn.columns([
   definitionColumn.accessor((row) => `${row.schemaName} ${row.schemaVersion}`, { id: 'schema', header: 'Schema' }),
   definitionColumn.accessor('tag', { header: 'Tag' }),
   definitionColumn.accessor('status', { header: 'Status', cell: ({ getValue }) => <StateBadge state={getValue()} /> }),
+  definitionColumn.display({ id: 'revocation', header: 'Revocation', cell: ({ row }) => <RegistryCell definition={row.original} /> }),
   definitionColumn.display({ id: 'ids', header: 'Identifiers', cell: ({ row }) => <IdentifierPair unqualified={row.original.credentialDefinitionId} qualified={row.original.qualifiedId} /> }),
 ])
 
@@ -70,6 +72,11 @@ function PortalCataloguePage() {
       ]
     : definitionColumns
   const withDefinition = new Set(data.tab === 'schemas' ? data.withDefinition : [])
+  const withRevocable = new Set(data.tab === 'schemas' ? data.withRevocableDefinition : [])
+  // A schema with no definition gets its first ('default'); one whose definitions all predate revocation gets a
+  // revocable one next to them (implement/32 decision 4). Otherwise there is nothing to publish.
+  const publishTag = (schema: SchemaRow): 'default' | 'revocable' | null =>
+    !canPublish || schema.status !== 'published' ? null : !withDefinition.has(schema.id) ? 'default' : !withRevocable.has(schema.id) ? 'revocable' : null
 
   const schemaColumns = schemaColumn.columns([
     schemaColumn.accessor('name', { header: 'Schema' }),
@@ -97,7 +104,7 @@ function PortalCataloguePage() {
           schema={row.original}
           organizationId={organization.id}
           orgSlug={orgSlug}
-          canPublishDefinition={canPublish && row.original.status === 'published' && !withDefinition.has(row.original.id)}
+          publishTag={publishTag(row.original)}
           canDeprecate={canDeprecate && (row.original.status === 'published' || row.original.status === 'deprecated')}
         />
       ),
@@ -116,7 +123,7 @@ function PortalCataloguePage() {
     <section className="space-y-4">
       <PageHeader
         title="Catalogue"
-        description="The schemas and credential definitions this organization has published on the ledger, newest first. Offers and proof requests use the wire identifier. One credential definition per schema; publishing it lets your backend issue credentials of that schema."
+        description="The schemas and credential definitions this organization has published on the ledger, newest first. Offers and proof requests use the wire identifier. One credential definition per schema, plus a revocable one next to a definition published before credentials could be revoked; publishing it lets your backend issue credentials of that schema."
         actions={canPublish && <PublishSchemaDialog organizationId={organization.id} orgSlug={orgSlug} />}
       />
       <PortalPendingChanges orgSlug={orgSlug} types={['catalogue.', 'biometrics.cred_def_policy']} />
@@ -137,11 +144,11 @@ function PortalCataloguePage() {
   )
 }
 
-function SchemaActions({ schema, organizationId, orgSlug, canPublishDefinition, canDeprecate }: { schema: SchemaRow; organizationId: string; orgSlug: string; canPublishDefinition: boolean; canDeprecate: boolean }) {
+function SchemaActions({ schema, organizationId, orgSlug, publishTag, canDeprecate }: { schema: SchemaRow; organizationId: string; orgSlug: string; publishTag: 'default' | 'revocable' | null; canDeprecate: boolean }) {
   const queryClient = useQueryClient()
   const refresh = () => queryClient.invalidateQueries({ queryKey: portalKey(orgSlug, 'catalogue') })
   const define = useMutation({
-    mutationFn: () => publishCredentialDefinition({ data: { organizationId, schemaId: schema.id, tag: 'default' } }),
+    mutationFn: () => publishCredentialDefinition({ data: { organizationId, schemaId: schema.id, tag: publishTag ?? 'default' } }),
     onSuccess: async (published) => {
       if (announceHeld(published, queryClient)) return
       toast.success(`Credential definition for ${schema.name} ${schema.version} published.`)
@@ -158,13 +165,16 @@ function SchemaActions({ schema, organizationId, orgSlug, canPublishDefinition, 
   const label = `${schema.name} ${schema.version}`
   return (
     <RowActions>
-      {canPublishDefinition && (
+      {publishTag && (
         <RowAction
-          label="Publish credential definition"
+          label={publishTag === 'revocable' ? 'Publish a revocable credential definition' : 'Publish credential definition'}
           icon={FileBadgeIcon}
           confirm={{
-            title: `Publish the credential definition for ${label}?`,
-            description: 'Writes the definition on the ledger, which cannot be undone. Credentials of this schema can be issued afterwards; they expire instead of being revoked.',
+            title: publishTag === 'revocable' ? `Publish a revocable credential definition for ${label}?` : `Publish the credential definition for ${label}?`,
+            description:
+              publishTag === 'revocable'
+                ? 'This schema’s definition was published before credentials could be revoked. The new one (tag "revocable") sits next to it: point your backend’s offers at it, and issue holders their credentials again. Proof templates that name the schema accept both until the old credentials expire. Writing on the ledger cannot be undone.'
+                : 'Writes the definition and its first revocation registry on the ledger, which cannot be undone. Credentials of this schema can be issued afterwards, and revoked or suspended.',
             confirmLabel: 'Publish on the ledger',
             pendingLabel: 'Publishing…',
             onConfirm: () => define.mutateAsync(),

@@ -20,6 +20,7 @@ import type { Database } from '../db/client.ts'
 import { ledgerObjects, tenants } from '../db/schema.ts'
 import { type PendingCorrelations, getCorrelationId, setCorrelationId } from '../events/correlation.ts'
 import { insertOutboxRow } from '../events/outbox-writer.ts'
+import { hasRegistryWithRoom } from '../revocation/registries.ts'
 import { type ProofGroupInput, buildOfferAttributes, buildProofRequest } from './builders.ts'
 
 export interface ExchangeDeps {
@@ -117,6 +118,10 @@ export async function offerCredential(
   const [schema] = await deps.db.select({ attributes: ledgerObjects.attributes, status: ledgerObjects.status }).from(ledgerObjects).where(eq(ledgerObjects.id, credDef.schemaObjectId))
   if (!schema?.attributes) throw new ExchangeError(500, 'published credential definition has no schema attributes')
   if (schema.status === 'deprecated' || credDef.status !== 'published') throw new ExchangeError(409, 'schema version is deprecated for new offers')
+  // Refused here rather than when the holder answers: issuing without a slot would make the credential unrevocable.
+  if (credDef.revocable && !(await hasRegistryWithRoom(deps.db, credDef.id))) {
+    throw new ExchangeError(409, 'the credential definition has no revocation registry with room yet; publish it again to resume its registry')
+  }
 
   const attributes = buildOfferAttributes(schema.attributes, input.values, Math.floor(Date.now() / 1000))
   const credentialDefinitionId = credDef.unqualifiedId

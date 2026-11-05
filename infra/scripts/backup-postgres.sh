@@ -19,6 +19,9 @@
 #                      encrypted with the master key, which is in SOPS, not here), globals
 #   ledger (production, compose.ledger-nodes.yml): each validator's /var/lib/indy (ledger + node keys)
 #   genesis: the published genesis versions (/opt/12id/genesis)
+#   tails: the revocation registries' tails files (/opt/12id/tails, implement/32). Public, but without them
+#          nothing more can be issued or revoked on their registries. Random data: about 2.4 MiB per
+#          10,000-slot registry, copied in full every night.
 #
 # Restore: infra/runbooks/backup-restore.md
 set -euo pipefail
@@ -28,6 +31,7 @@ ROOT="${ROOT:-/opt/12id}"
 BACKUP_DIR="${BACKUP_DIR:-$ROOT/backups}"
 KEEP_DAYS="${KEEP_DAYS:-7}"
 GENESIS_DIR="${GENESIS_DIR:-$ROOT/genesis}"
+TAILS_DIR="${TAILS_DIR:-$ROOT/tails}"
 DEPLOY="$ROOT/infra/scripts/deploy.sh"
 OFFLINE_RECIPIENTS="$ROOT/infra/env/$ENV/backup-recipients.txt"
 # Only for reading the validators' volumes; from release.env, pinned like every image (implement/28 Q1.1).
@@ -81,6 +85,11 @@ done
 
 if [ -d "$GENESIS_DIR" ]; then
   tar -C "$GENESIS_DIR" -czf - . | encrypt genesis.tar.gz.age
+fi
+
+# The finished files and the recorded URL; not `.incoming` (a registry being created is made again on retry).
+if [ -d "$TAILS_DIR" ]; then
+  tar -C "$TAILS_DIR" --exclude=./.incoming -cf - . | encrypt tails.tar.age
 fi
 
 rm -f "$recipients"

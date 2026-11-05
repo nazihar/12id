@@ -21,6 +21,31 @@ export const connectionView = z.object({
 })
 export type ConnectionView = z.infer<typeof connectionView>
 
+export const REVOCATION_VIEW_STATUSES = ['active', 'suspending', 'suspended', 'reinstating', 'revoking', 'revoked'] as const
+
+/**
+ * Revocation of an issued credential (implement/32). `status` is what verifiers see, or the change on its way to the
+ * ledger (`suspending`, `reinstating`, `revoking`); `changedAt` is the ledger time of the last change written.
+ */
+export const revocationView = z.object({
+  status: z.enum(REVOCATION_VIEW_STATUSES),
+  changedAt: z.iso.datetime().nullable(),
+  reason: z.string().nullable(),
+})
+export type RevocationView = z.infer<typeof revocationView>
+
+const PENDING_STATUS = { active: 'reinstating', suspended: 'suspending', revoked: 'revoking' } as const
+
+/** null for a credential that is not revocable or not issued (yet). */
+export function toRevocationView(row: typeof credentials.$inferSelect): RevocationView | null {
+  if (!row.revocation || !['credential-issued', 'done'].includes(row.state)) return null
+  return {
+    status: row.revocationPending ? PENDING_STATUS[row.revocationPending] : row.revocation,
+    changedAt: row.revocationChangedAt ? row.revocationChangedAt.toISOString() : null,
+    reason: row.revocationReason,
+  }
+}
+
 export const credentialView = z.object({
   id: z.string(),
   state: z.string(),
@@ -32,6 +57,8 @@ export const credentialView = z.object({
   errorMessage: z.string().nullable(),
   /** null when the exchange is not biometric-gated (Phase 6). */
   biometric: biometricView,
+  /** null when the credential is not revocable or not issued yet (implement/32). */
+  revocation: revocationView.nullable(),
   /** When the personal data was erased, on request or by the retention period; null = not erased (Phase 7 H1). */
   erasedAt: z.iso.datetime().nullable(),
   createdAt: z.iso.datetime(),
@@ -101,6 +128,7 @@ export function toCredentialView(row: typeof credentials.$inferSelect, gate?: Ga
     attributes: row.attributes,
     errorMessage: row.errorMessage,
     biometric: toBiometricView(gate),
+    revocation: toRevocationView(row),
     erasedAt: row.erasedAt ? iso(row.erasedAt) : null,
     createdAt: iso(row.createdAt),
     updatedAt: iso(row.updatedAt),

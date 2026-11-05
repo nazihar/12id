@@ -9,7 +9,7 @@
  *     after GET_NYM confirms it.
  */
 import { sql } from 'drizzle-orm'
-import { type AnyPgColumn, bigserial, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
+import { type AnyPgColumn, bigserial, boolean, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
 
 export const TENANT_STATUSES = ['pending', 'did_created', 'nym_endorsed', 'nym_written', 'ready', 'failed'] as const
 export type TenantStatus = (typeof TENANT_STATUSES)[number]
@@ -57,6 +57,8 @@ export const ledgerObjects = pgTable('ledger_objects', {
   /** The only form allowed on the wire (v1 offers and proof restrictions). */
   unqualifiedId: text('unqualified_id'),
   ledgerSeqNo: integer('ledger_seq_no'),
+  /** Cred defs only: published with revocation support (every one since implement/32; earlier ones are not). */
+  revocable: boolean('revocable').notNull().default(false),
   lastError: text('last_error'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
@@ -68,7 +70,7 @@ export const ledgerObjects = pgTable('ledger_objects', {
   index('ledger_objects_tenant_kind_created_idx').on(table.tenantId, table.kind, table.createdAt.desc()),
 ])
 
-export const OUTBOX_RECORD_TYPES = ['connection', 'credential', 'proof'] as const
+export const OUTBOX_RECORD_TYPES = ['connection', 'credential', 'proof', 'revocation'] as const
 
 /** Credo's final credential and proof exchange states, as the outbox stores them. */
 export const OUTBOX_FINAL_STATES = ['done', 'abandoned', 'declined'] as const
@@ -103,4 +105,69 @@ export const outbox = pgTable('outbox', {
   index('outbox_undelivered_idx').on(table.id).where(sql`${table.deliveredAt} is null`),
   index('outbox_record_idx').on(table.tenantId, table.recordType, table.recordId),
   index('outbox_purge_due_idx').on(table.id).where(outboxPurgeDue(table)),
+])
+
+export const REGISTRY_STATUSES = ['pending', 'awaiting_endorsement', 'endorsed', 'entry_awaiting_endorsement', 'entry_endorsed', 'active', 'full', 'failed'] as const
+export type RegistryStatus = (typeof REGISTRY_STATUSES)[number]
+
+/**
+ * Revocation registries of revocable cred defs (implement/32). Resumable like `ledger_objects`: the definition goes
+ * through the endorser (113), then its first status-list entry (114); later entries are the tenant's own (33 R0).
+ * The private key lives in the tenant's Askar store, saved before endorsement; `definition` is resubmitted as is.
+ */
+export const revocationRegistries = pgTable('revocation_registries', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  tenantId: text('tenant_id').notNull().references(() => tenants.id),
+  credentialDefinitionObjectId: uuid('credential_definition_object_id').notNull().references(() => ledgerObjects.id),
+  /** Registry tag on the ledger: '1', '2', … per cred def. */
+  tag: text('tag').notNull(),
+  /** Slots; credentials take indexes 1 to size - 1 (anoncreds refuses 0 and size, 33). */
+  size: integer('size').notNull(),
+  status: text('status', { enum: REGISTRY_STATUSES }).notNull().default('pending'),
+  /** The registry definition with its public tails URL, exactly as endorsed. */
+  definition: jsonb('definition').$type<Record<string, unknown>>(),
+  tailsHash: text('tails_hash'),
+  request: text('request'),
+  endorsedRequest: text('endorsed_request'),
+  entryRequest: text('entry_request'),
+  endorsedEntryRequest: text('endorsed_entry_request'),
+  qualifiedId: text('qualified_id'),
+  /** The form in issued credentials and on the legacy wire. */
+  unqualifiedId: text('unqualified_id'),
+  /** Next index to hand out. */
+  nextIndex: integer('next_index').notNull().default(1),
+  lastError: text('last_error'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  uniqueIndex('revocation_registries_tag_unique').on(table.credentialDefinitionObjectId, table.tag),
+  uniqueIndex('revocation_registries_unqualified_unique').on(table.unqualifiedId),
+  index('revocation_registries_cred_def_status_idx').on(table.credentialDefinitionObjectId, table.status),
+])
+
+export const REVOCATION_STATUSES = ['active', 'suspended', 'revoked'] as const
+export type RevocationStatus = (typeof REVOCATION_STATUSES)[number]
+
+/**
+ * One row per revocable credential issued: its slot, what the platform asked for (`status`) and what the ledger
+ * shows (`ledger_status`). Kept when the exchange is erased or scrubbed: no personal data, and a credential must
+ * stay revocable after its attributes are gone (implement/32 decision 6).
+ */
+export const revocationAllocations = pgTable('revocation_allocations', {
+  tenantId: text('tenant_id').notNull().references(() => tenants.id),
+  credentialExchangeId: text('credential_exchange_id').notNull(),
+  registryId: uuid('registry_id').notNull().references(() => revocationRegistries.id),
+  index: integer('index').notNull(),
+  status: text('status', { enum: REVOCATION_STATUSES }).notNull().default('active'),
+  ledgerStatus: text('ledger_status', { enum: REVOCATION_STATUSES }).notNull().default('active'),
+  /** Set while `status` differs from what the ledger shows; cleared by the worker once it is written. */
+  pendingSince: timestamp('pending_since', { withTimezone: true }),
+  /** Ledger time (seconds) of the entry that last changed this index. */
+  ledgerTimestamp: integer('ledger_timestamp'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  primaryKey({ columns: [table.tenantId, table.credentialExchangeId] }),
+  uniqueIndex('revocation_allocations_slot_unique').on(table.registryId, table.index),
+  index('revocation_allocations_pending_idx').on(table.registryId).where(sql`${table.pendingSince} is not null`),
 ])

@@ -29,6 +29,12 @@ const TONES: Record<string, Tone> = {
   abandoned: 'bad',
   declined: 'bad',
   revoked: 'bad',
+  // Credential revocation (implement/32): 'valid' is an issued credential nobody revoked.
+  valid: 'good',
+  suspended: 'bad',
+  suspending: 'active',
+  reinstating: 'active',
+  revoking: 'active',
   banned: 'bad',
   disabled: 'bad',
   locked: 'bad',

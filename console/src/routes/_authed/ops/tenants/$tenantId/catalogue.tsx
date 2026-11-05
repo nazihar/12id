@@ -14,6 +14,7 @@ import { useListPending } from '@/components/data-table/use-list-pending'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { type CatalogueSearch, catalogueSearch, catalogueStatusOptions } from '@/features/tenant-data/list.schemas'
 import { catalogueQuery } from '@/features/tenant-data/tenant-data.queries'
+import { RegistryCell } from '@/features/tenant-data/revocation'
 import type { CredentialDefinitionRow, SchemaRow } from '@/features/tenant-data/types'
 import { isFiltered, pagingFor, resetFor, parseListSearch, searchPatcher } from '@/lib/list-search'
 
@@ -43,6 +44,7 @@ const definitionColumns = definitionColumn.columns([
   definitionColumn.accessor((row) => `${row.schemaName} ${row.schemaVersion}`, { id: 'schema', header: 'Schema' }),
   definitionColumn.accessor('tag', { header: 'Tag' }),
   definitionColumn.accessor('status', { header: 'Status', cell: ({ getValue }) => <StateBadge state={getValue()} /> }),
+  definitionColumn.display({ id: 'revocation', header: 'Revocation', cell: ({ row }) => <RegistryCell definition={row.original} /> }),
   definitionColumn.display({ id: 'ids', header: 'Identifiers', cell: ({ row }) => <IdentifierPair unqualified={row.original.credentialDefinitionId} qualified={row.original.qualifiedId} /> }),
 ])
 

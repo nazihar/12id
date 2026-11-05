@@ -11,7 +11,7 @@ import { publishSchemaInput } from '@/features/portal/catalogue.schemas'
 import { connectionInvitationInput } from '@/features/portal/exchanges.schemas'
 import { webhookEndpointInput } from '@/features/portal/webhook.schemas'
 import { auditRetentionDaysInput } from '@/features/tenant-data/retention.schemas'
-import { apiKeyQueryParams, catalogueQueryParams, deliveryQueryParams, exchangeQueryParams, walletQueryParams } from '@/features/tenant-data/list.params'
+import { apiKeyQueryParams, catalogueQueryParams, credentialQueryParams, deliveryQueryParams, exchangeQueryParams, walletQueryParams } from '@/features/tenant-data/list.params'
 import { apiKeySearch, catalogueSearch, deliverySearch, exchangeSearch, templateSearch, walletSearch } from '@/features/tenant-data/list.schemas'
 import { allPages, pageParams } from '@/lib/list-search'
 import { apiKeyLabel } from '@/features/tenants/tenants.schemas'
@@ -53,10 +53,12 @@ export const listPortalCatalogue = createServerFn({ method: 'GET' })
       allPages(async (n) => unwrap(await platform.GET('/v1/credential-definitions', { params: { query: { page: n, pageSize: 100 } } }))),
     ])
     const onPage = new Set(page.items.map((schema) => schema.id))
-    return { tab: 'schemas' as const, page, withDefinition: [...new Set(definitions.map((d) => d.schemaId).filter((id): id is string => id !== null && onPage.has(id)))] }
+    const schemasOf = (list: typeof definitions) => [...new Set(list.map((d) => d.schemaId).filter((id): id is string => id !== null && onPage.has(id)))]
+    // implement/32: a schema whose definitions all predate revocation can get a revocable one next to them.
+    return { tab: 'schemas' as const, page, withDefinition: schemasOf(definitions), withRevocableDefinition: schemasOf(definitions.filter((d) => d.revocable)) }
   })
 
-/** Publishes a schema on the ledger. `expiresOn` is always included: v1 credentials expire instead of being revoked. */
+/** Publishes a schema on the ledger. `expiresOn` is always included: every credential expires, revocable or not. */
 export const publishSchema = createServerFn({ method: 'POST' })
   .middleware([tenantMiddleware({ catalogue: ['publish'] })])
   .validator(organizationInput.extend(publishSchemaInput.shape))
@@ -134,7 +136,7 @@ export const listPortalExchanges = createServerFn({ method: 'GET' })
   .handler(async ({ context, data }) => {
     const platform = platformFor(context.principal)
     const query = exchangeQueryParams(data)
-    if (data.tab === 'credentials') return { tab: 'credentials' as const, page: unwrap(await platform.GET('/v1/credentials', { params: { query } })) }
+    if (data.tab === 'credentials') return { tab: 'credentials' as const, page: unwrap(await platform.GET('/v1/credentials', { params: { query: credentialQueryParams(data) } })) }
     if (data.tab === 'proofs') return { tab: 'proofs' as const, page: unwrap(await platform.GET('/v1/proofs', { params: { query } })) }
     return { tab: 'connections' as const, page: unwrap(await platform.GET('/v1/connections', { params: { query } })) }
   })
@@ -369,6 +371,29 @@ export const erasePortalRecord = createServerFn({ method: 'POST' })
     if (data.kind === 'connection') return unwrap(await platform.POST('/v1/connections/{id}/erase', options)).id
     if (data.kind === 'credential') return unwrap(await platform.POST('/v1/credentials/{id}/erase', options)).id
     return unwrap(await platform.POST('/v1/proofs/{id}/erase', options)).id
+  })
+
+// --- revocation (implement/32) ---------------------------------------------------------------
+
+/**
+ * Revokes, suspends or reinstates an issued credential. Reinstate can come back held for a second person; all three
+ * answer 202 otherwise, so a held answer is told apart by its `approval` body, not by the status.
+ */
+export const changePortalRevocation = createServerFn({ method: 'POST' })
+  .middleware([tenantMiddleware({ credential: ['revoke'] })])
+  .validator(organizationInput.extend({ op: z.enum(['revoke', 'suspend', 'reinstate']), id: z.string().min(1).max(100), reason: z.string().trim().max(500).optional() }))
+  .handler(async ({ context, data }) => {
+    assertSameOrganization(context.organization.id, data.organizationId)
+    const platform = platformFor(context.principal)
+    const options = { params: { path: { id: data.id } }, body: { reason: data.reason || undefined } }
+    const result =
+      data.op === 'revoke'
+        ? await platform.POST('/v1/credentials/{id}/revoke', options)
+        : data.op === 'suspend'
+          ? await platform.POST('/v1/credentials/{id}/suspend', options)
+          : await platform.POST('/v1/credentials/{id}/reinstate', options)
+    const body = unwrap(result)
+    return 'approval' in body ? unwrapHeld(result) : body.revocation
   })
 
 export const getPortalRetention = createServerFn({ method: 'GET' })

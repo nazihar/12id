@@ -7,7 +7,8 @@ import { PageHeader } from '@/components/page-header'
 import { RouteError } from '@/components/route-error'
 import { StateWithErasure } from '@/features/tenant-data/data-protection'
 import type { Eraser } from '@/features/tenant-data/data-protection'
-import { erasePortalRecord, getPortalBiometricLog } from '@/features/portal/portal-data.functions'
+import type { Revoker } from '@/features/tenant-data/revocation'
+import { changePortalRevocation, erasePortalRecord, getPortalBiometricLog } from '@/features/portal/portal-data.functions'
 import { portalKey } from '@/features/portal/portal.queries'
 import { CustomerBody, customerTitle } from '@/features/verification/customer-body'
 import { portalCustomerQuery, portalCustomerRecordsQuery } from '@/features/verification/verification.queries'
@@ -40,6 +41,11 @@ function PortalCustomerPage() {
     () => (canErase ? { erase: (kind, id, reason) => erasePortalRecord({ data: { organizationId: organization.id, kind, id, reason } }), reasonRequired: false, invalidateKey: portalKey(orgSlug) } : undefined),
     [canErase, organization.id, orgSlug]
   )
+  const canRevoke = canDo(organization.permissions, { credential: ['revoke'] })
+  const revoker = useMemo<Revoker | undefined>(
+    () => (canRevoke ? { change: (op, id, reason) => changePortalRevocation({ data: { organizationId: organization.id, op, id, reason } }), invalidateKey: portalKey(orgSlug) } : undefined),
+    [canRevoke, organization.id, orgSlug]
+  )
   const { connection } = activity
 
   return (
@@ -62,7 +68,7 @@ function PortalCustomerPage() {
           </p>
         }
       />
-      <CustomerBody activity={activity} records={records} search={search} onSearch={onSearch} fetching={useListPending()} loadBiometricLog={(kind, id) => getPortalBiometricLog({ data: { kind, id } })} eraser={eraser} />
+      <CustomerBody activity={activity} records={records} search={search} onSearch={onSearch} fetching={useListPending()} loadBiometricLog={(kind, id) => getPortalBiometricLog({ data: { kind, id } })} eraser={eraser} revoker={revoker} />
     </div>
   )
 }

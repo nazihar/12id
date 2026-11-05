@@ -42,6 +42,8 @@ services:
       - ${ENV_DIR:?run through deploy.sh}/caddy:/etc/caddy-sites:ro
       # Published genesis versions, outside the code tree so a tree sync never touches them.
       - ${GENESIS_DIR:?run through deploy.sh}:/srv/genesis:ro
+      # Revocation tails files written by agent-service (implement/32), served on the agent's hostname.
+      - ${TAILS_DIR:?run through deploy.sh}:/srv/tails:ro
       # EDGE_TLS=files: fullchain.pem and privkey.pem (one certificate for every hostname). Unused otherwise.
       - ${EDGE_TLS_DIR:-/opt/12id/tls}:/etc/12id-tls:ro
       - caddy-data:/data

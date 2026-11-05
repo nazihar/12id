@@ -298,7 +298,8 @@ class ProofService(val agent: Agent) {
             if (nonRevokedAttributes.isEmpty()) {
                 throw Exception("Cannot find non-revoked credentials for attribute '$attributeName'.")
             }
-            requestedCredentials.requestedAttributes[attributeName] = attributeArray[0]
+            // 12id fork change (F12): upstream filtered out revoked candidates, then took attributeArray[0] anyway.
+            requestedCredentials.requestedAttributes[attributeName] = nonRevokedAttributes[0]
         }
 
         retrievedCredentials.requestedPredicates.keys.forEach { predicateName ->

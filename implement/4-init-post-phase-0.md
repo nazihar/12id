@@ -153,6 +153,8 @@ A multi-tenant self-sovereign identity platform. Our customers are organisations
 
 ### 2.2 Tails server — not in v1
 
+*Revocation added (2026-11, [`32-credential-revocation.md`](32-credential-revocation.md), evidence [`33`](33-credential-revocation-findings.md)): every new credential definition is revocable; suspend, reinstate and revoke through the API and the console; tails files written by agent-service and served by the edge at `https://<AGENT_HOST>/tails/<hash>` (no tails server). The text below describes v1 as it was.*
+
 Revocation is out of scope for v1 (§12.3), so no tails server is deployed and no holder ever fetches a tails file. This section is kept as a pointer for when revocation is added:
 
 - Runtime would be `bcgov/indy-tails-server` (`ghcr.io/bcgov/indy-tails-server/tails-server`), preferring its tails-hash-keyed endpoints.
@@ -494,6 +496,8 @@ Issuer and verifier agents must either enable `connections.autoAcceptConnections
 > **Reachability (Phase 0 results).** Step 5 requires the *holder's phone* to reach Indy validators' client ports directly. Against the public BCovrin Test network (ports 9702–9708), a TCP connect **succeeded from the phone on home Wi-Fi and on cellular (Grameenphone LTE)**, with identical results from a wired host. (A second BCovrin host refused its Indy ports from every network, i.e. a server-side outage.) Limits: TCP connect only, not a full ledger read over cellular; one carrier; **restrictive corporate Wi-Fi not yet tested**. Keep `indy-vdr-proxy` (ledger reads over HTTPS on 443) as a Phase 1 fallback until a corporate network has been tried. Note that using it would require the native frameworks to support an HTTP resolver instead of a direct pool connection — verify feasibility before relying on it.
 
 ### 4.7 Revocation — not in v1
+
+*Revocation added (2026-11, [`32-credential-revocation.md`](32-credential-revocation.md), evidence [`33`](33-credential-revocation-findings.md)): every new credential definition is revocable; suspend, reinstate and revoke through the API and the console; tails files on the agent host, no tails server. The text below describes v1 as it was.*
 
 Out of scope (§12.3). An issued AnonCreds credential **stays cryptographically valid indefinitely**; AnonCreds has no built-in expiry. "Short-lived credentials" therefore has to be implemented in the data model:
 
@@ -1075,13 +1079,13 @@ Plan: [`18-phase-9-production.md`](18-phase-9-production.md); evidence (when sta
 
 3. **Treating issuance as synchronous.** DIDComm is asynchronous. The offer goes out, the response may arrive hours later. Build commands-in/events-out from day one or the architecture will fight you.
 
-4. **Tails file URL is immutable** *(revocation only — not in v1).* Relevant when revocation is added: it is written into the revocation registry definition and cannot change.
+4. **Tails file URL is immutable.** It is written into the revocation registry definition and cannot change. *Since 32: it is `https://<AGENT_HOST>/tails`, and `deploy.sh` refuses a change of it.*
 
 5. **Platform drift between iOS and Android SDKs.** Two independent codebases will diverge. Define one supported protocol matrix and test both against it in CI.
 
-6. **Revocation registry capacity** *(revocation only — not in v1).*
+6. **Revocation registry capacity.** *Since 32: a registry of size N issues N − 1 credentials; the next one is created at 80% use (33).*
 
-7. **No revocation means no invalidation.** A credential without an expiry predicate enforced by every verifier is valid forever (§4.7). Enforce the expiry predicate in the template layer so a customer cannot forget it.
+7. **No revocation means no invalidation.** A credential without an expiry predicate enforced by every verifier is valid forever (§4.7). Enforce the expiry predicate in the template layer so a customer cannot forget it. *Since 32: credentials of definitions published before it still end only by expiry; every proof request also asks for non-revocation with `from`, without which a holder can prove on an old status list (33 R0).*
 
 8. **Mediator is a single point of failure** for every mobile user. Multi-instance with Redis streams from the start, not as an optimisation later — and re-verify webhook behaviour in that mode (§2.3).
 
@@ -1217,6 +1221,8 @@ Options:
 No backup or export in v1. The SDK exposes `reset()`; a lost phone, a reinstall, or wallet files restored onto another device (key gone, `WalletKeyLost`) mean a new wallet and re-issuance by the organisations. The customer-facing guide says so and asks customers to make re-issuance a one-step flow. A backup can be added later without changing the existing API. Fits the no-revocation, expiry-based credential model (§12.3).
 
 ### 12.3 Revocation in v1 — decided: not in v1
+
+*Revisited 2026-11-02: the owner chose revocation for MTB (theme A), built as [`32-credential-revocation.md`](32-credential-revocation.md). Credential definitions published before it stay non-revocable.*
 
 Decided before Phase 0. Consequences now designed in: no tails server; credential definitions published with `supportRevocation: false` (**cannot be retrofitted** — adding revocation later means new credential definitions and re-issuance); short-lived credentials implemented as an integer expiry attribute with a mandatory verifier predicate (§4.7); customer-facing documentation that credentials cannot be invalidated early (§5.3). Revisit if a customer needs early invalidation.
 

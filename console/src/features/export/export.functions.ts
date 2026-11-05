@@ -20,7 +20,7 @@ import { z } from 'zod'
 import { operatorSearch } from '@/features/operators/operators.schemas'
 import { auditSearch } from '@/features/ops/ops.schemas'
 import { memberSearch } from '@/features/portal/members.schemas'
-import { deliveryQueryParams, exchangeQueryParams, walletQueryParams } from '@/features/tenant-data/list.params'
+import { credentialQueryParams, deliveryQueryParams, exchangeQueryParams, walletQueryParams } from '@/features/tenant-data/list.params'
 import { deliverySearch, exchangeSearch, walletSearch } from '@/features/tenant-data/list.schemas'
 import { checkQueryParams, checkSearch } from '@/features/verification/verification.schemas'
 import type { Page } from '@/lib/list-search'
@@ -71,7 +71,7 @@ async function tenantTable(platform: ReturnType<typeof platformFor>, list: Tenan
       return done(TENANT_EXPORTS.connections, await everyRow(async (page) => unwrap(await platform.GET('/v1/connections', { params: { query: paged(query, page) } }))))
     }
     case 'credentials': {
-      const query = exchangeQueryParams(exchangeSearch.parse(raw))
+      const query = credentialQueryParams(exchangeSearch.parse(raw))
       return done(TENANT_EXPORTS.credentials, await everyRow(async (page) => unwrap(await platform.GET('/v1/credentials', { params: { query: paged(query, page) } }))))
     }
     case 'proofs': {

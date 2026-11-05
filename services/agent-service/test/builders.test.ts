@@ -80,6 +80,11 @@ describe('buildProofRequest', () => {
     })
   })
 
+  it('always asks for non-revocation as of now, with from (implement/33 R0)', () => {
+    const request = buildProofRequest('employment', [{ key: 'employee', attributes: ['name'], credentialDefinitionIds: [CRED_DEF_V1] }], NOW)
+    assert.deepEqual(request.non_revoked, { from: NOW, to: NOW })
+  })
+
   it('rejects qualified cred def ids', () => {
     assert.throws(
       () =>

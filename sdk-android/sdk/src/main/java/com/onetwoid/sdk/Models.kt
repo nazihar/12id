@@ -32,10 +32,36 @@ public data class Credential(
      * the credential is accepted through the end of that day. Null when the attribute is missing or not a date.
      */
     val expiresAtEpochSeconds: Long?,
+    /**
+     * True when the organisation can revoke or suspend it (every credential of a definition published since platform
+     * 0.12). Whether it is revoked now is a ledger read: [OneTwoId.credentialStatus].
+     */
+    val revocable: Boolean = false,
 ) {
     /** True once [expiresAtEpochSeconds] has passed. Verifiers will then refuse proofs from this credential. */
     public fun isExpired(nowEpochSeconds: Long = System.currentTimeMillis() / 1000): Boolean =
         expiresAtEpochSeconds != null && expiresAtEpochSeconds < nowEpochSeconds
+}
+
+/**
+ * Whether verifiers accept a credential now, as far as revocation goes ([OneTwoId.credentialStatus]). Expiry is
+ * separate ([Credential.isExpired]).
+ */
+public enum class CredentialStatus {
+    /** Revocable and not revoked. */
+    Active,
+
+    /**
+     * Revoked or suspended by the organisation: proof requests no longer accept it. The ledger does not tell the two
+     * apart; a suspended credential can become [Active] again.
+     */
+    Revoked,
+
+    /** Issued under a definition without revocation; only its expiry ends it. */
+    NotRevocable,
+
+    /** The ledger could not be read (offline); try again later. */
+    Unknown,
 }
 
 /** A credential an organisation offers; accept or decline it. */

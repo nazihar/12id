@@ -70,6 +70,12 @@ x-agent-env: &agent-env
   PROCESS_MESSAGES_CONCURRENTLY: ${AGENT_PROCESS_MESSAGES_CONCURRENTLY:-false}
   TENANT_SESSION_LIMIT: ${AGENT_TENANT_SESSION_LIMIT:-100}
   ASKAR_MAX_CONNECTIONS: ${AGENT_ASKAR_MAX_CONNECTIONS:-}
+  # Revocation (implement/32): tails files are written here and served by the edge under the agent's own
+  # hostname, which is already permanent (connections' DID documents name it). The URL goes into every
+  # registry on the ledger; deploy.sh refuses a change of it.
+  TAILS_DIR: /var/lib/12id/tails
+  TAILS_BASE_URL: https://${AGENT_HOST:?env file}/tails
+  REVOCATION_REGISTRY_SIZE: ${AGENT_REVOCATION_REGISTRY_SIZE:-10000}
 
 x-agent-secrets: &agent-secrets [PLATFORM_AGENT_TOKEN, AGENT_ASKAR_STORE_KEY, AGENT_SERVICE_DB_PASSWORD, AGENT_ENDORSER_TOKEN]
 
@@ -178,7 +184,10 @@ services:
     stop_grace_period: 30s
     environment: *agent-env
     secrets: *agent-secrets
-    volumes: [*edge-ca]
+    volumes:
+      - *edge-ca
+      # Owned by uid 1000 (the image's `node` user); deploy.sh creates it. In the nightly backup.
+      - ${TAILS_DIR:?run through deploy.sh}:/var/lib/12id/tails
     networks: [default, endorser]
     ports:
       - '127.0.0.1:3400:3400'

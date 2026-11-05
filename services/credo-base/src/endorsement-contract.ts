@@ -24,8 +24,11 @@ export const bindTenantResponse = z.object({
 
 export const endorseBody = z.object({
   tenantId: z.string().min(1).max(200),
-  kind: z.enum(['nym', 'schema', 'credentialDefinition']),
-  /** The ledger request JSON exactly as Credo produced it. Cred defs can be large. */
+  kind: z.enum(['nym', 'schema', 'credentialDefinition', 'revocationRegistryDefinition', 'revocationStatusList']),
+  /**
+   * The ledger request JSON exactly as Credo produced it. Cred defs can be large; a registry's first status-list
+   * entry lists every index (10,000 indexes, about 60 kB).
+   */
   request: z.string().min(2).max(512_000),
 })
 export type EndorseBody = z.infer<typeof endorseBody>

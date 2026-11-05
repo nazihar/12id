@@ -56,7 +56,12 @@ export function masked(request: FastifyRequest): boolean {
   return false
 }
 
-export const maskCredential = (view: CredentialView): CredentialView => ({ ...view, attributes: maskValue(view.attributes, MASK) as CredentialView['attributes'] })
+export const maskCredential = (view: CredentialView): CredentialView => ({
+  ...view,
+  attributes: maskValue(view.attributes, MASK) as CredentialView['attributes'],
+  // A revocation reason can name the person ("customer deceased").
+  revocation: view.revocation && { ...view.revocation, reason: view.revocation.reason === null ? null : MASK },
+})
 export const maskProof = (view: ProofView): ProofView => ({ ...view, disclosed: maskValue(view.disclosed, MASK) as ProofView['disclosed'] })
 export const maskConnection = (view: ConnectionView): ConnectionView => ({ ...view, theirLabel: view.theirLabel === null ? null : MASK })
 export const maskBody = (body: string) => redactBody(body, MASK)

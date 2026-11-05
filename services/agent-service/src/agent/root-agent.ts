@@ -9,7 +9,6 @@ import {
   AnonCredsModule,
   DidCommCredentialV1Protocol,
   DidCommProofV1Protocol,
-  LegacyIndyDidCommCredentialFormatService,
   LegacyIndyDidCommProofFormatService,
 } from '@credo-ts/anoncreds'
 import { AskarModule } from '@credo-ts/askar'
@@ -34,6 +33,8 @@ import type { Express } from 'express'
 import type { Logger as PinoLogger } from 'pino'
 
 import type { AgentServiceConfig } from '../config.ts'
+import { type AllocateSlot, RevocableLegacyIndyCredentialFormatService, wrapIssuerService } from '../revocation/format.ts'
+import { PlatformTailsFileService } from '../revocation/tails.ts'
 
 export interface RootAgentOptions {
   /**
@@ -41,6 +42,8 @@ export interface RootAgentOptions {
    * edge can health-check the same port it proxies (the internal API is not reachable by Caddy).
    */
   didcommApp?: Express
+  /** Hands out registry slots for revocable cred defs (revocation/registries.ts). Without it, revocable ones cannot issue. */
+  allocateSlot?: AllocateSlot
 }
 
 /**
@@ -69,7 +72,11 @@ function tenantModules(config: AgentServiceConfig, genesisTransactions: string, 
         { isProduction: config.INDY_NETWORK_PRODUCTION, indyNamespace: config.INDY_NAMESPACE, genesisTransactions, connectOnStartup: true },
       ],
     }),
-    anoncreds: new AnonCredsModule({ anoncreds, registries: [new IndyVdrAnonCredsRegistry()] }),
+    anoncreds: new AnonCredsModule({
+      anoncreds,
+      registries: [new IndyVdrAnonCredsRegistry()],
+      tailsFileService: new PlatformTailsFileService({ dir: config.TAILS_DIR, baseUrl: config.TAILS_BASE_URL }),
+    }),
     dids: new DidsModule({
       registrars: [new IndyVdrIndyDidRegistrar()],
       resolvers: [new IndyVdrIndyDidResolver(), new IndyVdrSovDidResolver()],
@@ -92,7 +99,8 @@ function tenantModules(config: AgentServiceConfig, genesisTransactions: string, 
         // request matches our offer). Holder-initiated proposals still wait for the platform.
         autoAcceptCredentials: DidCommAutoAcceptCredential.ContentApproved,
         credentialProtocols: [
-          new DidCommCredentialV1Protocol({ indyCredentialFormat: new LegacyIndyDidCommCredentialFormatService() }),
+          // Credo's legacy format plus revocation (revocation/format.ts): the wire format is unchanged.
+          new DidCommCredentialV1Protocol({ indyCredentialFormat: new RevocableLegacyIndyCredentialFormatService(options.allocateSlot) }),
         ],
       },
       proofs: {
@@ -109,7 +117,7 @@ export type TenantModules = ReturnType<typeof tenantModules>
 /** Builds (does not initialize) the root agent. `provision.ts` and `main.ts` share it. */
 export async function createRootAgent(config: AgentServiceConfig, logger: PinoLogger, options: RootAgentOptions = {}) {
   const genesisTransactions = await fetchPinnedGenesis(config.GENESIS_URL, config.GENESIS_SHA256)
-  return new Agent({
+  const agent = new Agent({
     config: { logger: new PinoCredoLogger(logger.child({ component: 'credo' })) },
     dependencies: agentDependencies,
     modules: {
@@ -120,6 +128,8 @@ export async function createRootAgent(config: AgentServiceConfig, logger: PinoLo
       }),
     },
   })
+  wrapIssuerService(agent.dependencyManager)
+  return agent
 }
 
 export type RootAgent = Awaited<ReturnType<typeof createRootAgent>>

@@ -119,6 +119,12 @@ Set `EDGE_TLS` in your environment file:
 - a renewed certificate: replace the two files, then
   `infra/scripts/deploy.sh edge up -d --force-recreate caddy`.
 
+**The agent's hostname is permanent.** Phones download revocation tails files from
+`https://<AGENT_HOST>/tails/<hash>`, and every revocation registry names that URL on the ledger, where it can
+never change. The first deploy records it in `/opt/12id/tails/.base-url`; `deploy.sh` then refuses an
+environment file with another `AGENT_HOST`. Choose the agent's hostname as you would a name you can never move
+(it is also in every connection's DIDComm endpoint).
+
 ## 6. Keys and who holds them
 
 | Key | Where | Who | Needed for |
@@ -210,9 +216,9 @@ tests only.
 
 ## 11. Backups
 
-- **Nightly** (02:30 UTC, `12id-backup.timer`): every database, the validators' data and the published
-  genesis, encrypted before they touch disk to the host key and your offline key, into
-  `/opt/12id/backups/`. The host keeps 7 days.
+- **Nightly** (02:30 UTC, `12id-backup.timer`): every database, the validators' data, the published
+  genesis and the revocation tails files (`/opt/12id/tails`), encrypted before they touch disk to the host key
+  and your offline key, into `/opt/12id/backups/`. The host keeps 7 days.
 - **Off site:** a machine elsewhere pulls `/opt/12id/backups` over SSH with a read-only key
   (`infra/scripts/backup-pull.sh`, `infra/runbooks/backup-restore.md` "Off-site copies") and keeps 30 daily
   and 12 monthly copies. A compromised host cannot delete them.
@@ -245,6 +251,11 @@ tests only.
   alerts show in the console only.
 - The console's **System health** page (operators) shows the readiness checks and the firing alerts.
 - The ledger write probe proves the validators still agree; reachable ports alone do not.
+- **Revocation alerts:** `RevocationChangesStuck` (critical: a revoke, suspend or reinstate not on the ledger
+  after 5 minutes, so verifiers still accept a credential the organisation revoked), `RevocationRegistryFailing`
+  and `RevocableDefinitionCannotIssue` (an organisation's offers are refused until a registry with room is
+  active; publishing its credential definition again resumes one). `infra/runbooks/platform-api.md` has the
+  checks.
 
 ## 14. Runbooks in the bundle
 

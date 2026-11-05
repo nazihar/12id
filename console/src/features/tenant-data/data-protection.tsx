@@ -87,7 +87,7 @@ export function EraseAction({ kind, id, eraser }: { kind: EraseKind; id: string;
       icon={EraserIcon}
       confirm={{
         title: `Erase the personal data of this ${NOUN[kind]}?`,
-        description: `Removes ${WHAT[kind]}, everywhere 12iD keeps it: the agent's records, webhook delivery bodies and biometric scores. The record itself stays, with its ids, state and dates. This cannot be undone. The credential in the holder's wallet is not affected.`,
+        description: `Removes ${WHAT[kind]}, everywhere 12iD keeps it: the agent's records, webhook delivery bodies and biometric scores. The record itself stays, with its ids, state and dates. This cannot be undone. The credential in the holder's wallet is not affected, and erasing does not revoke it: if it should stop working, revoke it as well (before or after).`,
         confirmLabel: 'Erase',
         pendingLabel: 'Erasing…',
         destructive: true,

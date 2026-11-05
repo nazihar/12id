@@ -120,6 +120,13 @@
       "when": 1791803936560,
       "tag": "0016_approvals",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1793621202110,
+      "tag": "0017_revocation",
+      "breakpoints": true
     }
   ]
 }

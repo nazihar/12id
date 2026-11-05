@@ -43,11 +43,11 @@ export interface EndorserApiOptions {
   sign(request: string): Promise<string>
   audit: {
     record(entry: AuditEntry): Promise<void>
-    /** Allowed schema + cred def endorsements for the tenant since `since`. */
+    /** Allowed schema, cred def and registry endorsements for the tenant since `since`. */
     ledgerWritesSince?(tenantId: string, since: Date): Promise<number>
   }
   /**
-   * Most schemas + credential definitions one tenant may have endorsed in any 24 h (review M3):
+   * Most schemas, credential definitions and revocation registries one tenant may have endorsed in any 24 h (review M3):
    * a backstop against a hijacked console account or a bug, since ledger objects are immutable.
    * 0 or unset: no ceiling.
    */
@@ -111,10 +111,11 @@ export function buildEndorserApi(options: EndorserApiOptions) {
       if (!decision.allowed) return refuse(decision.reason)
 
       const ceiling = options.dailyLedgerWriteCeiling ?? 0
-      if (ceiling > 0 && decision.kind !== 'nym' && options.audit.ledgerWritesSince) {
+      // A registry's first entry belongs to a definition already counted: refusing it would strand that registry.
+      if (ceiling > 0 && decision.kind !== 'nym' && decision.kind !== 'revocationStatusList' && options.audit.ledgerWritesSince) {
         const since = new Date((options.now?.() ?? new Date()).getTime() - 24 * 60 * 60 * 1000)
         const written = await options.audit.ledgerWritesSince(body.tenantId, since)
-        if (written >= ceiling) return refuse(`daily ledger-write ceiling reached: ${written} schemas and credential definitions in the last 24 hours (limit ${ceiling})`)
+        if (written >= ceiling) return refuse(`daily ledger-write ceiling reached: ${written} schemas, credential definitions and revocation registries in the last 24 hours (limit ${ceiling})`)
       }
 
       const endorsedRequest = await options.sign(body.request)

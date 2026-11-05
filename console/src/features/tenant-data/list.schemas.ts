@@ -18,10 +18,21 @@ export const EXCHANGE_TABS = ['connections', 'credentials', 'proofs'] as const
 export type ExchangeTab = (typeof EXCHANGE_TABS)[number]
 export const EXCHANGE_STATES: Record<ExchangeTab, readonly string[]> = { connections: CONNECTION_STATES, credentials: CREDENTIAL_STATES, proofs: PROOF_STATES }
 
+/** Credential revocation as the list filters it (implement/32): what verifiers see now, or a change still on its way. */
+export const REVOCATION_FILTERS = ['active', 'suspended', 'revoked', 'pending'] as const
+export const revocationFilterOptions = [
+  { value: 'active', label: 'Valid' },
+  { value: 'suspended', label: 'Suspended' },
+  { value: 'revoked', label: 'Revoked' },
+  { value: 'pending', label: 'Change pending' },
+] as const satisfies ReadonlyArray<{ value: (typeof REVOCATION_FILTERS)[number]; label: string }>
+
 /** One page of one exchange kind; the tab says which. `q` is the external id (connections: also the holder label). */
 export const exchangeSearch = datedListSearch.extend({
   tab: z.enum(EXCHANGE_TABS).optional(),
   state: z.array(z.string().min(1).max(50)).min(1).max(20).optional(),
+  /** Credentials only. */
+  revocation: z.enum(REVOCATION_FILTERS).optional(),
 })
 export type ExchangeSearch = z.infer<typeof exchangeSearch>
 

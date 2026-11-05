@@ -8,7 +8,7 @@ import { after, describe, it } from 'node:test'
 
 import { createDatabase } from '../src/db/client.ts'
 import { ensureDatabase, runMigrations } from '../src/db/migrate.ts'
-import { ledgerObjects, tenants } from '../src/db/schema.ts'
+import { ledgerObjects, revocationAllocations, revocationRegistries, tenants } from '../src/db/schema.ts'
 import { listCatalogue, listCataloguePage } from '../src/ledger/deprecation.ts'
 
 const url = process.env.TEST_DATABASE_URL ?? 'postgresql://postgres:spike-only@127.0.0.1:55432/agent_service_test'
@@ -32,6 +32,8 @@ describe('catalogue page', { skip: database ? false : 'no test database' }, () =
 
   it('pages one kind newest first with status and name filters', async () => {
     const { db } = database!
+    await db.delete(revocationAllocations)
+    await db.delete(revocationRegistries)
     await db.delete(ledgerObjects)
     await db.delete(tenants).catch(() => undefined)
     await db.insert(tenants).values([{ id: 'cat-a', label: 'A' }, { id: 'cat-b', label: 'B' }] as never)

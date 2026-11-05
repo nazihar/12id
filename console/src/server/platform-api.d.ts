@@ -158,7 +158,7 @@ export interface paths {
         put?: never;
         /**
          * Publish a schema
-         * @description Attributes are strings on the wire (no nested values, no native numbers). `expiresOn` (the expiry date as `YYYYMMDD`, UTC) is mandatory: v1 has no revocation, so every credential carries an expiry that every proof request checks. An attribute named `id` is refused: wallets treat it as the credential subject's identifier and cannot store the credential.
+         * @description Attributes are strings on the wire (no nested values, no native numbers). `expiresOn` (the expiry date as `YYYYMMDD`, UTC) is mandatory: every credential carries an expiry that every proof request checks, also for verifiers that never read the ledger (revocation comes on top). An attribute named `id` is refused: wallets treat it as the credential subject's identifier and cannot store the credential.
          */
         post: {
             parameters: {
@@ -420,6 +420,15 @@ export interface paths {
                                 credentialDefinitionId: string | null;
                                 qualifiedId: string | null;
                                 lastError: string | null;
+                                revocable: boolean;
+                                registries: {
+                                    tag: string;
+                                    status: string;
+                                    /** @description Slots; size - 1 credentials. */
+                                    size: number;
+                                    used: number;
+                                    lastError: string | null;
+                                }[] | null;
                             }[];
                             total: number;
                             page: number;
@@ -432,7 +441,7 @@ export interface paths {
         put?: never;
         /**
          * Publish a credential definition
-         * @description Published without revocation support (v1 decision, cannot be changed later for this definition).
+         * @description Published with revocation support: its credentials can be revoked and suspended (`/v1/credentials/{id}/revoke`). Returns once its first revocation registry is on the ledger, so it can issue at once. A definition published before revocation existed stays non-revocable; publish a new one (another tag) next to it and list both in your proof templates while credentials are issued again.
          */
         post: {
             parameters: {
@@ -468,6 +477,15 @@ export interface paths {
                             credentialDefinitionId: string | null;
                             qualifiedId: string | null;
                             lastError: string | null;
+                            revocable: boolean;
+                            registries: {
+                                tag: string;
+                                status: string;
+                                /** @description Slots; size - 1 credentials. */
+                                size: number;
+                                used: number;
+                                lastError: string | null;
+                            }[] | null;
                         };
                     };
                 };
@@ -843,6 +861,12 @@ export interface paths {
                                 expiresAt: string;
                                 decidedAt: string | null;
                             } | null;
+                            revocation: {
+                                /** @enum {string} */
+                                status: "active" | "suspending" | "suspended" | "reinstating" | "revoking" | "revoked";
+                                changedAt: string | null;
+                                reason: string | null;
+                            } | null;
                             erasedAt: string | null;
                             /** Format: date-time */
                             createdAt: string;
@@ -935,6 +959,8 @@ export interface paths {
                     /** @description Case-insensitive contains match on the external id. */
                     externalId?: string;
                     connectionId?: string;
+                    /** @description Revocable credentials only: what verifiers see now, or `pending` for a change not on the ledger yet. */
+                    revocation?: "active" | "suspended" | "revoked" | "pending";
                 };
                 header?: never;
                 path?: never;
@@ -973,6 +999,12 @@ export interface paths {
                                     /** Format: date-time */
                                     expiresAt: string;
                                     decidedAt: string | null;
+                                } | null;
+                                revocation: {
+                                    /** @enum {string} */
+                                    status: "active" | "suspending" | "suspended" | "reinstating" | "revoking" | "revoked";
+                                    changedAt: string | null;
+                                    reason: string | null;
                                 } | null;
                                 erasedAt: string | null;
                                 /** Format: date-time */
@@ -1046,6 +1078,12 @@ export interface paths {
                                 expiresAt: string;
                                 decidedAt: string | null;
                             } | null;
+                            revocation: {
+                                /** @enum {string} */
+                                status: "active" | "suspending" | "suspended" | "reinstating" | "revoking" | "revoked";
+                                changedAt: string | null;
+                                reason: string | null;
+                            } | null;
                             erasedAt: string | null;
                             /** Format: date-time */
                             createdAt: string;
@@ -1076,6 +1114,361 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/credentials/{id}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Revoke a credential
+         * @description Final: a revoked credential cannot be reinstated. Proof requests stop accepting it once the change is on the ledger, usually within seconds; until then `revocation.status` is `revoking`, and `credential.revocation_changed` is sent when it is written. Works on an erased exchange too. Only for an issued credential of a revocable definition (`revocation` is not null); asking for the state it is already in changes nothing.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @description Why; kept with the credential and, from the console, in the audit log. Erased with the personal data. */
+                        reason?: string;
+                    } | null;
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                202: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            id: string;
+                            state: string;
+                            connectionId: string | null;
+                            threadId: string | null;
+                            externalId: string | null;
+                            credentialDefinitionId: string | null;
+                            attributes: {
+                                [key: string]: string;
+                            } | null;
+                            errorMessage: string | null;
+                            biometric: {
+                                /** @enum {boolean} */
+                                required: true;
+                                /** @enum {string} */
+                                status: "pending" | "passed" | "failed" | "expired" | "cancelled";
+                                attempts: number;
+                                attemptsRemaining: number;
+                                livenessScore: number | null;
+                                matchScore: number | null;
+                                reason: string | null;
+                                /** Format: date-time */
+                                expiresAt: string;
+                                decidedAt: string | null;
+                            } | null;
+                            revocation: {
+                                /** @enum {string} */
+                                status: "active" | "suspending" | "suspended" | "reinstating" | "revoking" | "revoked";
+                                changedAt: string | null;
+                                reason: string | null;
+                            } | null;
+                            erasedAt: string | null;
+                            /** Format: date-time */
+                            createdAt: string;
+                            /** Format: date-time */
+                            updatedAt: string;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                            reason: string;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                            reason: string;
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/credentials/{id}/suspend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Suspend a credential
+         * @description Like `revoke`, but undone with `reinstate`. A verifier cannot tell a suspended credential from a revoked one. `revocation.status` is `suspending` until the change is on the ledger. Only for an issued credential of a revocable definition (`revocation` is not null); asking for the state it is already in changes nothing.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @description Why; kept with the credential and, from the console, in the audit log. Erased with the personal data. */
+                        reason?: string;
+                    } | null;
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                202: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            id: string;
+                            state: string;
+                            connectionId: string | null;
+                            threadId: string | null;
+                            externalId: string | null;
+                            credentialDefinitionId: string | null;
+                            attributes: {
+                                [key: string]: string;
+                            } | null;
+                            errorMessage: string | null;
+                            biometric: {
+                                /** @enum {boolean} */
+                                required: true;
+                                /** @enum {string} */
+                                status: "pending" | "passed" | "failed" | "expired" | "cancelled";
+                                attempts: number;
+                                attemptsRemaining: number;
+                                livenessScore: number | null;
+                                matchScore: number | null;
+                                reason: string | null;
+                                /** Format: date-time */
+                                expiresAt: string;
+                                decidedAt: string | null;
+                            } | null;
+                            revocation: {
+                                /** @enum {string} */
+                                status: "active" | "suspending" | "suspended" | "reinstating" | "revoking" | "revoked";
+                                changedAt: string | null;
+                                reason: string | null;
+                            } | null;
+                            erasedAt: string | null;
+                            /** Format: date-time */
+                            createdAt: string;
+                            /** Format: date-time */
+                            updatedAt: string;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                            reason: string;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                            reason: string;
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/credentials/{id}/reinstate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reinstate a suspended credential
+         * @description Proof requests accept it again once the change is on the ledger; `revocation.status` is `reinstating` until then. Refused for a revoked credential. Only for an issued credential of a revocable definition (`revocation` is not null); asking for the state it is already in changes nothing. From the console of an organisation that requires approval, the answer is `{ approval }` and the credential is reinstated once a second person approves.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @description Why; kept with the credential and, from the console, in the audit log. Erased with the personal data. */
+                        reason?: string;
+                    } | null;
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                202: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            id: string;
+                            state: string;
+                            connectionId: string | null;
+                            threadId: string | null;
+                            externalId: string | null;
+                            credentialDefinitionId: string | null;
+                            attributes: {
+                                [key: string]: string;
+                            } | null;
+                            errorMessage: string | null;
+                            biometric: {
+                                /** @enum {boolean} */
+                                required: true;
+                                /** @enum {string} */
+                                status: "pending" | "passed" | "failed" | "expired" | "cancelled";
+                                attempts: number;
+                                attemptsRemaining: number;
+                                livenessScore: number | null;
+                                matchScore: number | null;
+                                reason: string | null;
+                                /** Format: date-time */
+                                expiresAt: string;
+                                decidedAt: string | null;
+                            } | null;
+                            revocation: {
+                                /** @enum {string} */
+                                status: "active" | "suspending" | "suspended" | "reinstating" | "revoking" | "revoked";
+                                changedAt: string | null;
+                                reason: string | null;
+                            } | null;
+                            erasedAt: string | null;
+                            /** Format: date-time */
+                            createdAt: string;
+                            /** Format: date-time */
+                            updatedAt: string;
+                        } | {
+                            approval: {
+                                id: string;
+                                tenantId: string | null;
+                                type: string;
+                                label: string;
+                                /** @enum {string} */
+                                executor: "platform" | "console";
+                                /** @enum {string} */
+                                apply: "on_approval" | "by_requester";
+                                roles: string[];
+                                summary: string;
+                                change: unknown | null;
+                                before: unknown | null;
+                                /** @enum {string} */
+                                status: "pending" | "approved" | "applied" | "rejected" | "cancelled" | "expired" | "failed";
+                                requestedBy: string;
+                                requestedByLabel: string | null;
+                                requestedByRole: string;
+                                /** Format: date-time */
+                                requestedAt: string;
+                                decidedBy: string | null;
+                                decidedByLabel: string | null;
+                                decidedByRole: string | null;
+                                decidedAt: string | null;
+                                decisionReason: string | null;
+                                appliedAt: string | null;
+                                applyError: string | null;
+                                /** Format: date-time */
+                                expiresAt: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                            reason: string;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                            reason: string;
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/proofs/request": {
         parameters: {
             query?: never;
@@ -1087,7 +1480,7 @@ export interface paths {
         put?: never;
         /**
          * Request a proof
-         * @description Asynchronous. Either a stored `templateId` or an inline `request` in the template shape. Every group automatically checks `expiresOn >= today` (UTC). When the exchange reaches `done`, `verified` and the `disclosed` attributes are available. When the template's biometric policy is conditional, send the numbers its rule names in `biometric.params` with every request; `biometricCondition` in the answer says whether a check was required.
+         * @description Asynchronous. Either a stored `templateId` or an inline `request` in the template shape. Every group automatically checks `expiresOn >= today` (UTC), and that a revocable credential is not revoked or suspended as of now. When the exchange reaches `done`, `verified` and the `disclosed` attributes are available. When the template's biometric policy is conditional, send the numbers its rule names in `biometric.params` with every request; `biometricCondition` in the answer says whether a check was required.
          */
         post: {
             parameters: {
@@ -1519,6 +1912,12 @@ export interface paths {
                                 /** Format: date-time */
                                 expiresAt: string;
                                 decidedAt: string | null;
+                            } | null;
+                            revocation: {
+                                /** @enum {string} */
+                                status: "active" | "suspending" | "suspended" | "reinstating" | "revoking" | "revoked";
+                                changedAt: string | null;
+                                reason: string | null;
                             } | null;
                             erasedAt: string | null;
                             /** Format: date-time */
@@ -4507,7 +4906,7 @@ export interface paths {
                     content: {
                         "application/json": {
                             url: string;
-                            events: ("connection.state_changed" | "credential.state_changed" | "proof.state_changed" | "wallet.sync_requested" | "biometric.check_completed" | "record.erased")[] | null;
+                            events: ("connection.state_changed" | "credential.state_changed" | "proof.state_changed" | "credential.revocation_changed" | "wallet.sync_requested" | "biometric.check_completed" | "record.erased")[] | null;
                             /** Format: date-time */
                             createdAt: string;
                             /** Format: date-time */
@@ -4545,7 +4944,7 @@ export interface paths {
                     "application/json": {
                         /** Format: uri */
                         url: string;
-                        events?: ("connection.state_changed" | "credential.state_changed" | "proof.state_changed" | "wallet.sync_requested" | "biometric.check_completed" | "record.erased")[];
+                        events?: ("connection.state_changed" | "credential.state_changed" | "proof.state_changed" | "credential.revocation_changed" | "wallet.sync_requested" | "biometric.check_completed" | "record.erased")[];
                     };
                 };
             };
@@ -4558,7 +4957,7 @@ export interface paths {
                     content: {
                         "application/json": {
                             url: string;
-                            events: ("connection.state_changed" | "credential.state_changed" | "proof.state_changed" | "wallet.sync_requested" | "biometric.check_completed" | "record.erased")[] | null;
+                            events: ("connection.state_changed" | "credential.state_changed" | "proof.state_changed" | "credential.revocation_changed" | "wallet.sync_requested" | "biometric.check_completed" | "record.erased")[] | null;
                             /** Format: date-time */
                             createdAt: string;
                             /** Format: date-time */
@@ -4841,7 +5240,7 @@ export interface paths {
                     /** @description Created before this instant (ISO 8601). */
                     to?: string;
                     status?: "pending" | "sending" | "delivered" | "dead";
-                    eventType?: "connection.state_changed" | "credential.state_changed" | "proof.state_changed" | "wallet.sync_requested" | "biometric.check_completed" | "record.erased";
+                    eventType?: "connection.state_changed" | "credential.state_changed" | "proof.state_changed" | "credential.revocation_changed" | "wallet.sync_requested" | "biometric.check_completed" | "record.erased";
                 };
                 header?: never;
                 path?: never;
@@ -5362,6 +5761,8 @@ export interface paths {
                                 deadDeliveries: number;
                                 expiringCredentials: number;
                                 expiredCredentials: number;
+                                revokedCredentials: number;
+                                suspendedCredentials: number;
                                 walletsNeverConnected: number;
                             };
                             series: {
@@ -7546,7 +7947,7 @@ export interface paths {
                     /** @description Created before this instant (ISO 8601). */
                     to?: string;
                     status?: "pending" | "sending" | "delivered" | "dead";
-                    eventType?: "connection.state_changed" | "credential.state_changed" | "proof.state_changed" | "wallet.sync_requested" | "biometric.check_completed" | "record.erased";
+                    eventType?: "connection.state_changed" | "credential.state_changed" | "proof.state_changed" | "credential.revocation_changed" | "wallet.sync_requested" | "biometric.check_completed" | "record.erased";
                     tenantId?: string;
                 };
                 header?: never;

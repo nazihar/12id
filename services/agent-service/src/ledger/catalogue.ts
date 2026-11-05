@@ -8,6 +8,9 @@
  *   endorsed             → submit; if the ledger already has the object (crash after submit),
  *                          treat it as published
  *   published            → both identifier forms stored; the unqualified one goes on the wire
+ *
+ * Every new cred def is published revocable (implement/32 decision 1); publishing then continues to its first
+ * revocation registry (revocation/registries.ts), so a cred def that returns published can issue.
  */
 import { credentialDefinitionIds, schemaIds } from '@12id/credo-base/ids.ts'
 import { and, eq } from 'drizzle-orm'
@@ -16,15 +19,12 @@ import type { Logger as PinoLogger } from 'pino'
 import type { RootAgent } from '../agent/root-agent.ts'
 import type { Database } from '../db/client.ts'
 import { type LedgerObjectStatus, ledgerObjects, tenants } from '../db/schema.ts'
-import type { EndorserClient } from '../endorser/endorser-client.ts'
+import { type RegistryDeps, ensureRegistry } from '../revocation/registries.ts'
 import { type SchemaInput, schemaInput } from './schema-input.ts'
 
-export interface CatalogueDeps {
-  agent: RootAgent
-  db: Database
-  endorser: EndorserClient
-  endorserDid: string
-  logger: PinoLogger
+export interface CatalogueDeps extends RegistryDeps {
+  /** TAILS_BASE_URL: without it no registry can be published, so no cred def is started. */
+  tailsBaseUrl: string | undefined
 }
 
 type LedgerObjectRow = typeof ledgerObjects.$inferSelect
@@ -160,6 +160,7 @@ export async function publishCredentialDefinition(
   if (!schemaRow || schemaRow.kind !== 'schema') throw new Error(`schema ${schemaObjectId} not found for tenant ${tenantId}`)
   if (schemaRow.status !== 'published' || !schemaRow.qualifiedId) throw new Error(`schema ${schemaObjectId} is not published`)
   const schemaId = schemaRow.qualifiedId
+  if (!deps.tailsBaseUrl) throw new Error('TAILS_BASE_URL is not set: credential definitions are published revocable and need a public tails URL')
 
   const row0 = await findOrCreateRow(deps, {
     tenantId,
@@ -184,7 +185,7 @@ export async function publishCredentialDefinition(
           const result = await withTenant((t) =>
             t.modules.anoncreds.registerCredentialDefinition({
               credentialDefinition: { issuerId: tenant.did, schemaId, tag },
-              options: { supportRevocation: false, endorserMode: 'external', endorserDid: deps.endorserDid },
+              options: { supportRevocation: true, endorserMode: 'external', endorserDid: deps.endorserDid },
             })
           )
           const state = result.credentialDefinitionState as ActionState
@@ -195,6 +196,7 @@ export async function publishCredentialDefinition(
             request: state.credentialDefinitionRequest,
             actionState: state.credentialDefinition,
             qualifiedId: state.credentialDefinitionId,
+            revocable: true,
           })
           break
         }
@@ -213,7 +215,8 @@ export async function publishCredentialDefinition(
           const result = await withTenant((t) =>
             t.modules.anoncreds.registerCredentialDefinition({
               credentialDefinition: fullDefinition as never,
-              options: { supportRevocation: false, endorserMode: 'external', endorsedTransaction: endorsedRequest } as never,
+              // As at the action step; a row started before implement/32 finishes non-revocable.
+              options: { supportRevocation: row.revocable, endorserMode: 'external', endorsedTransaction: endorsedRequest } as never,
             })
           )
           const state = result.credentialDefinitionState as ActionState
@@ -231,10 +234,12 @@ export async function publishCredentialDefinition(
       }
       row = await steps.load()
     }
-    return row
   } catch (error) {
     await steps.fail(error)
     log.error({ err: error, status: row.status }, 'cred def publishing step failed')
     throw error
   }
+  // Its first registry (or the one a crash interrupted). Failures stay on the registry row; publishing again resumes.
+  if (row.revocable) await ensureRegistry(deps, tenantId, row.id)
+  return row
 }

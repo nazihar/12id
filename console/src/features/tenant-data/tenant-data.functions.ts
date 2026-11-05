@@ -12,7 +12,7 @@ import { pageParams } from '@/lib/list-search'
 import { PlatformCallError, platformFor, unwrap, unwrapHeld } from '@/server/platform.server'
 
 import { catalogueSearch, exchangeSearch, templateSearch, walletSearch, deliverySearch } from './list.schemas'
-import { catalogueQueryParams, deliveryQueryParams, exchangeQueryParams, walletQueryParams } from './list.params'
+import { catalogueQueryParams, credentialQueryParams, deliveryQueryParams, exchangeQueryParams, walletQueryParams } from './list.params'
 import { auditRetentionDaysInput } from './retention.schemas'
 import { DELIVERY_STATUSES } from './types'
 
@@ -46,7 +46,7 @@ export const listExchanges = createServerFn({ method: 'GET' })
   .handler(async ({ context, data }) => {
     const platform = platformFor(context.principal, { tenantId: data.tenantId })
     const query = exchangeQueryParams(data)
-    if (data.tab === 'credentials') return { tab: 'credentials' as const, page: unwrap(await platform.GET('/v1/credentials', { params: { query } })) }
+    if (data.tab === 'credentials') return { tab: 'credentials' as const, page: unwrap(await platform.GET('/v1/credentials', { params: { query: credentialQueryParams(data) } })) }
     if (data.tab === 'proofs') return { tab: 'proofs' as const, page: unwrap(await platform.GET('/v1/proofs', { params: { query } })) }
     return { tab: 'connections' as const, page: unwrap(await platform.GET('/v1/connections', { params: { query } })) }
   })

@@ -622,6 +622,11 @@ step_verify() {
     code="$(curl_edge -s -o /dev/null -m 15 -w '%{http_code}' "https://$(setting "$host")$path" || true)"
     if [ "$code" = "$want" ]; then say "  ok    $code https://$(setting "$host")$path"; else say "  FAIL  $code (want $want) https://$(setting "$host")$path"; fails=$((fails + 1)); fi
   done
+  # implement/32: the tails URL every revocation registry will name; deploy.sh records it once and keeps it.
+  local tails_url
+  tails_url="$(cat "${TAILS_DIR:-/opt/12id/tails}/.base-url" 2>/dev/null || true)"
+  if [ "$tails_url" = "https://$(setting AGENT_HOST)/tails" ]; then say "  ok    revocation tails files are published at $tails_url (never changes)"
+  else say "  FAIL  the tails URL is not recorded as https://$(setting AGENT_HOST)/tails (${TAILS_DIR:-/opt/12id/tails}/.base-url)"; fails=$((fails + 1)); fi
   if curl_edge -fsS -m 15 "https://$(setting API_HOST)/v1/ledger" | grep -q "$(setting GENESIS_SHA256)"; then say "  ok    /v1/ledger names genesis $(setting GENESIS_SHA256)"
   else say "  FAIL  /v1/ledger does not name GENESIS_SHA256"; fails=$((fails + 1)); fi
   say "  ledger write probe (up to a minute)"

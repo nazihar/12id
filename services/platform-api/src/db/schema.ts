@@ -122,6 +122,10 @@ export const connections = pgTable('connections', {
   index('connections_their_label_trgm_idx').using('gin', table.theirLabel.op('gin_trgm_ops')),
 ])
 
+/** A revocable credential's state on the ledger (implement/32); suspended and revoked look alike to a verifier. */
+export const REVOCATION_STATUSES = ['active', 'suspended', 'revoked'] as const
+export type RevocationStatus = (typeof REVOCATION_STATUSES)[number]
+
 export const credentials = pgTable('credentials', {
   tenantId: uuid('tenant_id').notNull().references(() => tenants.id),
   recordId: text('record_id').notNull(),
@@ -142,12 +146,27 @@ export const credentials = pgTable('credentials', {
   /** Personal data scrubbed (Phase 7 H1): by request (`erased_by` names who) or by retention ('retention'). The row stays for history and dashboards. */
   erasedAt: timestamp('erased_at', { withTimezone: true }),
   erasedBy: text('erased_by'),
+  /**
+   * Revocation (implement/32): what verifiers see now, from the agent's `revocation` outbox rows; null when the
+   * credential is not revocable (or not issued yet). Not personal data: kept after erasure, which never revokes.
+   */
+  revocation: text('revocation', { enum: REVOCATION_STATUSES }),
+  /** What was asked for and is not on the ledger yet; null when nothing is waiting. */
+  revocationPending: text('revocation_pending', { enum: REVOCATION_STATUSES }),
+  /** Ledger time of the entry that last changed `revocation`. */
+  revocationChangedAt: timestamp('revocation_changed_at', { withTimezone: true }),
+  /** Why, as given with the last request. Scrubbed with the personal data. */
+  revocationReason: text('revocation_reason'),
+  /** Highest `revocation` outbox row applied; separate from `last_outbox_id`, which orders exchange states. */
+  revocationOutboxId: bigint('revocation_outbox_id', { mode: 'number' }).notNull().default(0),
   lastOutboxId: bigint('last_outbox_id', { mode: 'number' }).notNull().default(0),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 }, (table) => [
   primaryKey({ columns: [table.tenantId, table.recordId] }),
   index('credentials_connection_idx').on(table.tenantId, table.connectionId),
+  // Revocation filter and the dashboard's revoked/suspended counts (row 6.92).
+  index('credentials_tenant_revocation_idx').on(table.tenantId, table.revocation).where(sql`${table.revocation} is not null`),
   index('credentials_tenant_created_idx').on(table.tenantId, table.createdAt.desc(), table.recordId.desc()),
   // State filter with the fixed list order; external-id contains search (Phase 4 C9).
   index('credentials_tenant_state_created_idx').on(table.tenantId, table.state, table.createdAt.desc(), table.recordId.desc()),

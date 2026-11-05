@@ -11,7 +11,7 @@ import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import { z } from 'zod'
 
 import type { Database } from '../db/client.ts'
-import { outbox } from '../db/schema.ts'
+import { OUTBOX_RECORD_TYPES, outbox } from '../db/schema.ts'
 
 export interface OutboxDeps {
   db: Database
@@ -22,7 +22,7 @@ export interface OutboxDeps {
 export const outboxRowView = z.object({
   id: z.number().int(),
   tenantId: z.string(),
-  recordType: z.enum(['connection', 'credential', 'proof']),
+  recordType: z.enum(OUTBOX_RECORD_TYPES),
   recordId: z.string(),
   threadId: z.string().nullable(),
   state: z.string(),

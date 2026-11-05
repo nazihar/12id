@@ -5,14 +5,14 @@
  *
  * Ids exposed here are the agent's Credo record ids, always scoped by tenant.
  */
-import { type SQL, and, eq, inArray, or } from 'drizzle-orm'
+import { type SQL, and, eq, inArray, isNotNull, or } from 'drizzle-orm'
 import type { AnyPgColumn } from 'drizzle-orm/pg-core'
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import { z } from 'zod'
 
 import { credentialValuesSchema } from '@12id/credo-base/credential-values.ts'
 
-import type { AgentClient } from '../../agent-client.ts'
+import { type AgentClient, AgentError, type RevocationOp } from '../../agent-client.ts'
 import type { BiometricClient } from '../../biometric-client.ts'
 import { type GateEngine, biometricLogView, gateLog, gatesFor } from '../../biometric/gate.ts'
 import { effectivePolicy, runGated } from '../../biometric/gating.ts'
@@ -22,10 +22,11 @@ import { connections, credentials, proofTemplates, proofs } from '../../db/schem
 import { type ErasureDeps, type Requester, eraseConnection, eraseExchange } from '../../erasure.ts'
 import { expandTemplate, templateDefinition } from '../../templates.ts'
 import { connectionView, credentialView, expiryOf, proofView, toConnectionView, toCredentialView, toProofView } from '../../views.ts'
+import { heldView } from '../../approvals/requests.ts'
 import { assertTenantReady, type TenantContext } from '../auth.ts'
 import { cleanReason, maskConnection, maskCredential, maskProof, masked } from '../personal-data.ts'
 import { containsI, createdBetween, createdRange, listPage, many, newestFirst, oneOrMany, pageOf, pageQuery, searchQuery } from '../list.ts'
-import { PlatformError, badRequest, notFound } from '../errors.ts'
+import { PlatformError, badRequest, conflict, notFound } from '../errors.ts'
 import { resolveCredentialDefinition } from './catalogue.ts'
 
 export interface ExchangeDeps {
@@ -205,7 +206,10 @@ export const exchangeRoutes = (deps: ExchangeDeps): FastifyPluginAsyncZod => asy
         tags: ['credentials'],
         summary: 'List credential exchanges',
         description: `${listDescription} \`q\` matches the external id.`,
-        querystring: exchangeListQuery.extend({ connectionId: z.string().optional() }),
+        querystring: exchangeListQuery.extend({
+          connectionId: z.string().optional(),
+          revocation: z.enum(['active', 'suspended', 'revoked', 'pending']).optional().describe('Revocable credentials only: what verifiers see now, or `pending` for a change not on the ledger yet.'),
+        }),
         response: { 200: pageOf(credentialView) },
       },
     },
@@ -213,6 +217,8 @@ export const exchangeRoutes = (deps: ExchangeDeps): FastifyPluginAsyncZod => asy
       const t = tenant(request)
       const filters = exchangeFilters(credentials, t.id, request.query, [credentials.externalId])
       if (request.query.connectionId) filters.push(eq(credentials.connectionId, request.query.connectionId))
+      if (request.query.revocation === 'pending') filters.push(isNotNull(credentials.revocationPending))
+      else if (request.query.revocation) filters.push(eq(credentials.revocation, request.query.revocation))
       const page = await listPage(deps.db, { table: credentials, where: filters, ...request.query }, (where, limit, offset) =>
         deps.db.select().from(credentials).where(where).orderBy(...newestFirst(credentials.createdAt, credentials.recordId)).limit(limit).offset(offset)
       )
@@ -230,6 +236,68 @@ export const exchangeRoutes = (deps: ExchangeDeps): FastifyPluginAsyncZod => asy
     return (masked(request) ? maskCredential : same)(toCredentialView(row, gates.get(row.recordId)))
   })
 
+  // --- revocation (implement/32) -----------------------------------------------------
+  const revocationBody = z
+    .object({ reason: z.string().max(500).optional().describe('Why; kept with the credential and, from the console, in the audit log. Erased with the personal data.') })
+    .nullish()
+  const revocationRoutes: Array<{ op: RevocationOp; summary: string; description: string }> = [
+    {
+      op: 'revoke',
+      summary: 'Revoke a credential',
+      description: 'Final: a revoked credential cannot be reinstated. Proof requests stop accepting it once the change is on the ledger, usually within seconds; until then `revocation.status` is `revoking`, and `credential.revocation_changed` is sent when it is written. Works on an erased exchange too.',
+    },
+    {
+      op: 'suspend',
+      summary: 'Suspend a credential',
+      description: 'Like `revoke`, but undone with `reinstate`. A verifier cannot tell a suspended credential from a revoked one. `revocation.status` is `suspending` until the change is on the ledger.',
+    },
+    {
+      op: 'reinstate',
+      summary: 'Reinstate a suspended credential',
+      description: 'Proof requests accept it again once the change is on the ledger; `revocation.status` is `reinstating` until then. Refused for a revoked credential.',
+    },
+  ]
+  for (const { op, summary, description } of revocationRoutes) {
+    // Only reinstate reopens access, so only it waits for a second person (approvals/types.ts); both answers are 202.
+    const heldToo = op === 'reinstate'
+    app.post(
+      `/v1/credentials/:id/${op}`,
+      {
+        ...(heldToo ? { config: { approval: 'credential.reinstate' as const } } : {}),
+        schema: {
+          tags: ['credentials'],
+          summary,
+          description: `${description} Only for an issued credential of a revocable definition (\`revocation\` is not null); asking for the state it is already in changes nothing.${heldToo ? ' From the console of an organisation that requires approval, the answer is `{ approval }` and the credential is reinstated once a second person approves.' : ''}`,
+          params: z.object({ id: recordId }),
+          body: revocationBody,
+          response: { 202: heldToo ? z.union([credentialView, heldView]) : credentialView, 404: errorBody, 409: errorBody },
+        },
+      },
+      async (request, reply) => {
+        const t = tenant(request)
+        const where = and(eq(credentials.tenantId, t.id), eq(credentials.recordId, request.params.id))
+        const [row] = await deps.db.select().from(credentials).where(where)
+        if (!row) throw notFound('credential exchange')
+        if (!row.revocation) throw conflict('the credential is not revocable, or not issued yet')
+        const reason = cleanReason(request.body?.reason)
+        let result
+        try {
+          result = await deps.agent.changeRevocation(t.agentTenantId, row.recordId, op)
+        } catch (error) {
+          if (error instanceof AgentError && (error.status === 404 || error.status === 409)) throw conflict(error.message)
+          throw error
+        }
+        const [updated] = await deps.db
+          .update(credentials)
+          .set({ revocationPending: result.pending ? result.status : null, revocationReason: reason ?? row.revocationReason, updatedAt: new Date() })
+          .where(where)
+          .returning()
+        const gates = await gatesFor(deps.db, t.id, 'credential', [row.recordId])
+        return reply.code(202).send((masked(request) ? maskCredential : same)(toCredentialView(updated!, gates.get(row.recordId))))
+      }
+    )
+  }
+
   // --- proofs ------------------------------------------------------------------------
   app.post(
     '/v1/proofs/request',
@@ -237,7 +305,7 @@ export const exchangeRoutes = (deps: ExchangeDeps): FastifyPluginAsyncZod => asy
       schema: {
         tags: ['proofs'],
         summary: 'Request a proof',
-        description: 'Asynchronous. Either a stored `templateId` or an inline `request` in the template shape. Every group automatically checks `expiresOn >= today` (UTC). When the exchange reaches `done`, `verified` and the `disclosed` attributes are available. When the template\'s biometric policy is conditional, send the numbers its rule names in `biometric.params` with every request; `biometricCondition` in the answer says whether a check was required.',
+        description: 'Asynchronous. Either a stored `templateId` or an inline `request` in the template shape. Every group automatically checks `expiresOn >= today` (UTC), and that a revocable credential is not revoked or suspended as of now. When the exchange reaches `done`, `verified` and the `disclosed` attributes are available. When the template\'s biometric policy is conditional, send the numbers its rule names in `biometric.params` with every request; `biometricCondition` in the answer says whether a check was required.',
         body: z
           .object({ connectionId: recordId, templateId: z.uuid().optional(), request: templateDefinition.optional(), externalId, biometric: proofBiometricInput })
           .refine((b) => (b.templateId ? 1 : 0) + (b.request ? 1 : 0) === 1, { message: 'provide exactly one of templateId or request' }),

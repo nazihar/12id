@@ -87,5 +87,12 @@ endorser, ~0.5 s); a `failed` tenant can be retried with `POST /admin/tenants/<i
   wake-ups are lost (the holder still collects on its next poll).
 - **Outbox lag:** `outbox_cursor.last_id` vs `max(outbox.id)` in `agent_service` — a growing gap
   means the consumer is stuck (check platform-api logs for `outbox poll failed`).
+- **Revocation (implement/32):** agent-service writes revoke, suspend and reinstate requests to the ledger
+  every 2 s (`REVOCATION_INTERVAL_MS`), one entry per registry, signed by the tenant alone (later entries
+  need no endorser). Checks behind the alerts, in `agent_service`:
+  - stuck changes (`RevocationChangesStuck`): `SELECT tenant_id, registry_id, status, ledger_status, pending_since FROM revocation_allocations WHERE pending_since IS NOT NULL ORDER BY pending_since`, and agent-service's log line "revocation changes not written". The usual cause is the ledger (check the write probe);
+  - a registry that stopped (`RevocationRegistryFailing`): `SELECT tag, status, last_error FROM revocation_registries WHERE status NOT IN ('active', 'full')`. An endorser refusal or a ledger error; the tenant publishing its credential definition again (console or `POST /v1/credential-definitions`) resumes it where it stopped;
+  - no room (`RevocableDefinitionCannotIssue`): offers for that definition answer 409 until a registry is active. The next one is normally created at 80% use; the same resume applies.
+  - Tails files are in `/opt/12id/tails` (uid 1000), served at `https://<AGENT_HOST>/tails/<hash>`; `.base-url` records that URL, and `deploy.sh` refuses to change it.
 - **Mediator upgrades:** re-apply both patched files (`infra/staging/mediator/patch/`).
 - **Backups:** `platform_api` is included in `backup-postgres.sh`; restore as for the agent databases.

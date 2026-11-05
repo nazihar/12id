@@ -28,3 +28,27 @@ agent_tenants:
     - tenants:
         usage: GAUGE
         description: Tenants in this status
+
+# Revocation (implement/32). A registry that stopped on its way to `active` (an endorser refusal, a ledger
+# error), a revocable cred def that cannot issue (no active registry with room: offers are refused), and the
+# oldest revoke/suspend/reinstate not yet on the ledger (verifiers still see the old state).
+agent_revocation:
+  query: |
+    SELECT
+      (SELECT count(*) FROM revocation_registries
+        WHERE status NOT IN ('active', 'full') AND (status = 'failed' OR last_error IS NOT NULL)) AS registries_failing,
+      (SELECT count(*) FROM ledger_objects l
+        WHERE l.kind = 'credential_definition' AND l.revocable AND l.status = 'published'
+          AND NOT EXISTS (SELECT 1 FROM revocation_registries r
+                          WHERE r.credential_definition_object_id = l.id AND r.status = 'active' AND r.next_index < r.size)) AS definitions_without_room,
+      COALESCE((SELECT EXTRACT(EPOCH FROM (now() - min(pending_since))) FROM revocation_allocations WHERE pending_since IS NOT NULL), 0) AS oldest_pending_change_seconds
+  metrics:
+    - registries_failing:
+        usage: GAUGE
+        description: Revocation registries stopped on their way to active
+    - definitions_without_room:
+        usage: GAUGE
+        description: Published revocable credential definitions with no active registry with room
+    - oldest_pending_change_seconds:
+        usage: GAUGE
+        description: Age of the oldest revocation change not yet written to the ledger

@@ -134,7 +134,7 @@ describe('command routes (Phase 3 P0)', () => {
     const api = buildInternalApi({
       logger: silentLogger,
       readiness: async () => ({ ready: true, draining: false, checks: {} }),
-      commands: commandRoutes({ onboarding: {} as never, catalogue: {} as never, exchanges: {} as never, outbox: { db: {} as never } }),
+      commands: commandRoutes({ onboarding: {} as never, catalogue: {} as never, exchanges: {} as never, outbox: { db: {} as never }, revocation: { db: {} as never } }),
     })
     await api.ready()
     const routes = api.printRoutes()

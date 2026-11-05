@@ -40,6 +40,32 @@ export interface AgentLedgerObject {
   lastError: string | null
   schemaObjectId?: string | null
   attributes?: string[] | null
+  /** Cred defs: published with revocation support (implement/32). */
+  revocable?: boolean
+  /** Revocable cred defs: their registries, oldest first. */
+  registries?: AgentRegistry[] | null
+}
+
+export interface AgentRegistry {
+  tag: string
+  status: string
+  size: number
+  used: number
+  lastError: string | null
+}
+
+export const REVOCATION_OPS = ['revoke', 'suspend', 'reinstate'] as const
+export type RevocationOp = (typeof REVOCATION_OPS)[number]
+
+/** agent-service's view of a revocable credential (implement/32 R2). */
+export interface AgentRevocation {
+  credentialExchangeId: string
+  status: 'active' | 'suspended' | 'revoked'
+  ledgerStatus: 'active' | 'suspended' | 'revoked'
+  pending: boolean
+  ledgerTimestamp: number | null
+  revocationRegistryId: string
+  index: number
 }
 
 export const LEDGER_OBJECT_STATUSES = ['pending', 'awaiting_endorsement', 'endorsed', 'published', 'deprecated', 'failed'] as const
@@ -90,7 +116,7 @@ export interface AgentProofGroup {
 export interface OutboxRow {
   id: number
   tenantId: string
-  recordType: 'connection' | 'credential' | 'proof'
+  recordType: 'connection' | 'credential' | 'proof' | 'revocation'
   recordId: string
   threadId: string | null
   state: string
@@ -210,6 +236,10 @@ export function createAgentClient(options: AgentClientOptions) {
     abandonCredential: (tenantId: string, id: string, reason: string) => call<{ id: string; state: string }>('POST', `${t(tenantId)}/credentials/${encodeURIComponent(id)}/abandon`, { reason }),
     acceptPresentation: (tenantId: string, id: string) => call<{ id: string; state: string }>('POST', `${t(tenantId)}/proofs/${encodeURIComponent(id)}/accept`),
     abandonProof: (tenantId: string, id: string, reason: string) => call<{ id: string; state: string }>('POST', `${t(tenantId)}/proofs/${encodeURIComponent(id)}/abandon`, { reason }),
+
+    // Revocation (implement/32): queued by the agent, written to the ledger by its worker, reported through the outbox.
+    getRevocation: (tenantId: string, id: string) => call<AgentRevocation>('GET', `${t(tenantId)}/credentials/${encodeURIComponent(id)}/revocation`),
+    changeRevocation: (tenantId: string, id: string, op: RevocationOp) => call<AgentRevocation>('POST', `${t(tenantId)}/credentials/${encodeURIComponent(id)}/revocation`, { op }),
 
     // Erasure (Phase 7 H1): finished exchange records with their DIDComm messages, and connection records.
     eraseCredential: (tenantId: string, id: string) => call<{ id: string; erased: boolean }>('POST', `${t(tenantId)}/credentials/${encodeURIComponent(id)}/erase`),

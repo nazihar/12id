@@ -28,6 +28,7 @@ import { type Page, type PageSize, isFiltered, pagingFor, resetFor } from '@/lib
 
 import { CreateApiKeyDialog } from './create-api-key-dialog'
 import { EraseAction, type Eraser, StateWithErasure, isFinished } from './data-protection'
+import { RevocationActions, RevocationBadge, type Revoker, canChangeRevocation } from './revocation'
 import {
   type ApiKeySearch,
   type DeliverySearch,
@@ -39,6 +40,7 @@ import {
   activeRevokedOptions,
   deliveryStatusOptions,
   eventTypeOptions,
+  revocationFilterOptions,
   stateOptions,
 } from './list.schemas'
 import type { ApiKeyRow, BiometricLog, BiometricLogEvent, ConnectionRow, CredentialRow, DeliveryDetail, DeliveryRow, ExchangeKind, ProofRow, WalletRow } from './types'
@@ -110,10 +112,11 @@ function BiometricCell({ biometric, condition }: { biometric: Biometric; conditi
 }
 
 const credentialColumn = createColumnHelper<DataTableFeatures, CredentialRow>()
-function credentialColumnsWith(onLog?: (id: string) => void, eraser?: Eraser, onOpenCustomer?: CustomerOpener) {
+function credentialColumnsWith(onLog?: (id: string) => void, eraser?: Eraser, onOpenCustomer?: CustomerOpener, revoker?: Revoker) {
   return credentialColumn.columns([
     credentialColumn.accessor('externalId', { header: 'External id', cell: ({ getValue }) => mono(getValue()) }),
     credentialColumn.accessor('state', { header: 'State', cell: ({ row }) => <StateWithErasure state={row.original.state} erasedAt={row.original.erasedAt} /> }),
+    credentialColumn.accessor('revocation', { header: 'Revocation', cell: ({ getValue }) => <RevocationBadge revocation={getValue()} /> }),
     credentialColumn.accessor('biometric', { header: 'Biometric', cell: ({ getValue }) => <BiometricCell biometric={getValue()} /> }),
     credentialColumn.accessor('credentialDefinitionId', { header: 'Credential definition', cell: ({ getValue }) => mono(getValue()) }),
     credentialColumn.accessor('errorMessage', { header: 'Error', cell: ({ getValue }) => getValue() ?? '' }),
@@ -121,7 +124,7 @@ function credentialColumnsWith(onLog?: (id: string) => void, eraser?: Eraser, on
     credentialColumn.display({
       id: 'actions',
       header: '',
-      cell: ({ row }) => <ExchangeActions kind="credential" row={row.original} onLog={onLog} eraser={eraser} onOpenCustomer={onOpenCustomer} />,
+      cell: ({ row }) => <ExchangeActions kind="credential" row={row.original} onLog={onLog} eraser={eraser} onOpenCustomer={onOpenCustomer} revoker={revoker} />,
     }),
   ])
 }
@@ -144,17 +147,22 @@ function proofColumnsWith(onLog?: (id: string) => void, eraser?: Eraser, onOpenC
   ])
 }
 
-/** The customer's page, the biometric log (gated exchanges, and proofs a template rule decided on) and erasure (finished, not yet erased exchanges). */
-function ExchangeActions({ kind, row, onLog, eraser, onOpenCustomer }: { kind: ExchangeKind; row: CredentialRow | ProofRow; onLog?: (id: string) => void; eraser?: Eraser; onOpenCustomer?: CustomerOpener }) {
+/**
+ * The customer's page, the biometric log (gated exchanges, and proofs a template rule decided on), revocation (issued
+ * credentials of a revocable definition, implement/32) and erasure (finished, not yet erased exchanges).
+ */
+function ExchangeActions({ kind, row, onLog, eraser, onOpenCustomer, revoker }: { kind: ExchangeKind; row: CredentialRow | ProofRow; onLog?: (id: string) => void; eraser?: Eraser; onOpenCustomer?: CustomerOpener; revoker?: Revoker }) {
   const decided = 'biometricCondition' in row && row.biometricCondition !== null
   const log = onLog && (row.biometric || decided) ? onLog : undefined
   const erase = eraser && !row.erasedAt && isFinished(row.state) ? eraser : undefined
+  const revoke = kind === 'credential' && 'revocation' in row && canChangeRevocation(row, revoker) ? revoker : undefined
   const connectionId = onOpenCustomer ? row.connectionId : null
-  if (!log && !erase && !connectionId) return null
+  if (!log && !erase && !revoke && !connectionId) return null
   return (
     <RowActions>
       {connectionId && <RowAction label="Customer activity" icon={UserSearchIcon} onClick={() => onOpenCustomer?.(connectionId)} />}
       {log && <RowAction label="Biometric log" icon={ScanFaceIcon} onClick={() => log(row.id)} />}
+      {revoke && 'revocation' in row && <RevocationActions row={row} revoker={revoke} />}
       {erase && <EraseAction kind={kind} id={row.id} eraser={erase} />}
     </RowActions>
   )
@@ -176,6 +184,7 @@ export function ExchangeLists({
   fetching,
   loadBiometricLog,
   eraser,
+  revoker,
   onOpenCustomer,
   showTabs = true,
   searchBox = true,
@@ -184,6 +193,8 @@ export function ExchangeLists({
   loadBiometricLog?: BiometricLogLoader
   /** Phase 7 H1: omit when the viewer may not erase personal data. */
   eraser?: Eraser
+  /** implement/32: omit when the viewer may not revoke, suspend or reinstate credentials. */
+  revoker?: Revoker
   /** Adds the way to a connection's customer page; omit on that page itself. */
   onOpenCustomer?: CustomerOpener
   /** false when the caller has its own tabs and shows one kind (the customer page). */
@@ -195,7 +206,7 @@ export function ExchangeLists({
 }) {
   const [viewing, setViewing] = useState<{ kind: ExchangeKind; id: string } | null>(null)
   const connectionColumns = useMemo(() => connectionColumnsWith(eraser, onOpenCustomer), [eraser, onOpenCustomer])
-  const credentialColumns = useMemo(() => credentialColumnsWith(loadBiometricLog ? (id) => setViewing({ kind: 'credential', id }) : undefined, eraser, onOpenCustomer), [loadBiometricLog, eraser, onOpenCustomer])
+  const credentialColumns = useMemo(() => credentialColumnsWith(loadBiometricLog ? (id) => setViewing({ kind: 'credential', id }) : undefined, eraser, onOpenCustomer, revoker), [loadBiometricLog, eraser, onOpenCustomer, revoker])
   const proofColumns = useMemo(() => proofColumnsWith(loadBiometricLog ? (id) => setViewing({ kind: 'proof', id }) : undefined, eraser, onOpenCustomer), [loadBiometricLog, eraser, onOpenCustomer])
   const tab = search.tab ?? 'connections'
   // While another tab loads, the previous tab's rows must not render under the new tab's columns.
@@ -210,6 +221,7 @@ export function ExchangeLists({
     toolbar: (
       <>
         <MultiFilter label="State" options={stateOptions(EXCHANGE_STATES[tab])} value={search.state} onChange={(state) => onSearch({ state })} testId="state-filter" />
+        {tab === 'credentials' && showTabs && <SelectFilter label="Revocation" options={revocationFilterOptions} value={search.revocation} onChange={(revocation) => onSearch({ revocation })} testId="revocation-filter" />}
         <DateRangeFilter from={search.from} to={search.to} onChange={(range) => onSearch(range)} />
       </>
     ),
@@ -217,7 +229,7 @@ export function ExchangeLists({
   return (
     <div className="space-y-4">
       {showTabs && (
-        <Tabs value={tab} onValueChange={(next) => onSearch({ tab: next === 'connections' ? undefined : (next as ExchangeTab), q: undefined, state: undefined, from: undefined, to: undefined })}>
+        <Tabs value={tab} onValueChange={(next) => onSearch({ tab: next === 'connections' ? undefined : (next as ExchangeTab), q: undefined, state: undefined, revocation: undefined, from: undefined, to: undefined })}>
           <TabsList>
             {EXCHANGE_TABS.map((value) => (
               <TabsTrigger key={value} value={value}>

@@ -209,6 +209,13 @@ describe('daily ledger-write ceiling (review M3)', () => {
     assert.equal(full.asked.length, 0)
     await full.api.close()
 
+    // A registry's first entry belongs to a definition that was already counted (implement/32 R1).
+    const firstEntry = JSON.stringify({ identifier: TENANT_NYM, endorser: ENDORSER, signature: 'sig', operation: { type: '114', revocRegDefId: `${TENANT_NYM}:4:${TENANT_NYM}:3:CL:8:revocable:CL_ACCUM:1`, revocDefType: 'CL_ACCUM', value: { accum: 'a', issued: [1, 2], revoked: [] } } })
+    const atCeiling = capped(3, 99)
+    assert.equal((await atCeiling.api.inject({ method: 'POST', url: '/endorse', headers: auth, payload: { kind: 'revocationStatusList', request: firstEntry, tenantId: 'tenant-a' } })).statusCode, 200, 'a registry is never stranded')
+    assert.equal(atCeiling.asked.length, 0)
+    await atCeiling.api.close()
+
     const off = capped(0, 99)
     assert.equal((await off.api.inject({ method: 'POST', url: '/endorse', headers: auth, payload: { kind: 'schema', request: schemaRequest, tenantId: 'tenant-a' } })).statusCode, 200)
     assert.equal(off.asked.length, 0)

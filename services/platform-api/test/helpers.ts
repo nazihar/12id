@@ -7,7 +7,7 @@ import { Writable } from 'node:stream'
 import { sql } from 'drizzle-orm'
 import { pino } from 'pino'
 
-import { type AgentClient, type AgentLedgerObject, type OutboxRow } from '../src/agent-client.ts'
+import { type AgentClient, AgentError, type AgentLedgerObject, type AgentRevocation, type OutboxRow } from '../src/agent-client.ts'
 import { BiometricError, type BiometricClient } from '../src/biometric-client.ts'
 import { type PlatformConfig } from '../src/config.ts'
 import { type Database, createDatabase } from '../src/db/client.ts'
@@ -109,6 +109,13 @@ export const sampleCatalogue: AgentLedgerObject[] = [
 export function fakeAgent(overrides: Partial<AgentClient> = {}) {
   const calls: Array<{ method: string; args: unknown[] }> = []
   const outbox: OutboxRow[] = []
+  // Revocable credentials the agent knows, by exchange id (implement/32); a test adds them.
+  const revocations = new Map<string, AgentRevocation>()
+  const revocation = (id: string) => {
+    const found = revocations.get(id)
+    if (!found) throw new AgentError(404, 'revocation', `credential exchange ${id} has no revocable credential`)
+    return found
+  }
   const record = <T>(method: string, value: T) => (...args: unknown[]) => {
     calls.push({ method, args })
     return Promise.resolve(value)
@@ -147,10 +154,20 @@ export function fakeAgent(overrides: Partial<AgentClient> = {}) {
     eraseCredential: async (tenantId, id) => (calls.push({ method: 'eraseCredential', args: [tenantId, id] }), { id, erased: true }),
     eraseProof: async (tenantId, id) => (calls.push({ method: 'eraseProof', args: [tenantId, id] }), { id, erased: true }),
     eraseConnection: async (tenantId, id) => (calls.push({ method: 'eraseConnection', args: [tenantId, id] }), { id, erased: true }),
+    getRevocation: async (_tenantId, id) => revocation(id),
+    changeRevocation: async (tenantId, id, op) => {
+      calls.push({ method: 'changeRevocation', args: [tenantId, id, op] })
+      const current = revocation(id)
+      if (current.status === 'revoked' && op !== 'revoke') throw new AgentError(409, 'revocation', 'the credential is revoked; revocation is final')
+      const status = op === 'revoke' ? 'revoked' : op === 'suspend' ? 'suspended' : 'active'
+      const next = { ...current, status, pending: status !== current.status || current.pending } as AgentRevocation
+      revocations.set(id, next)
+      return next
+    },
     healthy: async () => true,
     ...overrides,
   }
-  return { client, calls, outbox }
+  return { client, calls, outbox, revocations }
 }
 
 /**
