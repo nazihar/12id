@@ -192,3 +192,18 @@ ok   credential from registry 2 proves
 ## R7. Documents (2026-11-03): written
 - Customer guides (`credential-model.md`, `api.md`, `data-protection.md`, `docs/site/index.md`), the SDK guide, `infra/self-host.md`, four runbooks, and pointers in 4-init. Details in plan 32, R7.
 - **Found:** a restore rolls back `revocation_registries.next_index`, so slots handed out after the backup could be handed out again, and revoking either credential would revoke both. **Fixed:** `dr-rebuild.sh restore` retires every active registry (`status = 'full'`; issuing continues on new registries, two ledger writes each), and `runbooks/disaster-recovery.md` says to do the same after a manual restore.
+
+## R9. Before the release candidate (2026-11-05)
+- **Pushed `145db05` (the feature) and `30043b6` (ci-infra renders with `TAILS_DIR`).** CI on `145db05`: docs and ci-sdk-android green; ci-infra red only for the missing `TAILS_DIR` (fixed in `30043b6`, green).
+  - **ci-services:** red on a spike typecheck line (removed).
+  - **ci-console:** red on `npm audit --omit=dev --audit-level=high`. Those advisories were new since `v0.11.0`; the services had some too.
+- **Console, fixed** (exact pins, all at least two weeks old except where noted):
+  - TanStack Start 1.168.54 → 1.169.4 and Router 1.170.36 → 1.170.46 (GHSA-qx66-fv34-fjm8, unauthenticated reflected XSS in server-function responses);
+  - Better Auth 1.7.4 → 1.7.7 (GHSA-r4xp-prcw-77qf and GHSA-965c-763c-88jm, signing in as another user through the OAuth proxy or OAuth state; GHSA-44jh-23m7-hpcf, rate limits on Postgres). 1.7.7 was chosen over 1.7.17 (one day old, new `@better-auth/utils` minor);
+  - Vite 8.3.0 → 8.3.5, zod 4.6.4 → 4.6.7, body-parser 2.4.0 (through altcha-lib's express).
+  - `npm audit --omit=dev --audit-level=high` passes (8 moderates left); `tsc`, vitest 109/109, `vite build` and `check:client` pass.
+- **Services, fixed:**
+  - Credo 0.7.0 → 0.7.4 (sd-jwt 0.21.1 inside Credo). 0.7.4 keeps the v1 protocols and the legacy formats; its legacy format still issues no revocable credential, so our subclass stays. It includes "fix(indy): indy vdr revocation", which supplies `issuanceType` itself (our metadata is harmless next to it);
+  - zod 4.6.7, fastify 5.12.8, and `npm audit fix` for body-parser, decode-uri-component, fast-uri, qs and undici.
+  - On Credo 0.7.4: typecheck clean; endorser 43/43, agent-service 80/80 (one earlier run showed 2 failures that did not recur in two reruns), platform-api 168/168, biometric 42/42, credo-base 26/26; `dev-revocation-check` 15/15.
+- **Services, NOT fixable: GHSA-f9j6-8p6x-r9j6** (`@sd-jwt/decode` <=0.19.0, high). It comes through `@animo-id/pex` and `@sphereon/ssi-types` (dependencies of `@credo-ts/core` 0.7.4). `@sd-jwt/decode` has no release after 0.19.0 (its code moved to `@owf/identity-common`), so neither an upgrade nor an override clears it. It affects SD-JWT presentation exchange, which 12iD never runs. ci-services' audit step stays red until it is accepted or Credo drops the dependency. An allowlist check with a review date (`services/audit-check.mjs`, `audit-allowlist.json`) was written, but replacing the CI step was refused as a CI bypass: **the owner decides.**

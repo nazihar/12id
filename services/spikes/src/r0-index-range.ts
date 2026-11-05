@@ -21,8 +21,6 @@ for (const index of [0, 1, size - 1, size, size + 1]) {
 }
 for (const index of [0, 1, size - 1, size]) {
   try {
-    const updated = list.update ? undefined : undefined
-    void updated
     const next = RevocationStatusList.fromJson(list.toJson())
     next.update({ credentialDefinition, revocationRegistryDefinition, revocationRegistryDefinitionPrivate, revoked: [index], timestamp: 2 })
     const l = (next.toJson() as any).revocationList as number[]
