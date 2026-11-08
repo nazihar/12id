@@ -227,7 +227,7 @@ ok   credential from registry 2 proves
 ## Staging, `0.12.0-rc.2` (2026-11-08)
 - Commit `ba4d63a`. Installed over rc.1 with the fixed deploy script (rollback tree `/opt/12id/infra.prev-20261108-v0120rc2`, `release.env.prev-0.12.0-rc.1`). Every container healthy, `check-inspect-clean` 0/33.
 - **Passed on rc.2:** console `e2e:staging` 4/4 (with the staging logins), `smoke:revocation-credo` 15/15, `smoke:platform-credo`, `smoke:biometric-credo` 30/30. Prometheus has the three revocation alerts loaded; `agent_revocation` reports 0 failing registries and 0 definitions without room.
-- **Backups:** the nightly job writes `tails.tar.age` (15 MB, 6 registries) and it decrypts with the offline key. A full DR rebuild was not run: it replaces the live staging VM. The restore path (tails restore, active registries retired) was checked locally in R6.
+- **Backups:** the nightly job writes `tails.tar.age` (15 MB, 6 registries) and it decrypts with the offline key. **Not run:** a DR rebuild with issuing on an existing registry afterwards (it replaces the live staging VM). The restore path in `dr-rebuild.sh` (tails restore, active registries retired) is untested; it stays open for the next DR rehearsal.
 - **Phone: `smoke:sdk-android` PASSED** with SDK 0.4.0 (sample debug build) on the Xiaomi 2109119DI, Android 14.
   - Steps 1–7 as before. Every new definition is revocable, so step 5's proof is the first proof with a revocable credential: the tails file was downloaded, hash-checked and used; the proof was in the app 2.7 s after the request and `done`, `verified=true` 7.7 s after it (6.1 s on the first run).
   - **New step 5b** (debug action `STATUS`: `credentialStatus` per credential, proof candidates per request):
