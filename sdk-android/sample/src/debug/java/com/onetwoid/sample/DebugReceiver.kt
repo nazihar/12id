@@ -15,7 +15,7 @@ import kotlin.time.Duration.Companion.seconds
 /**
  * Debug-only entry points for `smoke:sdk-android`, driven with
  * `adb shell am broadcast -a com.onetwoid.sample.<ACTION> [--es url <invitation>] [--ei seconds <n>]`.
- * Every action logs one `dump {json}` line the smoke reads from logcat.
+ * Every action logs one `dump {json}` line the smoke reads from logcat; STATUS adds revocation statuses and proof candidates.
  */
 class DebugReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -42,9 +42,9 @@ class DebugReceiver : BroadcastReceiver() {
                         Captures.mockPreset = intent.getStringExtra("preset")
                         SampleCommands.verifyAll.emit(Unit)
                     }
-                    "DUMP" -> Unit
+                    "DUMP", "STATUS" -> Unit
                 }
-                Log.i(SampleApp.TAG, "dump ${dump()}")
+                Log.i(SampleApp.TAG, "dump ${dump(details = intent.action?.endsWith(".STATUS") == true)}")
             } catch (e: Exception) {
                 Log.e(SampleApp.TAG, "dump {\"error\":\"${e.javaClass.simpleName}: ${e.message}\"}", e)
             } finally {
@@ -53,11 +53,23 @@ class DebugReceiver : BroadcastReceiver() {
         }
     }
 
-    private suspend fun dump(): JSONObject {
+    /** [details]: each credential's revocation status (a ledger read) and each proof request's candidates per group. */
+    private suspend fun dump(details: Boolean = false): JSONObject {
         val state = OneTwoId.state.value
         val json = JSONObject().put("state", state.javaClass.simpleName)
         if (state is WalletState.Failed) json.put("error", "${state.error.javaClass.simpleName}: ${state.error.message}")
         if (state !is WalletState.Ready) return json
+        if (details) {
+            json.put("statuses", JSONObject(OneTwoId.credentials().associate { it.id to OneTwoId.credentialStatus(it.id).name }))
+            json.put(
+                "candidates",
+                JSONObject(
+                    OneTwoId.pendingProofRequests().associate { request ->
+                        request.id to JSONObject(OneTwoId.proofRequestOptions(request.id).attributeGroups.mapValues { (_, c) -> JSONArray(c.map { it.credentialId }) })
+                    },
+                ),
+            )
+        }
         return json
             .put("connections", JSONArray(OneTwoId.connections().map { JSONObject().put("id", it.id).put("label", it.label).put("status", it.status.name) }))
             .put("credentials", JSONArray(OneTwoId.credentials().map { JSONObject().put("id", it.id).put("credentialDefinitionId", it.credentialDefinitionId).put("attributes", JSONObject(it.attributes)) }))

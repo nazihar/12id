@@ -223,3 +223,17 @@ ok   credential from registry 2 proves
   - **New CI step** `npm run check:server` (`scripts/check-server-deps.ts`): installs the production dependencies in a scratch directory and resolves every bare import of `dist/server`. Checked against rc.1's lockfile: the adapter is missing there, so the check would have failed rc.1.
 - **The console `e2e:staging` skipped all 4 specs** (they need their staging flag); to be run on rc.2.
 - The rc deploy script saved `release.env.prev-<old>` after copying the tree, so it was lost; fixed (saved first).
+
+## Staging, `0.12.0-rc.2` (2026-11-08)
+- Commit `ba4d63a`. Installed over rc.1 with the fixed deploy script (rollback tree `/opt/12id/infra.prev-20261108-v0120rc2`, `release.env.prev-0.12.0-rc.1`). Every container healthy, `check-inspect-clean` 0/33.
+- **Passed on rc.2:** console `e2e:staging` 4/4 (with the staging logins), `smoke:revocation-credo` 15/15, `smoke:platform-credo`, `smoke:biometric-credo` 30/30. Prometheus has the three revocation alerts loaded; `agent_revocation` reports 0 failing registries and 0 definitions without room.
+- **Backups:** the nightly job writes `tails.tar.age` (15 MB, 6 registries) and it decrypts with the offline key. A full DR rebuild was not run: it replaces the live staging VM. The restore path (tails restore, active registries retired) was checked locally in R6.
+- **Phone: `smoke:sdk-android` PASSED** with SDK 0.4.0 (sample debug build) on the Xiaomi 2109119DI, Android 14.
+  - Steps 1–7 as before. Every new definition is revocable, so step 5's proof is the first proof with a revocable credential: the tails file was downloaded, hash-checked and used; the proof was in the app 2.7 s after the request and `done`, `verified=true` 7.7 s after it (6.1 s on the first run).
+  - **New step 5b** (debug action `STATUS`: `credentialStatus` per credential, proof candidates per request):
+    - before: the three credentials read `Active`;
+    - suspended through the API: all three `credential.revocation_changed` webhooks within 5 s; the app then read `Revoked` for the three and `NotRevocable` for one issued under a definition published before revocation (`OLD_CRED_DEF_ID`); a proof request on the revocable definition offered **0 candidates**, and was declined;
+    - a template listing both definitions offered 1 candidate, the non-revocable credential, and the proof was `done`, `verified=true`;
+    - reinstated: webhooks within 5 s, the app read `Active` for the three, and a proof was `done`, `verified=true`.
+  - The first run failed in 5b because `STATUS` was missing from the debug receiver's intent filter (smoke tooling, not the SDK); fixed and run again.
+  - So the Kotlin holder works against the Credo issuer for revocation (plan risk closed): no fork change beyond F12.

@@ -34,7 +34,7 @@ dependencyResolutionManagement {
 
 // app/build.gradle.kts
 dependencies {
-    implementation("com.12id:holder-sdk-android:0.3.0")
+    implementation("com.12id:holder-sdk-android:0.4.0")
 }
 android {
     splits { abi { isEnable = true; reset(); include("arm64-v8a", "armeabi-v7a", "x86_64"); isUniversalApk = false } }  // or an App Bundle
@@ -127,6 +127,17 @@ connection succeeds. Add it to your app's network security config, scoped to tho
 
 The SDK's connections (platform API, genesis, mediator, organisations' agents) use the app's
 configuration.
+
+## Upgrading from 0.3.x
+
+0.4.0 adds credential revocation; there is nothing to change in an app that does not build `Credential`
+objects itself:
+
+- **`Credential.revocable`** and **`OneTwoId.credentialStatus(id)`** (see [No recovery; expiry and
+  revocation](#no-recovery-expiry-and-revocation)). `Credential` gained a field, so code that constructs one
+  (test fakes, usually) must be recompiled.
+- **Revoked or suspended credentials are not offered** for a proof request, and the tails file a revocable
+  credential needs is checked against the ledger's hash before it is used.
 
 ## Upgrading from 0.2.x
 
@@ -344,8 +355,8 @@ requests need it; the camera screen comes from a **capture add-on** for the orga
 
 ```groovy
 dependencies {
-    implementation "com.12id:holder-sdk-android:0.3.0"
-    implementation "com.12id:holder-sdk-android-biometrics-aws:0.3.0"   // AWS Rekognition Face Liveness
+    implementation "com.12id:holder-sdk-android:0.4.0"
+    implementation "com.12id:holder-sdk-android-biometrics-aws:0.4.0"   // AWS Rekognition Face Liveness
 }
 
 android {

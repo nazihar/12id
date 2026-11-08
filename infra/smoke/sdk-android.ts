@@ -15,10 +15,13 @@
  * 3c an offer sent while the app is in the background without a push is collected when it opens;
  * 4 offline offer → wake webhook → simulated push in the background → sync collects; a second offer
  * inside the 30 s wake-up debounce gets no wake-up and is collected by the sync tail → both done;
- * 5 EXPECT + template proof → respond → verified, second request declined; 6 restart keeps the
- * mediator connection and credentials; 7 wiped wallet + spent invitation recovers.
+ * 5 EXPECT + template proof → respond → verified, second request declined; 5b the three credentials
+ * suspended → the app reads Revoked and offers no candidate, reinstated → Active and proves again
+ * (implement/32); 6 restart keeps the mediator connection and credentials; 7 wiped wallet + spent
+ * invitation recovers.
  *
- * Env: PLATFORM_API, PLATFORM_API_KEY, PLATFORM_TENANT_ID (console setup over SSH, K1), WEBHOOK_URL, RECEIVER_PORT, CRED_DEF_ID (optional).
+ * Env: PLATFORM_API, PLATFORM_API_KEY, PLATFORM_TENANT_ID (console setup over SSH, K1), WEBHOOK_URL, RECEIVER_PORT, CRED_DEF_ID (optional),
+ * OLD_CRED_DEF_ID (optional: a definition published before revocation, for 5b's template listing both).
  */
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
@@ -50,6 +53,10 @@ interface Dump {
   credentials?: { id: string; credentialDefinitionId: string; attributes: Record<string, string> }[]
   offers?: { id: string; attributes: Record<string, string> }[]
   proofRequests?: { id: string; name: string }[]
+  /** STATUS only: credential id → Active | Revoked | NotRevocable | Unknown. */
+  statuses?: Record<string, string>
+  /** STATUS only: proof request id → group key → candidate credential ids. */
+  candidates?: Record<string, Record<string, string[]>>
 }
 
 const dumpLines = async () => (await adb('logcat', '-d', '-s', 'onetwoid-sample')).split('\n').map((l) => l.trim()).filter((l) => l.includes(' dump {'))
@@ -303,6 +310,97 @@ try {
   const proof2Result = await waitState('proof.state_changed', proof2.id, ['abandoned', 'declined', 'done'], 120_000, 'declined proof')
   results.proof = `${proofResult.state} verified=${proofView.verified} ${JSON.stringify(proofView.disclosed ?? {})}; in the app after ${requestLatency} s, done after ${proofDone} s (incl. the smoke's DUMP round trips); declined → ${proof2Result.state}`
 
+  // --- 5b: suspension (implement/32): the app reads it from the ledger and offers no candidate ---
+  console.log('\n=== 5b REVOCATION: suspend → Revoked, no candidate; reinstate → proves ===')
+  // Every definition published now is revocable, so the three credentials accepted above are too.
+  const issuedIds = [live.id, offline.id, offline2.id]
+  for (const id of issuedIds) {
+    const deadline = Date.now() + 60_000
+    while ((await api.must<{ revocation: { status: string } | null }>('GET', `/v1/credentials/${id}`)).revocation?.status !== 'active') {
+      if (Date.now() > deadline) throw new Error(`credential ${id} is not revocable and active`)
+      await sleep(2_000)
+    }
+  }
+  const revocationChanged = (id: string, status: string, from: string) =>
+    receiver.waitFor(
+      `${id.slice(0, 8)} ${from} → ${status}`,
+      (e) => e.type === 'credential.revocation_changed' && e.event.data.id === id && e.event.data.previousRevocation === from && (e.event.data.revocation as { status?: string } | null)?.status === status,
+      120_000
+    )
+  // STATUS reads each credential's status from the ledger (credentialStatus) and each request's candidates.
+  const statusCount = (d: Dump, status: string) => Object.values(d.statuses ?? {}).filter((s) => s === status).length
+  const candidatesOf = (d: Dump) => Object.values(d.candidates ?? {}).flatMap((groups) => Object.values(groups).flat())
+  const before5b = await action('STATUS', [], 90_000)
+
+  // A definition published before revocation (OLD_CRED_DEF_ID, optional): its credential stays NotRevocable,
+  // and a template listing both definitions is answered by it while the revocable ones are suspended.
+  const oldCredDefId = process.env.OLD_CRED_DEF_ID
+  if (oldCredDefId) {
+    await action('EXPECT')
+    const old = await api.must<{ id: string }>('POST', '/v1/credentials/offer', { connectionId, credentialDefinitionId: oldCredDefId, attributes: offerAttributes('non-revocable'), externalId })
+    await waitForDump('the non-revocable offer', (d) => !!d.offers?.length, 60_000)
+    await action('ACCEPT_OFFERS')
+    const oldResult = await waitState('credential.state_changed', old.id, ['done', 'abandoned'], 120_000, 'non-revocable credential')
+    if (oldResult.state !== 'done') throw new Error(`non-revocable credential ${oldResult.state}`)
+  }
+
+  const suspendStarted = Date.now()
+  for (const id of issuedIds) await api.must('POST', `/v1/credentials/${id}/suspend`, { reason: 'smoke: phone check' })
+  await Promise.all(issuedIds.map((id) => revocationChanged(id, 'suspended', 'active')))
+  const suspendSeconds = ((Date.now() - suspendStarted) / 1000).toFixed(0)
+  const suspendedDump = await action('STATUS', [], 90_000)
+  await action('EXPECT')
+  const refused = await api.must<{ id: string }>('POST', '/v1/proofs/request', { connectionId, templateId: template.id, externalId })
+  await waitForDump('the proof request while suspended', (d) => !!d.proofRequests?.length, 60_000)
+  const refusedOptions = await action('STATUS', [], 90_000)
+  const noCandidate = candidatesOf(refusedOptions).length === 0
+  await action('DECLINE_PROOFS')
+  await waitState('proof.state_changed', refused.id, ['abandoned', 'declined', 'done'], 120_000, 'proof while suspended')
+
+  let mixed = 'skipped (no OLD_CRED_DEF_ID)'
+  let mixedPassed = true
+  if (oldCredDefId) {
+    const mixedTemplate = await setup.must<{ id: string }>('POST', '/v1/proof-templates', {
+      name: 'smoke-sdk-android-mixed',
+      groups: [{ key: 'employee', attributes: ['name', 'department'], credentials: [{ credentialDefinitionId: credDefId }, { credentialDefinitionId: oldCredDefId }] }],
+    })
+    await sleep(3_000)
+    await action('EXPECT')
+    const mixedProof = await api.must<{ id: string }>('POST', '/v1/proofs/request', { connectionId, templateId: mixedTemplate.id, externalId })
+    await waitForDump('the mixed-template proof request', (d) => !!d.proofRequests?.length, 60_000)
+    const mixedOptions = await action('STATUS', [], 90_000)
+    await action('RESPOND_PROOFS')
+    const mixedResult = await waitState('proof.state_changed', mixedProof.id, ['done', 'abandoned'], 120_000, 'mixed-template proof')
+    const mixedView = await api.must<{ verified: boolean | null; disclosed: Record<string, Record<string, string>> | null }>('GET', `/v1/proofs/${mixedProof.id}`)
+    const oldAppIds = (mixedOptions.credentials ?? []).filter((c) => c.attributes.name?.includes('(non-revocable)')).map((c) => c.id)
+    const offered = candidatesOf(mixedOptions)
+    mixedPassed = mixedResult.state === 'done' && mixedView.verified === true && offered.length === 1 && oldAppIds.includes(offered[0]!)
+    mixed = `${offered.length} candidate (the non-revocable one: ${oldAppIds.includes(offered[0] ?? '')}) → ${mixedResult.state} verified=${mixedView.verified} ${JSON.stringify(mixedView.disclosed ?? {})}`
+  }
+
+  const reinstateStarted = Date.now()
+  for (const id of issuedIds) await api.must('POST', `/v1/credentials/${id}/reinstate`, {})
+  await Promise.all(issuedIds.map((id) => revocationChanged(id, 'active', 'suspended')))
+  const reinstateSeconds = ((Date.now() - reinstateStarted) / 1000).toFixed(0)
+  const reinstatedDump = await action('STATUS', [], 90_000)
+  await action('EXPECT')
+  const proof3 = await api.must<{ id: string }>('POST', '/v1/proofs/request', { connectionId, templateId: template.id, externalId })
+  await waitForDump('the proof request after reinstatement', (d) => !!d.proofRequests?.length, 60_000)
+  await action('RESPOND_PROOFS')
+  const proof3Result = await waitState('proof.state_changed', proof3.id, ['done', 'abandoned'], 120_000, 'proof after reinstatement')
+  const proof3View = await api.must<{ verified: boolean | null }>('GET', `/v1/proofs/${proof3.id}`)
+  const revocationPassed =
+    statusCount(before5b, 'Active') === 3 &&
+    statusCount(suspendedDump, 'Revoked') === 3 &&
+    noCandidate &&
+    mixedPassed &&
+    statusCount(reinstatedDump, 'Active') === 3 &&
+    proof3Result.state === 'done' &&
+    proof3View.verified === true
+  results.revocation =
+    `before ${JSON.stringify(before5b.statuses)}; suspended in ${suspendSeconds} s → app reads ${JSON.stringify(suspendedDump.statuses)}, ` +
+    `candidates ${candidatesOf(refusedOptions).length}; mixed: ${mixed}; reinstated in ${reinstateSeconds} s → ${statusCount(reinstatedDump, 'Active')} Active, proof ${proof3Result.state} verified=${proof3View.verified}`
+
   // --- 6: restart keeps the mediator connection and the credentials ----------------------------
   console.log('\n=== 6 RESTART ===')
   // A re-mediation would show as a new wallet.sync_requested (mediation setup queues replies) and, with
@@ -335,7 +433,7 @@ try {
   for (const [k, v] of Object.entries(results)) console.log(`${k.padEnd(16)}: ${v}`)
   console.log(`${'signatures'.padEnd(16)}: ${badSignatures === 0 ? 'all valid' : `${badSignatures} INVALID`}`)
   console.log(`${'externalId'.padEnd(16)}: ${externalId}`)
-  passed = liveResult.state === 'done' && offlineResult.state === 'done' && offline2Result.state === 'done' && wakes4 === 1 && proofResult.state === 'done' && proofView.verified === true && sameMediation && recovered.state === 'Ready' && reFetched && badSignatures === 0
+  passed = liveResult.state === 'done' && offlineResult.state === 'done' && offline2Result.state === 'done' && wakes4 === 1 && proofResult.state === 'done' && proofView.verified === true && revocationPassed && sameMediation && recovered.state === 'Ready' && reFetched && badSignatures === 0
 } catch (error) {
   if (!(error instanceof Error && error.message === '__done__')) {
     console.error('SMOKE FAILED:', error)
