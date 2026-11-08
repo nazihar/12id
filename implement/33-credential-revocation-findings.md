@@ -207,3 +207,19 @@ ok   credential from registry 2 proves
   - zod 4.6.7, fastify 5.12.8, and `npm audit fix` for body-parser, decode-uri-component, fast-uri, qs and undici.
   - On Credo 0.7.4: typecheck clean; endorser 43/43, agent-service 80/80 (one earlier run showed 2 failures that did not recur in two reruns), platform-api 168/168, biometric 42/42, credo-base 26/26; `dev-revocation-check` 15/15.
 - **Services, NOT fixable: GHSA-f9j6-8p6x-r9j6** (`@sd-jwt/decode` <=0.19.0, high). It comes through `@animo-id/pex` and `@sphereon/ssi-types` (dependencies of `@credo-ts/core` 0.7.4). `@sd-jwt/decode` has no release after 0.19.0 (its code moved to `@owf/identity-common`), so neither an upgrade nor an override clears it. It affects SD-JWT presentation exchange, which 12iD never runs. ci-services' audit step stays red until it is accepted or Credo drops the dependency. An allowlist check with a review date (`services/audit-check.mjs`, `audit-allowlist.json`) was written, but the owner chose it (2026-11-05): ci-services runs `node audit-check.mjs`, which still fails on any other high or critical advisory and on this one after 2027-02-05.
+- **`v0.12.0-rc.1` tagged on `9b10b5c`** (2026-11-05); CI built the images and the release (`release-0.12.0-rc.1.env`, bundle; `SERVICES_DIGEST sha256:8ff4094b…`, `CONSOLE_DIGEST sha256:ba98520c…`). A staging backup was taken first (`20261105T054256Z`).
+- **The staging install stopped at the first pull (2026-11-08):** GHCR answered `denied`, also for the `0.11.0-rc.2` images already running, so the VM's `docker login ghcr.io` token is no longer valid (expired or revoked). No container was changed. The new tree was moved aside (`/opt/12id/infra.failed-20261108-v0120rc1`) and the previous one restored, so staging runs and is configured as `0.11.0-rc.2`. **Waiting on the owner:** a new read:packages token on the VM (`docker login ghcr.io -u nazihar`), then `/tmp/deploy-rc.sh 0.12.0-rc.1 <suffix>` again (the bundle is still in `/tmp/bundle-0.12.0-rc.1`).
+
+## Staging, `0.12.0-rc.1` (2026-11-08)
+- After the owner's new `docker login ghcr.io` on the VM, the install ran clean: 7 stacks, roles re-applied, `check-inspect-clean` 0/33 secrets in 36 containers, tails URL recorded as `https://agent.12id.naziharitsolution.com/tails` (`/opt/12id/tails`, uid 1000). agent-service migration 0003 and platform-api 0017 applied.
+- **Passed on rc.1:**
+  - `smoke:platform-credo` (a revocable cred def published and issued, proof verified, webhooks signed);
+  - **`smoke:revocation-credo` 15/15**: registry of 10,000 active in 17 s; suspend, reinstate and revoke each on the ledger and in a webhook in about 5 s; suspended and revoked credentials do not prove; reinstate after revoke 409; an erased credential revoked; list filter and dashboard counts;
+  - `smoke:biometric-credo` 30/30.
+- **Console broken on rc.1:** `ERR_MODULE_NOT_FOUND: @better-auth/kysely-adapter`, health 500.
+  - **Cause:** the dev-only Better Auth CLI (`auth` 1.7.4) kept `better-auth` 1.7.4 in the tree, so its adapters were hoisted at the root as dev packages, and the 1.7.7 ones nested under `better-auth`. Vite externalised the import against the root copy, and the image's `npm ci --omit=dev` has no root copy.
+  - **Rolled back the console alone** to `0.11.0-rc.2` (healthy; it works with the 0.12 platform-api, whose changes are additive).
+  - **Fixed:** `auth` 1.7.7, so one `better-auth` and the bundle imports only root production packages.
+  - **New CI step** `npm run check:server` (`scripts/check-server-deps.ts`): installs the production dependencies in a scratch directory and resolves every bare import of `dist/server`. Checked against rc.1's lockfile: the adapter is missing there, so the check would have failed rc.1.
+- **The console `e2e:staging` skipped all 4 specs** (they need their staging flag); to be run on rc.2.
+- The rc deploy script saved `release.env.prev-<old>` after copying the tree, so it was lost; fixed (saved first).

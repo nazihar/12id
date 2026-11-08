@@ -36,5 +36,7 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: npm run check:client
+      # The server bundle's imports resolve from a production-only install, as in the image (implement/33 R9).
+      - run: npm run check:server
       # What ships (review L12): dev-only tooling advisories do not block a push; run a full `npm audit` when bumping.
       - run: npm audit --omit=dev --audit-level=high
