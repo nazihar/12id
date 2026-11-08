@@ -237,3 +237,9 @@ ok   credential from registry 2 proves
     - reinstated: webhooks within 5 s, the app read `Active` for the three, and a proof was `done`, `verified=true`.
   - The first run failed in 5b because `STATUS` was missing from the debug receiver's intent filter (smoke tooling, not the SDK); fixed and run again.
   - So the Kotlin holder works against the Credo issuer for revocation (plan risk closed): no fork change beyond F12.
+
+## R8. Staging data (2026-11-08)
+- **Smoke tenant** (acme-platform `b729f3a6…`): the phone run published `FfUXZbrq4eKyBmLPyeVeuJ:3:CL:5435:default`, revocable; reuse it as `CRED_DEF_ID` for later `smoke:sdk-android` runs. `OLD_CRED_DEF_ID=FfUXZbrq4eKyBmLPyeVeuJ:3:CL:4275:default` is a non-revocable one for step 5b. The Credo smokes publish their own definitions each run.
+- **MTB demo tenant** (`24b4ee16…`): published `customer 3.0` again with tag `revocable` (`f903e10d…`, `TrKypD6p1YBqbnT4Mwo7ka:3:CL:2614:revocable`); registry 1 active (10,000 slots). Face policy copied from the non-revocable `2a4103ef…` (required, match 90, liveness 90, 3 attempts). The `transaction` template already accepts every active `customer` definition, so it lists both; no template change.
+- **Reference backend** (`/opt/12id-reference/backend/tenant.json`): `credentialDefinitionId` → `f903e10d…` (old file `tenant.json.prev-20261108`); restarted, healthy, start-up catalogue check passed. New enrolments get a revocable card; cards already issued under `2a4103ef…` keep proving. Not checked yet: an enrolment with the reference app (SDK 0.3.0, real face check), which needs the owner's phone.
+- **Seen:** the publish answer showed `registries: null` while the list a moment later showed the active registry; the route's description says it returns once the registry is on the ledger. The answer's view leaves out the registries, the publish itself is correct. Open docs/view item, small.

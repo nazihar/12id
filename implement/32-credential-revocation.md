@@ -1,10 +1,10 @@
 # Credential revocation and suspension (MTB theme A): plan
 
-**Status (2026-11-03):** owner decisions 1–6 taken as recommended (owner, 2026-11-02). **R0 done** (the Node part
-passed; the phone check waits for the first staging release candidate). **R1 to R7 done locally, uncommitted**: unit
-tests pass and `dev-revocation-check` passed 15/15 against a local ledger (33). R2 and R3 ship together (see R3). Console
-approvals hold reinstate only (owner, 2026-11-03). The console has not been driven in a browser yet (the e2e waits for
-staging), nor the SDK on a phone. Next: R8 and R9 (staging), each step with the owner's go-ahead. Changes R0 made are marked *(R0)*. Evidence goes in `33-credential-revocation-findings.md` (31 is kept for the Prism findings, 30).
+**Status (2026-11-08):** owner decisions 1–6 taken as recommended (owner, 2026-11-02); approvals hold reinstate only
+(owner, 2026-11-03). **R0–R9 done.** Released as platform `v0.12.0` (the rc.2 commit `ba4d63a`) and Android SDK `0.4.0`
+on 2026-11-08, after staging ran `0.12.0-rc.2`: `smoke:revocation-credo` 15/15, `e2e:staging` 4/4, the other Credo
+smokes, and `smoke:sdk-android` on the phone with suspension and reinstatement (33). Open: a DR rebuild that restores
+tails files and issues on an existing registry afterwards (not run on the live staging VM). Changes R0 made are marked *(R0)*. Evidence goes in `33-credential-revocation-findings.md` (31 is kept for the Prism findings, 30).
 
 ## Context
 v1 left revocation out by decision (4-init §12.3): credential definitions are published with
