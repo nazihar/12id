@@ -114,6 +114,30 @@ A client demo needed a stand-in backend on the dev PC behind an SSH tunnel, hand
   The owner took the photo and did both face checks; the rest was driven over adb. The default skin was checked on an emulator (chooser → 12iD reference → the old sign-in screen, kept after a restart). Not run on the phone: "Reset this app" (it would delete the demo card).
 - **Released:** `reference-app-v3`.
 
+## eJanata skin (2026-11-08)
+
+**Owner's request:** a third skin for Janata Bank, from two screenshots of its app eJanata (`janata/login.webp`, `janata/home.webp`) and its logo (`janata/Janata_Bank_Logo.svg.webp`); the flows stay as in the other skins, only the look changes, as in the screenshots.
+
+- **App:** `SkinStyle.Janata` and `Janata.kt`, built like `MtbNeo.kt` on the same `MainViewModel`, `Wallet.kt` and `Backend.kt`. The logo is `res/drawable-nodpi/janata_logo.webp` (cropped in Compose, as the file has a wide margin); the font is the system's Roboto, as in eJanata; the ribbons at the foot of the log-in screen are drawn in Compose. `detailRows` and `taka` moved from `MtbNeo.kt` to `Skin.kt`, shared by both client skins.
+  - Colours and sizes were measured from the screenshots (pixel sampling through Windows' WIC decoder; 1080 px = 392 dp).
+  - Log-in: User ID as the name, password as the access code; BN, Signup, Forgot Password and the footer links show "Not part of this demo".
+  - Home: the masked parts are filled with the signed-in user: the name in the greeting and as the account title, the member ID as the account number (`01000xxxxxxxx`). "Tap Here" (balance) is not part of the demo. The Transfers tab (not in the screenshots) lists **Janata Bank Transfer**, the demo action, with three other transfer types that are not; the More tab (not in the screenshots) holds the card, log-out and "Reset this app".
+  - eJanata stores nothing of its own, so the backup rules need no new entry.
+- **Checked on the emulator** (`mtb28`, 1080×2400 at 440 dpi, debug build): the chooser shows eJanata; the log-in screen lines up with `login.webp`; Home, Transfers and More were seen in a throwaway local build that opened on Home with a sample user.
+- **Found on the phone: MIUI replaces the system font and drops Medium and Bold** (the wordmark, the tagline, Signup and Forgot Password came out regular). Roboto 2.138 (Regular, Medium, Bold; `res/font/roboto_*.ttf`, about 1 MB; Apache 2.0, `app/Apache-Roboto.txt`) is now bundled, as MTB Neo bundles Outfit.
+- **Run on the phone (Xiaomi, Android 14, tenant MTB, real AWS), 2026-11-08:** a debug build installed beside the released v3 app under the id `com.onetwoid.reference.janatatest` (a one-off Gradle init script set `applicationIdSuffix`; nothing in the repo), so the MTB demo card on the phone stayed untouched; uninstalled afterwards.
+
+  | Step | Result |
+  |---|---|
+  | Fresh install | the chooser; eJanata chosen; the log-in screen as in `login.webp` |
+  | First log-in (`Janata Test`) | photo step, then the card offer with the face check: **liveness 99.90, match 99.99998, passed**; card issued (Customer ID 24156325, valid until 8 Nov 2027) |
+  | Home | as in `home.webp`, with the user's name and account number `0100024156325` |
+  | Janata Bank Transfer 1000 | no camera; approved |
+  | Janata Bank Transfer 5000 | face check: **passed** (the same scores to every decimal as the card's check, as seen before with MTB Neo); approved |
+
+  The owner typed the access code, took the photo and did both face checks; evidence from logcat (`12id-sdk`) and the backend's log on the VM.
+- **Released:** `reference-app-v4`.
+
 ## Not done yet
 
 - **Done 2026-10-10 (owner):** the access code is set on the VM, and the keystore's two Actions secrets are in `nazihar/12id`. The owner's code is four digits, which a stranger with the app could guess within the edge's rate limit in about half an hour; acceptable for staging, to be replaced before the link is handed out widely.

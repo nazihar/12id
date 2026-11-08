@@ -163,8 +163,9 @@ At the first launch the app asks which skin to use and keeps the answer: from th
 
 - **12iD reference** (`Skins.default`): the plain screens in `MainActivity.kt`.
 - **MTB Neo** (`Skins.mtbNeo`): a copy of MTB's own app (`MtbNeo.kt`). The log-in screen takes the User ID as the name and the password as the access code. The first log-in issues the card (with the face check where the organisation uses it). **MTB Transfer** is approved with the card, and the log-out icon ends the session but keeps the card on the phone. The account number shown is the member ID. Controls outside the two flows say "Not part of this demo".
+- **eJanata** (`Skins.janata`): a copy of Janata Bank's own app (`Janata.kt`), with the same two flows as MTB Neo. The log-in screen takes the User ID as the name and the password as the access code. The home screen's account row shows the user's name as the account title and the member ID as a 13-digit account number (`01000xxxxxxxx`). **Janata Bank Transfer** (Transfers tab) is approved with the card; the card, log-out and "Reset this app" are on the More tab.
 
-A new client is usually one more `Skin` entry with `SkinStyle.Standard`. A client's own look is a new `SkinStyle` and one file of screens. Both looks use the same `MainViewModel`, `Wallet.kt` and `Backend.kt`.
+A new client is usually one more `Skin` entry with `SkinStyle.Standard`. A client's own look is a new `SkinStyle` and one file of screens. Every look uses the same `MainViewModel`, `Wallet.kt` and `Backend.kt`.
 
 ## Checks
 

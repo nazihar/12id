@@ -123,8 +123,6 @@ import com.onetwoid.sdk.Credential
 import com.onetwoid.sdk.CredentialOffer
 import com.onetwoid.sdk.ProofRequest
 import kotlinx.coroutines.launch
-import java.text.NumberFormat
-import java.util.Locale
 
 /*
  * The MTB Neo skin: a copy of the login and home screens of MTB's own app, with this app's two flows in
@@ -813,13 +811,6 @@ private fun FromAccount(user: Backend.User?) {
         }
     }
 }
-
-/** The action's details with the skin's labels; the amount is written as Taka. */
-private fun detailRows(skin: Skin, details: Map<String, String>): List<Pair<String, String>> =
-    skin.action.fields.mapNotNull { field -> details[field.key]?.let { field.label.removeSuffix(" (BDT)") to if (field.key == "amount") taka(it) else it } }
-
-private fun taka(amount: String): String =
-    amount.toLongOrNull()?.let { "BDT " + NumberFormat.getIntegerInstance(Locale.forLanguageTag("en-IN")).format(it) } ?: amount
 
 @Composable
 private fun TransferWaiting(skin: Skin, ui: Ui, screen: Screen.ActionWaiting, onCancel: () -> Unit) {

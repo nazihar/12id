@@ -2,6 +2,8 @@ package com.onetwoid.reference
 
 import android.content.Context
 import androidx.compose.ui.graphics.Color
+import java.text.NumberFormat
+import java.util.Locale
 
 /**
  * Everything that makes the app look like one organisation's app. The wallet code (Wallet.kt) and the
@@ -30,6 +32,9 @@ enum class SkinStyle {
 
     /** A copy of MTB's own app, MTB Neo (MtbNeo.kt). */
     MtbNeo,
+
+    /** A copy of Janata Bank's own app, eJanata (Janata.kt). */
+    Janata,
 }
 
 /** The one thing the user does that needs their proof. `type` is the action's name in the backend's tenant.json. */
@@ -88,7 +93,28 @@ object Skins {
         ),
     )
 
-    val all = listOf(default, mtbNeo)
+    val janata = Skin(
+        id = "janata",
+        name = "eJanata",
+        style = SkinStyle.Janata,
+        organisation = "Janata Bank",
+        tagline = "Digital Banking For Janata",
+        primary = Color(0xFF0099CC),
+        onPrimary = Color.White,
+        cardTitle = "eJanata verified customer",
+        attributeLabels = linkedMapOf("fullName" to "Name", "memberId" to "Customer ID", "level" to "KYC level"),
+        action = ActionSkin(
+            type = "transfer",
+            button = "Janata Bank Transfer",
+            title = "Fund Transfer",
+            fields = listOf(ActionField("payee", "Beneficiary account", numeric = true), ActionField("amount", "Amount (BDT)", numeric = true)),
+            confirm = "Approve transfer",
+            approved = "Transfer approved",
+            declined = "Transfer not approved",
+        ),
+    )
+
+    val all = listOf(default, mtbNeo, janata)
 
     /**
      * The skin is chosen once, at the first launch, and kept: a client who is shown the demo never sees
@@ -104,3 +130,10 @@ object Skins {
 
     private fun prefs(context: Context) = context.getSharedPreferences("skin", Context.MODE_PRIVATE)
 }
+
+/** The action's details with the skin's labels; the amount is written as Taka. */
+internal fun detailRows(skin: Skin, details: Map<String, String>): List<Pair<String, String>> =
+    skin.action.fields.mapNotNull { field -> details[field.key]?.let { field.label.removeSuffix(" (BDT)") to if (field.key == "amount") taka(it) else it } }
+
+internal fun taka(amount: String): String =
+    amount.toLongOrNull()?.let { "BDT " + NumberFormat.getIntegerInstance(Locale.forLanguageTag("en-IN")).format(it) } ?: amount

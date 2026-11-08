@@ -3,6 +3,7 @@ package com.onetwoid.reference
 import android.Manifest
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -63,7 +64,12 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val skin = Skins.chosen(this)
-        if (skin?.style == SkinStyle.MtbNeo) enableEdgeToEdge()
+        when (skin?.style) {
+            SkinStyle.MtbNeo -> enableEdgeToEdge()
+            // eJanata's status bar is dark blue (drawn in Janata.kt), so its icons are white.
+            SkinStyle.Janata -> enableEdgeToEdge(statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
+            else -> {}
+        }
         setContent {
             when (skin?.style) {
                 // First launch: the skin is chosen once and kept (Skins.chosen).
@@ -72,6 +78,7 @@ class MainActivity : ComponentActivity() {
                     Surface(Modifier.fillMaxSize().safeDrawingPadding()) { App(viewModel, skin) }
                 }
                 SkinStyle.MtbNeo -> MtbNeoApp(viewModel, skin)
+                SkinStyle.Janata -> JanataApp(viewModel, skin)
             }
         }
     }
