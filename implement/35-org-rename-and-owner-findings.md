@@ -74,6 +74,19 @@ Plan: [`34-org-rename-and-owner.md`](34-org-rename-and-owner.md).
   - `smoke:biometric-credo` 30/30.
 - **Rename on staging, through the API.** On the biometric smoke tenant, with the console token as operator: `PATCH /admin/tenants/:id` with a new name, then a connection invitation through the API key. The invitation's `oob` label was the new name. The rename was then undone, and a new invitation had the old label again. This is the same path the console's Rename takes, minus the console organisation's name. The script was a one-off in the session's scratchpad.
 
+## Staging console and phone (2026-11-09)
+This was a one-off script, driving the staging console as the automation operator with Playwright and the phone over adb: the Xiaomi 2109119DI, the SDK 0.4.0 sample debug build.
+- **Rename:** on acme-platform, the console's Rename changed the name to "acme-platform (rename check)".
+- **Phone:** a new invitation (API key) was given to the sample app with `CONNECT`. The wallet stored the connection with label **"acme-platform (rename check)"**, status `Connected`.
+- **Change owner:**
+  - to a new account `onetwoidadmin+owner-check@gmail.com`, keeping the previous owner as admin: the card showed the new owner, and the members table showed acme-owner as `admin`;
+  - then back to `onetwoidadmin+acme-owner@gmail.com`, removing the previous owner: acme-owner was `owner` again and the throwaway was gone.
+  - No mail error in the console log.
+- **Clean-up:** renamed back to "acme-platform". The throwaway account, which no longer belonged to any organisation, was deleted from the console database.
+- **Afterwards:** `e2e:staging` 4/4, so the tenant and its owner were as before.
+
+## Release
+- **`v0.13.0` tagged on `dee387f`, the rc.1 commit.** CI re-tags the rc.1 digests. Staging keeps running `0.13.0-rc.1`, which has the same images. Production deploys `release-0.13.0.env` and the 0.13.0 bundle, with no new secret and no migration.
+
 ## Open
-- **On the phone (owner):** after a rename, scan a new invitation, and check that the wallet shows the new name.
-- **The console UI on staging:** Rename, Change owner, and the Members page without owner actions were covered by the local e2e only. `e2e:staging` does not exercise them, so it would take a staging tenant whose owner can be changed.
+- **Change owner and the Members page on the portal side:** the owner's row without actions, and the hooks refusing a direct call. These were covered by the local e2e only.
