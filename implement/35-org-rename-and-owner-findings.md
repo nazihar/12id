@@ -57,6 +57,23 @@ Plan: [`34-org-rename-and-owner.md`](34-org-rename-and-owner.md).
 - biometric-service on 3530: `DATABASE_URL=…/biometric_e2e`, a random 32-byte base64 `BIOMETRIC_MASTER_KEY`, `INTERNAL_TOKEN` equal to platform-api's `BIOMETRIC_SERVICE_TOKEN`, and `BIOMETRIC_ENABLE_MOCK=true`. Run `provision.ts`, then `main.ts`.
 - `auth.spec` must run first in a partial run: global-setup creates a new operator, and auth.spec enrols its TOTP.
 
+## Staging, `0.13.0-rc.1` (2026-11-09)
+- **Before the deploy:** the queries in plan 34 found no organisation with several owners and no pending invitation to be owner. All 6 organisations have exactly one owner, so nothing was fixed. Backup `20261109T061428Z` was taken.
+- **Commit `dee387f`, tag `v0.13.0-rc.1`.**
+  - The first release-images and ci-services runs failed in `npm ci`: GitHub's release downloads for the indy-vdr and anoncreds native binaries answered 504 Gateway Time-out. This was GitHub's outage, not the change.
+  - The rerun after the download recovered passed: release-images built `SERVICES_DIGEST sha256:8859eaf0…` and `CONSOLE_DIGEST sha256:e04b1fa4…`, and ci-services and ci-console are green.
+- **Installed** with `/tmp/deploy-rc.sh 0.13.0-rc.1 20261109-v0130rc1` over `0.12.0-rc.2`.
+  - Rollback: tree `/opt/12id/infra.prev-20261109-v0130rc1`, file `release.env.prev-0.12.0-rc.2`.
+  - Every container is healthy, and `check-inspect-clean` found 0 of 33 secrets in 36 containers. The console and platform-api health checks are OK.
+  - No migration.
+- **Passed:**
+  - `console-feedback-check` 36/36;
+  - `approvals-check` 19/19;
+  - console `e2e:staging` 4/4;
+  - `smoke:platform-credo`, through the `-R 3200` tunnel, which was closed afterwards;
+  - `smoke:biometric-credo` 30/30.
+- **Rename on staging, through the API.** On the biometric smoke tenant, with the console token as operator: `PATCH /admin/tenants/:id` with a new name, then a connection invitation through the API key. The invitation's `oob` label was the new name. The rename was then undone, and a new invitation had the old label again. This is the same path the console's Rename takes, minus the console organisation's name. The script was a one-off in the session's scratchpad.
+
 ## Open
-- **Before the staging deploy:** run the two queries in plan 34 ("Before the deploy") on the staging console database. Fix any organisation with several owners with Change owner, and cancel any pending invitation to be owner.
-- **Staging:** tag `v0.13.0-rc.1`, deploy, run `e2e:staging`, `console-feedback-check`, `approvals-check` and both Credo smokes. Then, by hand: one rename, and a new invitation showing the new name in the wallet.
+- **On the phone (owner):** after a rename, scan a new invitation, and check that the wallet shows the new name.
+- **The console UI on staging:** Rename, Change owner, and the Members page without owner actions were covered by the local e2e only. `e2e:staging` does not exercise them, so it would take a staging tenant whose owner can be changed.

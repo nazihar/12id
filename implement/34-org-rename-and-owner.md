@@ -1,6 +1,6 @@
 # Organisation rename and one owner per organisation: plan
 
-**Status:** built and passing locally on 2026-11-09; staging (`v0.13.0-rc.1`) not yet deployed. The release will be platform `v0.13.0`. Evidence: [`35-org-rename-and-owner-findings.md`](35-org-rename-and-owner-findings.md).
+**Status:** on staging as `0.13.0-rc.1` since 2026-11-09 (commit `dee387f`), and every staging check passed. The release will be platform `v0.13.0`, after the owner's phone check. Evidence: [`35-org-rename-and-owner-findings.md`](35-org-rename-and-owner-findings.md).
 
 ## Context
 - **2026-11-09: the owner asked for a console feature to update an organisation's name and its owner's name and email.**
