@@ -137,7 +137,12 @@ services:
     privileged: true
     devices:
       - /dev/kmsg
-    command: ['--listen_ip=127.0.0.1', '--port=9101', '--docker_only=true', '--housekeeping_interval=30s']
+    # 'disk' walks every container's filesystem: with ~30 containers each walk took minutes, it sat at
+    # the 512m cap again, scrapes timed out and TargetDown flapped (up 30% of 24 h, 2026-11-09).
+    # No alert or dashboard reads container_fs_*. --disable_metrics replaces cAdvisor's default list,
+    # so that list (v0.60.5) is repeated here; percpu is unused too.
+    command: ['--listen_ip=127.0.0.1', '--port=9101', '--docker_only=true', '--housekeeping_interval=30s',
+              '--disable_metrics=disk,percpu,advtcp,cpu_topology,cpuset,hugetlb,memory_numa,process,referenced_memory,resctrl,sched,tcp,udp']
     volumes:
       - /:/rootfs:ro
       - /var/run:/var/run:ro
