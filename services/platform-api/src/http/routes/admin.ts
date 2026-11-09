@@ -98,20 +98,32 @@ export const adminRoutes = (deps: AdminDeps): FastifyPluginAsyncZod => async (ap
   })
 
   // Review M4: raise (or lower) one tenant's per-API-key limit; null returns it to the configured default.
+  // implement/34: rename the tenant. The agent tenant is renamed first, so a failure there changes nothing.
   app.patch(
     '/admin/tenants/:id',
     {
       schema: {
         tags,
         summary: 'Change tenant settings',
-        description: '`rateLimitPerMin`: requests per minute per API key for this tenant (0 = no limit); null = the platform default (RATE_LIMIT_API_KEY_PER_MIN).',
+        description:
+          '`rateLimitPerMin`: requests per minute per API key for this tenant (0 = no limit); null = the platform default (RATE_LIMIT_API_KEY_PER_MIN). `name`: the organization name, also the label new connection invitations carry.',
         params: z.object({ id: z.uuid() }),
-        body: z.object({ rateLimitPerMin: z.number().int().min(0).max(100_000).nullable() }),
+        body: z
+          .object({ rateLimitPerMin: z.number().int().min(0).max(100_000).nullable().optional(), name: z.string().trim().min(1).max(200).optional() })
+          .refine((body) => body.rateLimitPerMin !== undefined || body.name !== undefined, { message: 'nothing to change' }),
         response: { 200: tenantView, 404: errorBody },
       },
     },
     async (request) => {
-      const [row] = await deps.db.update(tenants).set({ rateLimitPerMin: request.body.rateLimitPerMin, updatedAt: new Date() }).where(eq(tenants.id, request.params.id)).returning()
+      const [current] = await deps.db.select({ agentTenantId: tenants.agentTenantId }).from(tenants).where(eq(tenants.id, request.params.id))
+      if (!current) throw notFound('tenant')
+      const { name, rateLimitPerMin } = request.body
+      if (name !== undefined) await deps.agent.renameTenant(current.agentTenantId, name)
+      const [row] = await deps.db
+        .update(tenants)
+        .set({ ...(name === undefined ? {} : { name }), ...(rateLimitPerMin === undefined ? {} : { rateLimitPerMin }), updatedAt: new Date() })
+        .where(eq(tenants.id, request.params.id))
+        .returning()
       if (!row) throw notFound('tenant')
       return view(row)
     }

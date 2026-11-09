@@ -20,10 +20,10 @@ import { auth } from '@/server/auth.server'
 import { consoleDb } from '@/server/db.server'
 import { invitation, member, user } from '@/server/db/auth-schema'
 import { liveSessions, memberAccessReport } from '@/server/access-report.server'
-import { memberRoleNames } from '@/server/permissions.server'
 import { listOrganizationInvitations, listOrganizationMembers, memberAccount } from '@/server/members.server'
 import { tenantMiddleware } from '@/server/middleware'
-import { staffRoleOf } from '@/lib/permissions'
+import { OWNER_CHANGE_REFUSED, holdsOwner, staffRoleOf } from '@/lib/permissions'
+import { membershipRole } from '@/server/owner.server'
 import { INACTIVE_BAN_PREFIX, membershipDisabled } from '@/lib/sign-in-rules'
 import { unlockAccount } from '@/server/sign-in-rules.server'
 
@@ -45,6 +45,8 @@ export const inviteMember = createServerFn({ method: 'POST' })
   .validator(organizationInput.extend(inviteMemberInput.shape))
   .handler(async ({ context, data }) => {
     assertSameOrganization(context.organization.id, data.organizationId)
+    // implement/34: the organization's one owner is changed by an operator, never invited.
+    if (holdsOwner(data.role)) throw new Error(OWNER_CHANGE_REFUSED)
     const change = { email: data.email, role: data.role, organizationId: data.organizationId }
     const held = await askForAccountChange(context.principal, context.principal.tenantId, 'member.invite', change)
     if (held) return held
@@ -68,6 +70,7 @@ export const changeMemberRole = createServerFn({ method: 'POST' })
   .validator(organizationInput.extend({ memberId: z.string().min(1).max(100), role: tenantRole }))
   .handler(async ({ context, data }) => {
     assertSameOrganization(context.organization.id, data.organizationId)
+    if (holdsOwner(data.role) || holdsOwner(await membershipRole(data.organizationId, data.memberId))) throw new Error(OWNER_CHANGE_REFUSED)
     // `account` is only for the person who decides: the request names who it is about.
     const change = { organizationId: data.organizationId, memberId: data.memberId, role: data.role }
     const held = await askForAccountChange(context.principal, context.principal.tenantId, 'member.role', { ...change, account: await memberEmail(data.memberId) })
@@ -81,6 +84,7 @@ export const removeOrganizationMember = createServerFn({ method: 'POST' })
   .validator(organizationInput.extend({ memberId: z.string().min(1).max(100) }))
   .handler(async ({ context, data }) => {
     assertSameOrganization(context.organization.id, data.organizationId)
+    if (holdsOwner(await membershipRole(data.organizationId, data.memberId))) throw new Error(OWNER_CHANGE_REFUSED)
     // Read before the removal: afterwards the membership that names the account is gone.
     const account = await memberEmail(data.memberId)
     await auth.api.removeMember({ headers: getRequestHeaders(), body: { memberIdOrEmail: data.memberId, organizationId: data.organizationId } })
@@ -153,14 +157,8 @@ export const disableMembership = createServerFn({ method: 'POST' })
     assertSameOrganization(context.organization.id, data.organizationId)
     const account = await ownersMemberAccount(data.organizationId, data.memberId)
     if (account.userId === context.session.user.id) throw new Error('You cannot disable yourself.')
-    // An organization keeps at least one owner who can open it, or nobody could manage its people.
-    const owners = await consoleDb()
-      .db.select({ id: member.id, role: member.role, disabledAt: member.disabledAt, disabledUntil: member.disabledUntil })
-      .from(member)
-      .where(eq(member.organizationId, data.organizationId))
-    const isOwner = (row: { role: string }) => memberRoleNames(row.role).includes('owner')
-    const target = owners.find((row) => row.id === data.memberId)
-    if (target && isOwner(target) && !owners.some((row) => row.id !== data.memberId && isOwner(row) && !membershipDisabled(row))) throw new Error('This is the only owner who can open the organization. Make someone else owner first.')
+    // implement/34: the owner always opens the organization; an operator changes the owner instead.
+    if (holdsOwner(await membershipRole(data.organizationId, data.memberId))) throw new Error(OWNER_CHANGE_REFUSED)
     const until = disabledUntil(data.until)
     await consoleDb().db.update(member).set({ disabledAt: new Date(), disabledUntil: until, disabledNote: data.note }).where(and(eq(member.id, data.memberId), eq(member.organizationId, data.organizationId)))
     await recordEvent({ type: 'account.membership_disabled', actor: principalActor(context.principal), tenantId: context.principal.tenantId, detail: { account: account.email, memberId: data.memberId, until: until?.toISOString() ?? null, note: data.note } })

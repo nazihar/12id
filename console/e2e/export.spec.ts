@@ -77,7 +77,7 @@ test('lists leave the console as Excel and CSV, as filtered, and every export is
   expect(csv.charCodeAt(0)).toBe(0xfeff)
   const lines = csv.slice(1).trimEnd().split('\r\n')
   expect(lines).toHaveLength(2)
-  expect(lines[0].startsWith('External id,State,Face check,Credential definition,')).toBe(true)
+  expect(lines[0].startsWith('External id,State,Face check,Revocation,Credential definition,')).toBe(true)
   expect(lines[1].startsWith(`'${REFERENCES.formula},done,`)).toBe(true)
   expect(csv).not.toContain('Grace Hopper')
   await expect(page.getByText(/1 row exported to credential-exchanges-/)).toBeVisible()

@@ -12,11 +12,13 @@ import { changeMemberRole, inviteMember } from '@/features/portal/members.functi
 import { type InviteMemberInput, type MemberRoleInput, inviteMemberInput, memberRoleInput } from '@/features/portal/members.schemas'
 import { portalKey, portalRolesQuery } from '@/features/portal/portal.queries'
 import { announceHeld } from '@/lib/held'
+import { holdsOwner } from '@/lib/permissions'
 
 /** The organization's roles to choose from: the built-in ones, then its custom ones (implement/26). */
 function useRoleOptions(orgSlug: string): ChoiceOption[] {
   const { data = [] } = useQuery(portalRolesQuery(orgSlug))
-  return data.map((role) => ({ value: role.role, label: role.label, description: role.description }))
+  // implement/34: only an operator makes someone owner.
+  return data.filter((role) => !holdsOwner(role.role)).map((role) => ({ value: role.role, label: role.label, description: role.description }))
 }
 
 export function InviteMemberDialog({ organizationId, orgSlug }: { organizationId: string; orgSlug: string }) {

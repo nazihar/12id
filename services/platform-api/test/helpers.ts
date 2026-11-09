@@ -124,6 +124,7 @@ export function fakeAgent(overrides: Partial<AgentClient> = {}) {
     createTenant: record('createTenant', { tenantId: 'agent-tenant-1', status: 'pending' }),
     onboardTenant: record('onboardTenant', { tenantId: 'agent-tenant-1', status: 'ready', did: 'did:indy:twelveid:staging:Abc' }),
     getTenant: record('getTenant', { tenantId: 'agent-tenant-1', status: 'ready', did: 'did:indy:twelveid:staging:Abc' }),
+    renameTenant: record('renameTenant', { tenantId: 'agent-tenant-1', label: 'renamed' }),
     publishSchema: record('publishSchema', sampleCatalogue[2]),
     publishCredentialDefinition: record('publishCredentialDefinition', sampleCatalogue[3]),
     listCatalogue: record('listCatalogue', sampleCatalogue),

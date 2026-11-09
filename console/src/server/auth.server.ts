@@ -22,6 +22,7 @@ import { consoleDb } from './db.server'
 import * as schema from './db/auth-schema'
 import { startAuthHousekeeping } from './data-protection.server'
 import { sendMail } from './email.server'
+import { ownerHooks } from './owner.server'
 import { afterAuthCall, beforeAuthCall } from './sign-in-hooks.server'
 import { rememberPassword } from './sign-in-rules.server'
 import { authSecretOptions } from './auth-secrets.server'
@@ -142,6 +143,8 @@ export const auth = betterAuth({
             throw new APIError('BAD_REQUEST', { message: 'an organization needs its platform tenant id' })
           }
         },
+        // implement/34: one owner, changed only by an operator (owner.server.ts).
+        ...ownerHooks,
       },
       sendInvitationEmail: async ({ id, email, organization: invitedTo, inviter }) => {
         await sendMail({

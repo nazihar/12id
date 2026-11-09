@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { AUDITOR_ROLE, OPERATOR_ROLE, PORTAL_ACTION_KEYS, STAFF_ACTIONS, actionsOf, baseRoleFor, builtInPermissions, canDo, hasPlatformRole, mergePermissions, permissionsForActions, platformRoles, sessionExpired, staffCan, staffRoleOf, tenantRoles } from '../src/lib/permissions'
+import { AUDITOR_ROLE, OPERATOR_ROLE, PORTAL_ACTION_KEYS, STAFF_ACTIONS, actionsOf, baseRoleFor, builtInPermissions, canDo, hasPlatformRole, holdsOwner, mergePermissions, permissionsForActions, platformRoles, sessionExpired, staffCan, staffRoleOf, tenantRoles } from '../src/lib/permissions'
 
 type TenantRequest = Parameters<(typeof tenantRoles)['member']['authorize']>[0]
 
@@ -127,5 +127,15 @@ describe('roles by action (implement/26)', () => {
     expect(staffCan(AUDITOR_ROLE, 'view-tenants')).toBe(true)
     for (const action of ['operate', 'manage-staff', 'reveal'] as const) expect(staffCan(AUDITOR_ROLE, action)).toBe(false)
     expect(staffCan(null, 'view-tenants')).toBe(false)
+  })
+})
+
+describe('one owner per organization (implement/34)', () => {
+  it('finds owner in a single role, a comma-separated list and an array', () => {
+    for (const role of ['owner', 'admin,owner', ' owner , member', ['member', 'owner']]) expect(holdsOwner(role)).toBe(true)
+  })
+
+  it('does not mistake other roles, or a custom role whose name contains owner, for owner', () => {
+    for (const role of ['admin', 'member', 'co-owner', 'owners', '', null, undefined, []]) expect(holdsOwner(role)).toBe(false)
   })
 })

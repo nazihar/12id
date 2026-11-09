@@ -7589,7 +7589,7 @@ export interface paths {
         head?: never;
         /**
          * Change tenant settings
-         * @description `rateLimitPerMin`: requests per minute per API key for this tenant (0 = no limit); null = the platform default (RATE_LIMIT_API_KEY_PER_MIN).
+         * @description `rateLimitPerMin`: requests per minute per API key for this tenant (0 = no limit); null = the platform default (RATE_LIMIT_API_KEY_PER_MIN). `name`: the organization name, also the label new connection invitations carry.
          */
         patch: {
             parameters: {
@@ -7603,7 +7603,8 @@ export interface paths {
             requestBody: {
                 content: {
                     "application/json": {
-                        rateLimitPerMin: number | null;
+                        rateLimitPerMin?: number | null;
+                        name?: string;
                     };
                 };
             };
@@ -9156,7 +9157,7 @@ export interface paths {
                 content: {
                     "application/json": {
                         /** @enum {string} */
-                        type: "auth.sign_in" | "auth.sign_in_failed" | "auth.second_factor_failed" | "auth.sign_out" | "auth.password_reset_requested" | "auth.password_reset" | "auth.two_factor_enrolled" | "auth.locked" | "auth.idle_sign_out" | "auth.session_replaced" | "auth.password_changed" | "auth.password_expired" | "account.operator_invited" | "account.operator_updated" | "account.operator_role_changed" | "account.operator_banned" | "account.operator_unbanned" | "account.operator_sessions_revoked" | "account.operator_deleted" | "account.organization_created" | "account.member_invited" | "account.invitation_cancelled" | "account.invitation_accepted" | "account.member_role_changed" | "account.member_removed" | "account.unlocked" | "account.reenabled" | "account.disabled_inactive" | "account.password_link_sent" | "account.role_created" | "account.role_updated" | "account.role_deleted" | "account.membership_disabled" | "account.membership_reenabled" | "account.session_ended" | "export.run";
+                        type: "auth.sign_in" | "auth.sign_in_failed" | "auth.second_factor_failed" | "auth.sign_out" | "auth.password_reset_requested" | "auth.password_reset" | "auth.two_factor_enrolled" | "auth.locked" | "auth.idle_sign_out" | "auth.session_replaced" | "auth.password_changed" | "auth.password_expired" | "account.operator_invited" | "account.operator_updated" | "account.operator_role_changed" | "account.operator_banned" | "account.operator_unbanned" | "account.operator_sessions_revoked" | "account.operator_deleted" | "account.organization_created" | "account.member_invited" | "account.invitation_cancelled" | "account.invitation_accepted" | "account.member_role_changed" | "account.member_removed" | "account.unlocked" | "account.reenabled" | "account.disabled_inactive" | "account.password_link_sent" | "account.role_created" | "account.role_updated" | "account.role_deleted" | "account.membership_disabled" | "account.membership_reenabled" | "account.session_ended" | "account.owner_changed" | "export.run";
                         /** @enum {string} */
                         outcome: "success" | "failure";
                         /** @description The console user id; absent when nobody is signed in. */

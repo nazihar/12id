@@ -21533,7 +21533,7 @@
           "admin",
           "console-only"
         ],
-        "description": "`rateLimitPerMin`: requests per minute per API key for this tenant (0 = no limit); null = the platform default (RATE_LIMIT_API_KEY_PER_MIN).",
+        "description": "`rateLimitPerMin`: requests per minute per API key for this tenant (0 = no limit); null = the platform default (RATE_LIMIT_API_KEY_PER_MIN). `name`: the organization name, also the label new connection invitations carry.",
         "requestBody": {
           "required": true,
           "content": {
@@ -21552,11 +21552,13 @@
                         "type": "null"
                       }
                     ]
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
                   }
-                },
-                "required": [
-                  "rateLimitPerMin"
-                ]
+                }
               }
             }
           }
@@ -25839,6 +25841,7 @@
                       "account.membership_disabled",
                       "account.membership_reenabled",
                       "account.session_ended",
+                      "account.owner_changed",
                       "export.run"
                     ]
                   },

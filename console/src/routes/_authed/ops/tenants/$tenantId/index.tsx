@@ -13,6 +13,7 @@ import { tenantDashboardQuery } from '@/features/dashboard/dashboard.queries'
 import { parseDashboardSearch, rangeOf } from '@/features/dashboard/dashboard.schemas'
 import { TenantDashboardBody, type TenantDashboardLinks } from '@/features/dashboard/tenant-dashboard'
 import { CreateTenantOrganizationDialog } from '@/features/tenants/create-tenant-organization-dialog'
+import { ChangeOwnerDialog } from '@/features/tenants/owner-dialogs'
 import type { getTenantOrganization } from '@/features/tenants/tenant-owner.functions'
 import { tenantOrganizationQuery, tenantQuery } from '@/features/tenants/tenants.queries'
 import { formatDateTime } from '@/lib/format'
@@ -81,10 +82,21 @@ function TenantOverviewPage() {
       <Card size="sm">
         <CardHeader>
           <CardTitle>Console organization</CardTitle>
-          <CardDescription>{organization ? `/${organization.slug}` : 'Customer staff sign in to the tenant portal through this organization.'}</CardDescription>
-          {!organization && (
+          <CardDescription>
+            {organization ? (
+              <>
+                /{organization.slug}
+                <span data-testid="organization-owner" className="block">
+                  Owner: {organization.owners.length === 0 ? 'none' : organization.owners.map((owner) => `${owner.name} (${owner.email})`).join(', ')}
+                </span>
+              </>
+            ) : (
+              'Customer staff sign in to the tenant portal through this organization.'
+            )}
+          </CardDescription>
+          {canOperate && (
             <CardAction>
-              {canOperate && <CreateTenantOrganizationDialog tenantId={tenantId} ready={tenant.status === 'ready'} />}
+              {organization ? <ChangeOwnerDialog tenantId={tenantId} organizationName={organization.name} /> : <CreateTenantOrganizationDialog tenantId={tenantId} ready={tenant.status === 'ready'} />}
             </CardAction>
           )}
         </CardHeader>

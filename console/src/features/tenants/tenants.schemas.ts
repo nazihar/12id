@@ -28,3 +28,23 @@ export type RateLimitInput = z.input<typeof rateLimitInput>
 
 export const createTenantOrganizationInput = z.object({ ownerName: personName, ownerEmail: emailAddress })
 export type CreateTenantOrganizationInput = z.input<typeof createTenantOrganizationInput>
+
+/** implement/34: the operator renames the organization; the slug stays. */
+export const renameTenantInput = createTenantInput
+export type RenameTenantInput = CreateTenantInput
+
+/**
+ * implement/34: the operator makes someone else the organization's one owner. The name is used only
+ * when the email has no account yet; the previous owner becomes admin or leaves the organization.
+ */
+export const PREVIOUS_OWNER_OUTCOMES = ['admin', 'remove'] as const
+export const previousOwnerOptions = [
+  { value: 'admin', label: 'Keep them as admin' },
+  { value: 'remove', label: 'Remove them from the organization' },
+] as const satisfies ReadonlyArray<{ value: (typeof PREVIOUS_OWNER_OUTCOMES)[number]; label: string }>
+export const changeTenantOwnerInput = z.object({
+  ownerEmail: emailAddress,
+  ownerName: z.string().trim().max(200, 'Use at most 200 characters.'),
+  previousOwner: z.enum(PREVIOUS_OWNER_OUTCOMES, { error: 'Choose what happens to the previous owner.' }),
+})
+export type ChangeTenantOwnerInput = z.input<typeof changeTenantOwnerInput>

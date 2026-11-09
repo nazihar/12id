@@ -29,7 +29,7 @@ import {
   offerCredential,
   requestProof,
 } from '../exchanges/exchanges.ts'
-import { type OnboardingDeps, createTenantRecord, onboardTenant } from '../tenants/onboarding.ts'
+import { type OnboardingDeps, createTenantRecord, onboardTenant, renameTenant } from '../tenants/onboarding.ts'
 import { EndorsementRefusedError } from '../endorser/endorser-client.ts'
 import { type OutboxDeps, outboxRoutes } from './outbox-routes.ts'
 import { REVOCATION_OPS, RevocationError, getRevocation, requestRevocationChange } from '../revocation/changes.ts'
@@ -115,6 +115,13 @@ export const commandRoutes = (deps: CommandDeps): FastifyPluginAsyncZod => async
     const [row] = await deps.onboarding.db.select().from(tenants).where(eq(tenants.id, request.params.tenantId))
     if (!row) return reply.code(404).send({ error: 'not_found', reason: `unknown tenant ${request.params.tenantId}` })
     return { tenantId: row.id, label: row.label, status: row.status, did: row.did, lastError: row.lastError }
+  })
+
+  // implement/34: the operator renamed the organization.
+  app.patch('/tenants/:tenantId', { schema: { params: tenantParams, body: z.object({ label: z.string().min(1).max(200) }), response: { 200: z.object({ tenantId: z.string(), label: z.string() }), 404: errorBody } } }, async (request, reply) => {
+    const row = await renameTenant(deps.onboarding, request.params.tenantId, request.body.label)
+    if (!row) return reply.code(404).send({ error: 'not_found', reason: `unknown tenant ${request.params.tenantId}` })
+    return { tenantId: row.id, label: row.label }
   })
 
   app.post('/tenants/:tenantId/onboard', { schema: { params: tenantParams, response: { 200: z.object({ tenantId: z.string(), status: z.string(), did: z.string().nullable() }) } } }, async (request) => {

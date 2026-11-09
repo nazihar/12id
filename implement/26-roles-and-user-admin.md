@@ -33,6 +33,12 @@ The built-in roles are unchanged and locked:
 - **Admin:** all except Manage people.
 - **Member:** View only.
 
+> **Update (2026-11-09, [`34-org-rename-and-owner.md`](34-org-rename-and-owner.md)):**
+> - An organisation has **exactly one owner**, and only an operator changes who it is ("Change owner").
+> - The portal's role pickers no longer offer `owner`. The owner's row has no change-role, disable or remove action.
+> - Better Auth's organization hooks refuse any other way to give, take or remove `owner`.
+> - Manage people stays available to custom roles.
+
 **The operator area** has four actions (`STAFF_ACTIONS`). There is no editor yet; the map is the room for one:
 
 | Action | What it allows | Held by |

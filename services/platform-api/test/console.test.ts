@@ -168,6 +168,7 @@ describe('console scope', { skip: db ? false : 'no test database' }, () => {
     const changes: Array<{ method: 'POST' | 'PATCH' | 'PUT' | 'DELETE'; url: string; headers: Record<string, string>; payload?: Record<string, unknown> }> = [
       { method: 'POST', url: '/admin/tenants', headers: auditor, payload: { name: 'Initech' } },
       { method: 'PATCH', url: `/admin/tenants/${tenantA}`, headers: auditor, payload: { rateLimitPerMin: 0 } },
+      { method: 'PATCH', url: `/admin/tenants/${tenantA}`, headers: auditor, payload: { name: 'Hijacked' } },
       { method: 'POST', url: `/admin/tenants/${tenantA}/onboard`, headers: auditor },
       { method: 'POST', url: `/admin/tenants/${tenantA}/api-keys`, headers: auditor, payload: { label: 'audit' } },
       { method: 'DELETE', url: '/admin/api-keys/00000000-0000-4000-8000-000000000000', headers: auditor },
@@ -186,5 +187,27 @@ describe('console scope', { skip: db ? false : 'no test database' }, () => {
     // The console still reports an auditor's own sign-in: that route asks for the console token alone.
     const signIn = await app.inject({ method: 'POST', url: '/admin/audit/events', headers: { 'x-console-token': token }, payload: { type: 'auth.sign_in', outcome: 'success', actor: 'user_aud1', actorLabel: 'aud1@example.com', role: 'auditor' } })
     assert.equal(signIn.statusCode, 201, signIn.body)
+  })
+
+  it('renames a tenant: the agent tenant first, then the row, recorded in the audit (implement/34)', async () => {
+    const { agentTenantId } = (await app.inject({ method: 'GET', url: `/admin/tenants/${tenantA}`, headers: operator })).json() as { agentTenantId: string }
+    const renamed = await app.inject({ method: 'PATCH', url: `/admin/tenants/${tenantA}`, headers: operator, payload: { name: '  Acme Bank ' } })
+    assert.equal(renamed.statusCode, 200, renamed.body)
+    assert.equal(renamed.json().name, 'Acme Bank')
+    assert.deepEqual(agent.calls.filter((c) => c.method === 'renameTenant').at(-1)?.args, [agentTenantId, 'Acme Bank'])
+    assert.equal(renamed.json().rateLimitPerMin, (await app.inject({ method: 'GET', url: `/admin/tenants/${tenantA}`, headers: operator })).json().rateLimitPerMin, 'the limit is untouched')
+
+    assert.equal((await app.inject({ method: 'PATCH', url: `/admin/tenants/${tenantA}`, headers: operator, payload: {} })).statusCode, 400, 'nothing to change')
+    assert.equal((await app.inject({ method: 'PATCH', url: `/admin/tenants/${tenantA}`, headers: operator, payload: { name: '   ' } })).statusCode, 400)
+    assert.equal((await app.inject({ method: 'PATCH', url: '/admin/tenants/00000000-0000-4000-8000-000000000000', headers: operator, payload: { name: 'Nobody' } })).statusCode, 404)
+
+    const isRename = (r: typeof consoleAudit.$inferSelect) => r.method === 'PATCH' && r.route === '/admin/tenants/:id' && r.statusCode === 200 && (r.changes?.body as { name?: string } | undefined)?.name !== undefined
+    let rows = await db!.db.select().from(consoleAudit).orderBy(consoleAudit.id)
+    for (let attempt = 0; attempt < 50 && !rows.some(isRename); attempt += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      rows = await db!.db.select().from(consoleAudit).orderBy(consoleAudit.id)
+    }
+    const audited = rows.filter(isRename).at(-1)
+    assert.deepEqual(audited?.changes?.body, { name: 'Acme Bank' })
   })
 })

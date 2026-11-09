@@ -129,7 +129,7 @@ describe('long handlers over a real socket (trap 44, review M5)', () => {
 })
 
 describe('command routes (Phase 3 P0)', () => {
-  it('register the outbox feed and the tenant/connection detail routes', async () => {
+  it('register the outbox feed, the tenant/connection detail routes and the tenant rename', async () => {
     const { commandRoutes } = await import('../src/http/command-routes.ts')
     const api = buildInternalApi({
       logger: silentLogger,
@@ -138,6 +138,6 @@ describe('command routes (Phase 3 P0)', () => {
     })
     await api.ready()
     const routes = api.printRoutes()
-    for (const expected of ['outbox (GET', '/ack (POST)', ':tenantId (GET', 'onnections (GET']) assert.ok(routes.includes(expected), `${expected} missing from:\n${routes}`)
+    for (const expected of ['outbox (GET', '/ack (POST)', ':tenantId (GET', 'PATCH)', 'onnections (GET']) assert.ok(routes.includes(expected), `${expected} missing from:\n${routes}`)
   })
 })

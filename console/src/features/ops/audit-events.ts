@@ -53,6 +53,7 @@ const EVENT_LABELS: Record<string, string> = {
   'account.membership_disabled': 'Member disabled in the organization',
   'account.membership_reenabled': 'Member re-enabled in the organization',
   'account.session_ended': 'Session ended',
+  'account.owner_changed': 'Owner changed',
   'export.run': 'List exported',
   // Written by platform-api's retention pass (implement/22 C15), not by a person.
   'audit.purged': 'Old audit entries deleted',

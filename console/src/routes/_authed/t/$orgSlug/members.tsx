@@ -25,7 +25,7 @@ import { useListPending } from '@/components/data-table/use-list-pending'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { formatDateTime } from '@/lib/format'
 import { isFiltered, pagingFor, resetFor, parseListSearch, searchPatcher } from '@/lib/list-search'
-import { canDo } from '@/lib/permissions'
+import { canDo, holdsOwner } from '@/lib/permissions'
 import { PortalPendingChanges } from '@/features/approvals/pending-changes'
 
 type MembersData = Awaited<ReturnType<typeof listMembers>>
@@ -141,10 +141,12 @@ function MembersPage() {
     memberColumn.display({
       id: 'actions',
       header: '',
-      cell: ({ row }) =>
-        canManage && !row.original.isYou ? (
+      cell: ({ row }) => {
+        // implement/34: only an operator changes the owner, so their row offers no role change, disable or removal.
+        const owner = holdsOwner(row.original.role)
+        return canManage && !row.original.isYou ? (
           <RowActions>
-            <ChangeRoleAction organizationId={organizationId} orgSlug={orgSlug} member={{ id: row.original.id, email: row.original.email, role: row.original.role }} />
+            {!owner && <ChangeRoleAction organizationId={organizationId} orgSlug={orgSlug} member={{ id: row.original.id, email: row.original.email, role: row.original.role }} />}
             {row.original.state === 'locked' && (
               <RowAction
                 label="Unlock"
@@ -169,6 +171,7 @@ function MembersPage() {
                 }}
               />
             ) : (
+              !owner &&
               row.original.state !== 'inactive' && (
                 <DisableAction
                   who={row.original.email}
@@ -199,19 +202,22 @@ function MembersPage() {
                 onConfirm: () => passwordLink.mutateAsync(row.original.id),
               }}
             />
-            <RowAction
-              label="Remove"
-              icon={UserMinusIcon}
-              confirm={{
-                title: `Remove ${row.original.email}?`,
-                description: 'They lose access to this organization on their next request. Invite them again to restore it.',
-                confirmLabel: 'Remove member',
-                destructive: true,
-                onConfirm: () => remove.mutateAsync(row.original.id),
-              }}
-            />
+            {!owner && (
+              <RowAction
+                label="Remove"
+                icon={UserMinusIcon}
+                confirm={{
+                  title: `Remove ${row.original.email}?`,
+                  description: 'They lose access to this organization on their next request. Invite them again to restore it.',
+                  confirmLabel: 'Remove member',
+                  destructive: true,
+                  onConfirm: () => remove.mutateAsync(row.original.id),
+                }}
+              />
+            )}
           </RowActions>
-        ) : null,
+        ) : null
+      },
     }),
   ])
 

@@ -63,6 +63,20 @@ export async function createTenantRecord(deps: OnboardingDeps, label: string): P
   return record.id
 }
 
+/**
+ * A new display name (implement/34): the label new invitations carry, here and in the Credo tenant
+ * config. Wallets keep the label they stored when they connected. Null for an unknown tenant.
+ */
+export async function renameTenant(deps: OnboardingDeps, tenantId: string, label: string): Promise<TenantRow | null> {
+  const [row] = await deps.db.update(tenants).set({ label, updatedAt: new Date() }).where(eq(tenants.id, tenantId)).returning()
+  if (!row) return null
+  const record = await deps.agent.modules.tenants.getTenantById(tenantId)
+  record.config = { ...record.config, label }
+  await deps.agent.modules.tenants.updateTenant(record)
+  deps.logger.info({ tenantId, label }, 'tenant renamed')
+  return row
+}
+
 export class OnboardingConflictError extends Error {
   public constructor(tenantId: string, expected: TenantStatus) {
     super(`tenant ${tenantId} left status ${expected} during onboarding; another run is progressing it`)

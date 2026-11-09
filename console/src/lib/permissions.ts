@@ -78,6 +78,19 @@ export const BUILT_IN_TENANT_ROLES = ['owner', 'admin', 'member'] as const satis
 export const isBuiltInTenantRole = (role: string): role is TenantRole => (BUILT_IN_TENANT_ROLES as readonly string[]).includes(role)
 
 /**
+ * implement/34: an organization has exactly one owner, and only an operator changes who it is. The
+ * portal never gives, takes, disables or removes `owner`; Better Auth's organization hooks refuse it too.
+ */
+export const OWNER_ROLE = 'owner' satisfies TenantRole
+export const OWNER_CHANGE_REFUSED = 'Only a 12iD operator can change who owns the organization.'
+
+/** True when a member's or invitation's role (comma-separated, or a list) includes `owner`. */
+export function holdsOwner(role: string | readonly string[] | null | undefined) {
+  const names = typeof role === 'string' ? role.split(',') : (role ?? [])
+  return names.some((name) => name.trim() === OWNER_ROLE)
+}
+
+/**
  * What a role allows, as plain data: resource → actions. It crosses to the browser (the viewer's
  * permissions hide buttons) and is what Better Auth stores for a custom role (implement/26).
  */

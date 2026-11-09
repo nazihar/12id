@@ -60,6 +60,8 @@ export const AUDIT_EVENT_TYPES = [
   'account.membership_disabled',
   'account.membership_reenabled',
   'account.session_ended',
+  // implement/34: one owner per organization, changed only by an operator.
+  'account.owner_changed',
   'export.run',
 ] as const
 export type AuditEventType = (typeof AUDIT_EVENT_TYPES)[number]

@@ -150,7 +150,7 @@ export function createAgentClient(options: AgentClientOptions) {
   const timeoutMs = options.timeoutMs ?? 30_000
   const ledgerTimeoutMs = options.ledgerTimeoutMs ?? 90_000
 
-  async function call<T>(method: 'GET' | 'POST', path: string, body?: unknown, timeout = timeoutMs): Promise<T> {
+  async function call<T>(method: 'GET' | 'POST' | 'PATCH', path: string, body?: unknown, timeout = timeoutMs): Promise<T> {
     let response: Response
     try {
       response = await doFetch(new URL(path, options.baseUrl), {
@@ -201,6 +201,8 @@ export function createAgentClient(options: AgentClientOptions) {
     createTenant: (label: string) => call<{ tenantId: string; status: string }>('POST', '/tenants', { label }),
     onboardTenant: (tenantId: string) => call<AgentTenant>('POST', `${t(tenantId)}/onboard`, undefined, ledgerTimeoutMs),
     getTenant: (tenantId: string) => call<AgentTenant>('GET', t(tenantId)),
+    /** implement/34: the label new connection invitations carry. */
+    renameTenant: (tenantId: string, label: string) => call<{ tenantId: string; label: string }>('PATCH', t(tenantId), { label }),
 
     publishSchema: (tenantId: string, input: { name: string; version: string; attributes: string[] }) =>
       changesCatalogue(tenantId, call<AgentLedgerObject>('POST', `${t(tenantId)}/schemas`, input, ledgerTimeoutMs)),

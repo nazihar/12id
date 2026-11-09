@@ -9,6 +9,7 @@ import { RouteError } from '@/components/route-error'
 import { StateBadge } from '@/components/state-badge'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
+import { RenameTenantDialog } from '@/features/tenants/owner-dialogs'
 import { retryOnboarding } from '@/features/tenants/tenants.functions'
 import { tenantQuery } from '@/features/tenants/tenants.queries'
 import { useCanOperate } from '@/lib/use-can-operate'
@@ -38,7 +39,12 @@ function TenantLayout() {
 
   return (
     <section className="space-y-5">
-      <PageHeader title={tenant.name} badge={<StateBadge state={tenant.status} />} meta={<p className="font-mono text-xs text-muted-foreground">{tenant.did ?? 'No DID yet'}</p>} />
+      <PageHeader
+        title={tenant.name}
+        badge={<StateBadge state={tenant.status} />}
+        meta={<p className="font-mono text-xs text-muted-foreground">{tenant.did ?? 'No DID yet'}</p>}
+        actions={canOperate && <RenameTenantDialog tenantId={tenantId} name={tenant.name} />}
+      />
 
       {tenant.status !== 'ready' && (
         <Alert variant="destructive">
