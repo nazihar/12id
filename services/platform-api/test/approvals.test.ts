@@ -18,6 +18,19 @@ import { buildApp } from '../src/http/app.ts'
 import { endpointLookup } from '../src/webhooks/events.ts'
 import { fakeAgent, fakeBiometric, silentLogger, testConfig, testDatabase } from './helpers.ts'
 
+/**
+ * The console audit is written in an onResponse hook, after inject() has its answer: wait for the rows
+ * instead of reading at once (a race that showed on CI, 2026-11-18).
+ */
+async function auditRows(db: NonNullable<Awaited<ReturnType<typeof testDatabase>>>['db'], route: string, count = 1) {
+  for (let i = 0; i < 50; i++) {
+    const rows = (await db.select().from(consoleAudit).where(eq(consoleAudit.route, route))).sort((a, b) => a.id - b.id)
+    if (rows.length >= count) return rows
+    await new Promise((resolve) => setTimeout(resolve, 20))
+  }
+  return (await db.select().from(consoleAudit).where(eq(consoleAudit.route, route))).sort((a, b) => a.id - b.id)
+}
+
 const database = await testDatabase()
 
 describe('approval by a second person', { skip: database ? false : 'no test database' }, () => {
@@ -111,7 +124,7 @@ describe('approval by a second person', { skip: database ? false : 'no test data
     assert.equal((await db.select().from(webhookEndpoints)).length, 0, 'the change was not made')
 
     // The audit has the held call, with the request it became.
-    const [audited] = await db.select().from(consoleAudit).where(eq(consoleAudit.route, '/v1/webhook'))
+    const [audited] = await auditRows(db, '/v1/webhook')
     assert.equal(audited!.statusCode, 202)
     assert.deepEqual((audited!.changes as { approval: unknown }).approval, { request: request.id, waiting: true })
 
@@ -168,7 +181,7 @@ describe('approval by a second person', { skip: database ? false : 'no test data
     assert.ok(approved.json().appliedAt)
     assert.equal((await db.select().from(tenants).where(eq(tenants.id, tenantId)))[0]!.retentionDays, 30)
 
-    const rows = (await db.select().from(consoleAudit).where(eq(consoleAudit.route, '/v1/data-retention'))).sort((a, b) => a.id - b.id)
+    const rows = await auditRows(db, '/v1/data-retention', 2)
     assert.deepEqual(rows.map((row) => [row.statusCode, row.actor]), [[202, 'bob'], [200, 'bob']])
     assert.deepEqual((rows[1]!.changes as { approval: unknown; body: unknown }).approval, { request: held.json().approval.id, approvedBy: 'ops@acme.test' })
     assert.deepEqual((rows[1]!.changes as { body: unknown }).body, { retentionDays: 30 })

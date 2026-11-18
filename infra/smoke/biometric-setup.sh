@@ -5,7 +5,12 @@
 #
 #   infra/smoke/biometric-setup.sh <tenant-uuid> mock
 #   infra/smoke/biometric-setup.sh <tenant-uuid> aws-rekognition '{"region":"ap-south-1","roleArn":"arn:aws:iam::…:role/…"}'
+#   infra/smoke/biometric-setup.sh <tenant-uuid> prism @/path/prism.json   # {"baseUrl","clientId","clientSecret"}
 #   infra/smoke/biometric-setup.sh <tenant-uuid> external-id      # print the tenant's external id only
+#
+# `@file` reads the configuration from a file, sent on stdin, so a secret stays out of the shell history
+# and the process list. The default policy uses the provider's recommended thresholds when it has them
+# (prism: 75/50), else 90/90.
 #
 # Leaves the tenant with the provider tested and biometrics switched on, required only where a
 # credential definition or proof template says so (the smoke sets those through its console client,
@@ -13,9 +18,14 @@
 set -euo pipefail
 
 TENANT="${1:?tenant uuid}"
-PROVIDER="${2:?mock | aws-rekognition | external-id}"
+PROVIDER="${2:?mock | aws-rekognition | prism | external-id}"
 CONFIG="${3:-{\}}"
 CONTAINER="${PLATFORM_CONTAINER:-platform-platform-api-1}"
+CONFIG_FILE=/dev/null
+if [[ "$CONFIG" == @* ]]; then
+  CONFIG_FILE="${CONFIG#@}"
+  CONFIG=-
+fi
 
 docker exec -i -e TENANT="$TENANT" -e PROVIDER="$PROVIDER" -e CONFIG="$CONFIG" "$CONTAINER" node --input-type=module -e '
 const base = "http://127.0.0.1:3500"
@@ -38,10 +48,17 @@ const call = async (method, path, body) => {
 const current = await call("GET", "/v1/biometrics")
 console.log("external id:", current.externalId)
 if (process.env.PROVIDER === "external-id") process.exit(0)
-await call("PUT", "/v1/biometrics/provider", { providerId: process.env.PROVIDER, config: JSON.parse(process.env.CONFIG) })
+let rawConfig = process.env.CONFIG
+if (rawConfig === "-") {
+  rawConfig = ""
+  for await (const chunk of process.stdin) rawConfig += chunk
+}
+await call("PUT", "/v1/biometrics/provider", { providerId: process.env.PROVIDER, config: JSON.parse(rawConfig) })
 const test = await call("POST", "/v1/biometrics/provider/test")
 console.log("provider test:", test.status, test.error ?? "")
 if (test.status !== "ok") process.exit(1)
-const on = await call("PUT", "/v1/biometrics/settings", { enabled: true, defaultPolicy: { required: false, minMatchScore: 90, minLivenessScore: 90, maxAttempts: 3, ttlMinutes: 30 } })
-console.log("biometrics enabled:", on.enabled, "provider:", on.provider?.id)
-'
+const { providers } = await call("GET", "/v1/biometrics/providers")
+const thresholds = providers.find((p) => p.id === process.env.PROVIDER)?.recommendedThresholds ?? { minMatchScore: 90, minLivenessScore: 90 }
+const on = await call("PUT", "/v1/biometrics/settings", { enabled: true, defaultPolicy: { required: false, ...thresholds, maxAttempts: 3, ttlMinutes: 30 } })
+console.log("biometrics enabled:", on.enabled, "provider:", on.provider?.id, "thresholds:", JSON.stringify(thresholds))
+' < "$CONFIG_FILE"

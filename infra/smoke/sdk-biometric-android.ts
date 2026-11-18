@@ -5,6 +5,7 @@
  * (infra/smoke/biometric-setup.sh on the VM).
  *
  *   PROVIDER=mock (default): the mock add-on answers from a preset (VERIFY_FACES --es preset …).
+ *   PROVIDER=prism (implement/30): as aws, with Prism's scan; the tenant is on Prism's UAT server.
  *   PROVIDER=aws: the AWS add-on shows the real Face Liveness screen; a person does the check on the
  *   phone when the script says so (same face as REFERENCE_IMAGE for the pass, anyone else for the fail).
  *
@@ -35,7 +36,9 @@ const runId = `sdkbio-${Date.now()}`
 const referenceImage = process.env.REFERENCE_IMAGE
   ? readFileSync(process.env.REFERENCE_IMAGE).toString('base64')
   : Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(512, 7)]).toString('base64')
-if (provider === 'aws' && !process.env.REFERENCE_IMAGE) throw new Error('PROVIDER=aws needs REFERENCE_IMAGE (a JPEG of the person who will do the check)')
+if (provider !== 'mock' && !process.env.REFERENCE_IMAGE) throw new Error(`PROVIDER=${provider} needs REFERENCE_IMAGE (a JPEG of the person who will do the check)`)
+/** The platform provider id behind PROVIDER. */
+const providerId = provider === 'aws' ? 'aws-rekognition' : provider
 
 const serial = process.env.ADB_SERIAL ? ['-s', process.env.ADB_SERIAL] : []
 // Asynchronous on purpose: this process also serves the webhook receiver and the stand-in customer
@@ -87,7 +90,7 @@ async function faceCheck(exchangeId: string, preset: 'same' | 'other', prompt: s
   await adb('shell', 'am', 'start', '-n', `${APP}/.MainActivity`)
   await sleep(1_500)
   const before = (await logLines()).filter((l) => l.includes(`biometric outcome ${exchangeId}`)).length
-  if (provider === 'aws') console.log(`\n  >>> ON THE PHONE: ${prompt}\n`)
+  if (provider !== 'mock') console.log(`\n  >>> ON THE PHONE: ${prompt}\n`)
   await adb('shell', 'am', 'broadcast', '-a', `${APP}.VERIFY_FACES`, '-p', APP, ...(provider === 'mock' ? ['--es', 'preset', preset] : []))
   return waitFor(`face check ${exchangeId}`, async () => {
     const lines = (await logLines()).filter((l) => l.includes(`biometric outcome ${exchangeId}`))
@@ -147,7 +150,7 @@ try {
   {
     const created = await offer('phone-pass')
     const onPhone = await pendingOffer('phone-pass')
-    check('3 the offer carries its requirement', onPhone.biometric?.status === 'Pending' && onPhone.biometric?.provider === (provider === 'aws' ? 'aws-rekognition' : 'mock'), JSON.stringify(onPhone.biometric))
+    check('3 the offer carries its requirement', onPhone.biometric?.status === 'Pending' && onPhone.biometric?.provider === providerId, JSON.stringify(onPhone.biometric))
     const refused = await action('ACCEPT_OFFERS')
     check('3 accept is refused before the check', (refused.error ?? '').includes('BiometricRequired'), refused.error ?? 'no error')
     const outcome = await faceCheck(onPhone.id, 'same', 'do the face check as the person in REFERENCE_IMAGE')

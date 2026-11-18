@@ -38,7 +38,9 @@ describe('system health', { skip: database ? false : 'no test database' }, () =>
   const staff = (role: string) => ({ 'x-console-token': token, 'x-console-actor': `user_${role}`, 'x-console-role': role })
   const bearer = { authorization: `Bearer ${SECRET}` }
 
-  const STARTED = '2026-10-12T06:00:00.123456789Z'
+  // Yesterday, not a fixed date: resolved alerts older than ALERT_KEEP_MS are deleted on every notify.
+  const DAY = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
+  const STARTED = `${DAY}T06:00:00.123456789Z`
   const alert = (name: string, status: 'firing' | 'resolved', extra: { fingerprint?: string; startsAt?: string; endsAt?: string; severity?: string } = {}) => ({
     status,
     labels: { alertname: name, severity: extra.severity ?? 'warning', instance: 'api.test:443' },
@@ -90,27 +92,27 @@ describe('system health', { skip: database ? false : 'no test database' }, () =>
     assert.ok(again[0]!.lastReceivedAt.getTime() >= first!.lastReceivedAt.getTime())
     assert.equal(again[0]!.firstReceivedAt.getTime(), first!.firstReceivedAt.getTime())
 
-    await notify([alert('DiskSpaceLow', 'resolved', { endsAt: '2026-10-12T07:30:00Z' })])
+    await notify([alert('DiskSpaceLow', 'resolved', { endsAt: `${DAY}T07:30:00Z` })])
     const [ended] = await rows()
     assert.equal(ended!.status, 'resolved')
-    assert.equal(ended!.endsAt!.toISOString(), '2026-10-12T07:30:00.000Z')
+    assert.equal(ended!.endsAt!.toISOString(), `${DAY}T07:30:00.000Z`)
 
     // The resolve is repeated (Alertmanager retries): still one row, still ended.
-    await notify([alert('DiskSpaceLow', 'resolved', { endsAt: '2026-10-12T07:30:00Z' })])
+    await notify([alert('DiskSpaceLow', 'resolved', { endsAt: `${DAY}T07:30:00Z` })])
     assert.deepEqual((await rows()).map((r) => r.status), ['resolved'])
 
     // A resolve that names a slightly different start still ends what is firing.
-    await notify([alert('OutboxLag', 'firing', { startsAt: '2026-10-12T08:00:00Z' })])
-    await notify([alert('OutboxLag', 'resolved', { startsAt: '2026-10-12T08:00:07Z', endsAt: '2026-10-12T08:20:00Z' })])
+    await notify([alert('OutboxLag', 'firing', { startsAt: `${DAY}T08:00:00Z` })])
+    await notify([alert('OutboxLag', 'resolved', { startsAt: `${DAY}T08:00:07Z`, endsAt: `${DAY}T08:20:00Z` })])
     const lag = (await rows()).filter((r) => r.name === 'OutboxLag')
-    assert.deepEqual(lag.map((r) => [r.status, r.startsAt.toISOString(), r.endsAt?.toISOString()]), [['resolved', '2026-10-12T08:00:00.000Z', '2026-10-12T08:20:00.000Z']])
+    assert.deepEqual(lag.map((r) => [r.status, r.startsAt.toISOString(), r.endsAt?.toISOString()]), [['resolved', `${DAY}T08:00:00.000Z`, `${DAY}T08:20:00.000Z`]])
     await db.delete(platformAlerts).where(eq(platformAlerts.name, 'OutboxLag'))
 
     // It fires again later: the earlier occurrence stays in the history.
-    await notify([alert('DiskSpaceLow', 'firing', { startsAt: '2026-10-12T09:00:00Z' })])
+    await notify([alert('DiskSpaceLow', 'firing', { startsAt: `${DAY}T09:00:00Z` })])
     assert.deepEqual((await rows()).map((r) => r.status), ['resolved', 'firing'])
     // Prometheus restarted and the same alert comes with a new start while the old one never resolved.
-    await notify([alert('DiskSpaceLow', 'firing', { startsAt: '2026-10-12T10:00:00Z' })])
+    await notify([alert('DiskSpaceLow', 'firing', { startsAt: `${DAY}T10:00:00Z` })])
     assert.deepEqual((await rows()).map((r) => r.status), ['resolved', 'resolved', 'firing'])
   })
 
