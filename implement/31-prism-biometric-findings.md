@@ -85,6 +85,42 @@ Evidence for `30-prism-biometric.md`. Prism 1.5.1, build `9cf7c2d`.
   troubleshooting), `infra/self-host.md` §10 (Prism on premises, what phones must reach),
   `services/platform-api/docs/data-protection.md` (what Prism receives and keeps).
 
+## Staging, `0.14.0-rc.1` (2026-11-18)
+- **Commit `fe7591d`, tag `v0.14.0-rc.1`.** release-images built `SERVICES_DIGEST sha256:335d3073…` and
+  `CONSOLE_DIGEST sha256:7b377306…`. ci-sdk-android, ci-infra and docs green.
+  - **ci-services failed on two tests that are not this change:** `health.test.ts` hard-coded 2026-10-12, and
+    resolved alerts older than 30 days are deleted on every notify, so it broke on 2026-11-11; `approvals.test.ts`
+    read the console audit right after `inject()`, but the audit is written in an `onResponse` hook (a race).
+    Both fixed in `91ef5c7` (yesterday's date; wait for the audit row).
+  - **ci-console failed on `npm audit`:** GHSA-fc5q-39xc-vjpf, picomatch (every version, none fixed), through
+    Vite and TanStack's build plugins. Not this change. **Waiting on the owner** (accept with a review date, as
+    services does, or wait for a fix).
+- **Before the deploy:** backup `20261118T055639Z`. `BIOMETRIC_ENABLE_PRISM=true` added to the VM's own
+  `infra/env/staging.env` (the rc script keeps the VM's `infra/env`). The VM and the biometric-service container
+  reach `https://ekyc-rust.feedquix.com/health` (200).
+- **Installed** with `/tmp/deploy-rc.sh 0.14.0-rc.1 20261118-v0140rc1` over `0.13.0-rc.1` (rollback tree
+  `/opt/12id/infra.prev-20261118-v0140rc1`, `release.env.prev-0.13.0-rc.1`). Every container healthy,
+  `check-inspect-clean` 0/33 in 36 containers, `readyz` with `biometric: true`, console health 200.
+- **The catalogue** offers `aws-rekognition`, `prism` (recommended 75/50) and `mock`.
+- **Tenant `prism-check`** (`1a62d959-9e24-40a1-9802-bea57b3e430f`, created through the admin routes inside the
+  platform container; its API key in the git-ignored `infra/smoke/.prism-check.env`). `biometric-setup.sh
+  <tenant> prism @/tmp/prism-cfg.json` (the configuration on stdin from a 0600 file, deleted afterwards):
+  **connection test `ok` against Prism's UAT server** with client `12iD-v2`; gate on, policy 75/50.
+  - The client secret is in none of the biometric-service, platform-api and console logs and in no
+    `console_audit` row; `GET /v1/biometrics` shows `clientSecret: ••••13d9`.
+- **One Prism session from staging, no phone** (a one-off script in the platform container): a check with a
+  16×16 PNG, then a session: 201, attempt 1, capture `prism@1`, `clientConfig` holds exactly `baseUrl`, `locale`,
+  `sessionToken` (36 characters), Prism's session id a UUID. Completing before any scan: `409 result_not_ready`
+  (Prism's real answer for an unfinished session parsed and mapped to pending). The check was cancelled.
+- **Console, `staging-prism.spec.ts`** (new; runs only with `STAGING_PRISM_TENANT=prism-check`): the operator
+  gave the tenant an organization with the acme test owner; the operator page shows `prism`, `ok`,
+  `clientSecret=••••…`, 50/75. The owner sees "Prism face verification", the masked secret, no AWS setup, the
+  recommended line with the button appearing once a value differs and restoring 50; the provider dialog with
+  the secret as an empty password input and "Leave empty to keep the current secret"; the language changed to
+  Bangla and back without the secret, "Face checks use the new options" both times, and the connection test
+  still passes. **Passed.**
+- **Regression:** `console-feedback-check` 36/36, `approvals-check` 19/19, console `e2e:staging` 4/4.
+
 ### Not yet done
-- Staging (release images from an rc tag), the console against Prism's UAT server, the phone checks of plan
-  §Verification 2, the regression smokes, the reference app, and the release (P5).
+- `smoke:biometric-credo` (mock) and `smoke:platform-credo`: they need the `-R 3200` tunnel, which the owner opens.
+- The phone checks of plan §Verification 2, the reference app, and the release (P5).
