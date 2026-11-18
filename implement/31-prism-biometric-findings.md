@@ -147,4 +147,8 @@ sample debug build (SDK 0.5.0), reference `prism/nid-image.png` (the owner's).
   reason `step_up_not_cleared`, step-up `unavailable` (12iD sends no contact). Both scans read the colour-flash
   response as exactly 0, in two lighting set-ups: more likely a capture problem on this phone with SDK 1.5.1 than
   the room. With no contact, every flagged scan ends at `review`, which 12iD fails.
+- **Run 5, the phone's brightness to maximum by hand** (it had been on auto, at level 7): still `review`, but
+  the flash response rose from **0 to 0.3917** (< 0.42); match 0.68, passive 0.86 (session
+  `803783d5-a356-4f51-bfa4-1907c3b0d384`). So the screen's brightness drives Prism's flash check, and Prism's SDK
+  does not raise it during the flash. Added to the message for Prism's team (`prism/message-to-prism-2026-11-18.md`).
 - **Waiting on the owner and Prism's team** (see the plan's follow-up F10).
