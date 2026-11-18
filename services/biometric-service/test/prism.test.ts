@@ -286,6 +286,40 @@ describe('prism provider', () => {
       if (liveness.status === 'failed') assert.equal(liveness.raw.mode, 'liveness_only')
     })
 
+    it('reads the server’s real shape: flags as objects; review after a step-up nobody could answer fails', async () => {
+      // As Prism's UAT server answered on staging, 2026-11-18 (detail text shortened).
+      const flag = { type: 'illumination_weak', detail: 'the face barely responded to the flash' }
+      const real = {
+        id: 'x', status: 'review', decision: 'review', score: 0.8801, mode: 'reference_match', fraud_flags: [flag],
+        created_at: '2026-11-18T07:24:33.315115Z', updated_at: '2026-11-18T07:31:46.244161Z',
+        result: {
+          schema: 'prismid.result.v1', session_id: 'x', user_ref: ref, mode: 'reference_match', device_handoff: true,
+          status: 'review', decision: 'review', decided_by: 'system', score: 0.8801,
+          liveness: { outcome: 'passed', hold: null, passive_score: 0.7775, active_score: 1, active_abstained: null },
+          face_match: { outcome: 'matched', similarity: 0.5514000058174133 },
+          step_up: { outcome: 'unavailable', factor: null },
+          reason_codes: ['step_up_not_cleared'], flags: [flag],
+          attempts: { liveness_used: 1, liveness_allowed: 10 },
+          timestamps: { created_at: '…', decided_at: null, device_joined_at: '…', expires_at: '…', updated_at: '…' },
+          build: '9cf7c2d',
+        },
+      }
+      const outcome = await complete(real)
+      assert.equal(outcome.status, 'failed')
+      if (outcome.status !== 'failed') return
+      assert.equal(outcome.reason, 'vendor_failed')
+      assert.deepEqual(outcome.raw.flags, ['illumination_weak'])
+      assert.deepEqual(outcome.raw.reasonCodes, ['step_up_not_cleared'])
+      assert.equal(outcome.raw.stepUp, 'unavailable')
+      assert.ok(!JSON.stringify(outcome.raw).includes('barely'), 'the flag’s detail text is not kept')
+
+      // The same with a pass: flag objects do not stop a pass from being read.
+      const passing = { ...real, status: 'passed', decision: 'pass', result: { ...real.result, status: 'passed', decision: 'pass', reason_codes: [], step_up: { outcome: 'not_required', factor: null } } }
+      const ok = await complete(passing)
+      assert.equal(ok.status, 'ready')
+      if (ok.status === 'ready') assert.deepEqual([ok.livenessScore, ok.matchScore], [88.01, 55.14])
+    })
+
     it('no face measured gives a null match score', async () => {
       const outcome = await complete(passed(ref, { faceMatch: 'no_face_in_the_reference' }))
       assert.equal(outcome.status, 'ready')

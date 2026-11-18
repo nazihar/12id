@@ -75,12 +75,22 @@ type PrismConfig = z.infer<typeof configSchema>
 const tokenResponse = z.object({ access_token: z.string().min(1), expires_in: z.number().positive(), scope: z.string().optional() })
 const sessionResponse = z.object({ session_id: z.string().min(1), session_token: z.string().min(1) })
 
+/**
+ * A reason code or flag: Prism's documents show strings, its server sends `{ type, detail }` for flags
+ * (staging, 2026-11-18). Either is kept as its name; the detail text is not stored.
+ */
+const codes = z
+  .array(z.union([z.string(), z.object({ type: z.string() }).passthrough(), z.unknown()]))
+  .nullish()
+  .transform((list) => (list ?? []).map((item) => (typeof item === 'string' ? item : typeof item === 'object' && item && typeof (item as { type?: unknown }).type === 'string' ? (item as { type: string }).type : 'unknown')))
+
 /** The fields we read from `GET /verify/session/{id}` (prismid.result.v1); everything else is ignored. */
 const resultResponse = z.object({
   status: z.string(),
   decision: z.string().nullish(),
   score: z.number().nullish(),
   mode: z.string().nullish(),
+  fraud_flags: codes,
   result: z
     .object({
       user_ref: z.string().nullish(),
@@ -88,8 +98,8 @@ const resultResponse = z.object({
       liveness: z.object({ outcome: z.string().nullish(), hold: z.unknown(), passive_score: z.number().nullish(), active_score: z.number().nullish() }).partial().nullish(),
       face_match: z.object({ outcome: z.string().nullish(), similarity: z.number().nullish() }).partial().nullish(),
       step_up: z.object({ outcome: z.string().nullish() }).partial().nullish(),
-      reason_codes: z.array(z.string()).nullish(),
-      flags: z.array(z.string()).nullish(),
+      reason_codes: codes,
+      flags: codes,
       attempts: z.object({ liveness_used: z.number().nullish(), liveness_allowed: z.number().nullish() }).partial().nullish(),
       build: z.string().nullish(),
     })
@@ -245,7 +255,7 @@ export function createPrismProvider(options: PrismProviderOptions = {}): Biometr
         similarity: doc?.face_match?.similarity ?? null,
         stepUp: doc?.step_up?.outcome ?? null,
         reasonCodes: doc?.reason_codes ?? [],
-        flags: doc?.flags ?? [],
+        flags: doc?.flags ?? r.fraud_flags,
         scansUsed: doc?.attempts?.liveness_used ?? null,
         scansAllowed: doc?.attempts?.liveness_allowed ?? null,
         build: doc?.build ?? null,

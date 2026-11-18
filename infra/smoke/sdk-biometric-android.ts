@@ -86,7 +86,8 @@ async function waitFor<T>(label: string, probe: () => Promise<T | undefined>, ti
 }
 
 /** The sample logs `biometric outcome <exchangeId> <Passed|Failed|Locked> …` after each verifyFace. */
-async function faceCheck(exchangeId: string, preset: 'same' | 'other', prompt: string, timeoutMs = 180_000) {
+// FACE_TIMEOUT_MS: how long a person has for each scan (default 3 minutes).
+async function faceCheck(exchangeId: string, preset: 'same' | 'other', prompt: string, timeoutMs = Number(process.env.FACE_TIMEOUT_MS ?? 180_000)) {
   await adb('shell', 'am', 'start', '-n', `${APP}/.MainActivity`)
   await sleep(1_500)
   const before = (await logLines()).filter((l) => l.includes(`biometric outcome ${exchangeId}`)).length

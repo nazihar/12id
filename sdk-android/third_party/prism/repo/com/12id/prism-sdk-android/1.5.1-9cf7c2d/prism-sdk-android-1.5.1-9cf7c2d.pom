@@ -2,7 +2,8 @@
 <!--
   Prism's Android SDK (com.bankvision.sdk), build 9cf7c2d of Prism 1.5.1, republished unchanged under
   com.12id so the 12iD Prism add-on can depend on it by coordinates (implement/30-prism-biometric.md P3).
-  The dependencies are the ones Prism's INTEGRATION.md section 1 lists for the raw AAR.
+  The dependencies are the ones Prism's INTEGRATION.md section 1 lists for the raw AAR, plus
+  androidx.databinding:viewbinding, which the AAR needs and the list leaves out (a crash at the scan, 2026-11-18).
 -->
 <project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
   <modelVersion>4.0.0</modelVersion>
@@ -95,6 +96,13 @@
       <groupId>androidx.concurrent</groupId>
       <artifactId>concurrent-futures-ktx</artifactId>
       <version>1.2.0</version>
+      <scope>runtime</scope>
+    </dependency>
+    <!-- Not in INTEGRATION.md: the AAR is built with view binding (ActivityLivenessBinding implements androidx.viewbinding.ViewBinding). -->
+    <dependency>
+      <groupId>androidx.databinding</groupId>
+      <artifactId>viewbinding</artifactId>
+      <version>8.13.2</version>
       <scope>runtime</scope>
     </dependency>
     <dependency>
