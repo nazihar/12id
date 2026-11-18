@@ -1,0 +1,7 @@
+{
+  "GHSA-fc5q-39xc-vjpf": {
+    "package": "picomatch 4.0.7 (via vite 8, @tanstack/react-start's router and start plugins, tinyglobby, unplugin)",
+    "reason": "ReDoS through single-branch repeated extglobs in a glob pattern. Every picomatch version is affected and none is fixed yet (4.0.7 is the latest). In the console it serves the build tools only: Vite and TanStack's plugins match the console's own file globs at build time. The running console (dist/server) never builds a glob from a request, so no outside input reaches picomatch. Accepted by the owner 2026-11-18 (implement/31).",
+    "reviewBy": "2026-12-18"
+  }
+}

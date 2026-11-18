@@ -1,6 +1,6 @@
 // `npm audit --omit=dev` for what ships (review L12), failing on high and critical advisories, except those listed
 // in audit-allowlist.json with the reason they cannot reach us. Each entry has a review date: past it, the check
-// fails again, so an exception is looked at instead of kept forever. Run from services/: `node audit-check.mjs`.
+// fails again, so an exception is looked at instead of kept forever. Run from this package: `node audit-check.mjs` (the same script in services/ and console/).
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 
