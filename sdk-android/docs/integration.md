@@ -383,6 +383,54 @@ The organisation picks the AWS Face Liveness options in its console; the app pas
 - **Challenge with or without light flashes:** the platform sets this when it creates the session, so it works with every add-on version.
 - **Skipping the start screen, using the back camera:** need the add-on 0.2.2 or later (it reports itself as `aws-rekognition@2`). Older add-ons ignore them and show the start screen with the front camera.
 
+### Prism
+
+For organisations on Prism face verification (often run on the organisation's own premises):
+
+```groovy
+dependencies {
+    implementation "com.12id:holder-sdk-android-biometrics-prism:0.5.0"   // brings com.12id:prism-sdk-android
+}
+```
+
+```kotlin
+OneTwoId.registerCapture(PrismFaceCapture())
+```
+
+- **The platform opens each Prism session** with the organisation's reference photo and gives the add-on
+  only a session token for that one scan and Prism's address. Your app holds no Prism credential and never
+  sees the photo. What Prism's screens report on the phone is not used: the platform reads the result from
+  Prism itself.
+- **Requirements:** minSdk 24 and AGP 8 (Prism's SDK is Java 17 bytecode). The scan runs on arm64 and
+  armeabi-v7a phones; MediaPipe has no x86_64 library, so it does not run on x86_64 emulators.
+- **Size:** about 17 MB on an arm64 release APK (MediaPipe's native library, 14 MB, and Prism's 3.3 MB face
+  model).
+- **Minified builds:** the add-on brings its own R8 rules, including the `-dontwarn` lines MediaPipe needs.
+- **Three lines for your app's manifest.** Prism's SDK declares the back camera as required, a debugging
+  screen, and a `FileProvider` that shares collected face frames. None belongs in a released app, and only
+  the app's own manifest can remove them cleanly (a library cannot: it leaves a bare provider behind that
+  crashes the app at start):
+
+  ```xml
+  <manifest xmlns:android="http://schemas.android.com/apk/res/android"
+      xmlns:tools="http://schemas.android.com/tools">
+      <!-- The face scan uses the front camera; without this, Play hides the app from phones with no back camera. -->
+      <uses-feature android:name="android.hardware.camera" android:required="false" tools:replace="android:required" />
+      <application>
+          <activity android:name="com.bankvision.sdk.diag.LayerBenchActivity" tools:node="remove" />
+          <provider
+              android:name="androidx.core.content.FileProvider"
+              android:authorities="${applicationId}.bankvision.datasets"
+              tools:node="remove" />
+      </application>
+  </manifest>
+  ```
+
+  **If your app declares `androidx.core.content.FileProvider` itself,** the manifest merger joins Prism's
+  provider with yours (they share a class name) and the build fails on `android:authorities`. Declare your
+  own provider as a subclass instead (`class AppFileProvider : FileProvider()`, the usual practice), then
+  remove Prism's as above.
+
 **3. Check before accepting.** `CredentialOffer.biometric` and `ProofRequest.biometric` are set when a
 check is required:
 

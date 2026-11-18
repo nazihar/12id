@@ -9,6 +9,13 @@ pluginManagement {
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
+        // Prism's capture SDK, republished unchanged as com.12id:prism-sdk-android (third_party/prism/README.md).
+        // Checked first and only for that module; the SDK release copies it to maven.12id.com.
+        maven {
+            name = "prism"
+            url = uri("third_party/prism/repo")
+            content { includeModule("com.12id", "prism-sdk-android") }
+        }
         google()
         mavenCentral()
         // The published SDK, native libraries and add-ons (`./gradlew publishAllPublicationsToLocalRepository`);
@@ -35,4 +42,5 @@ include ':ariesframework'
 include ':sdk'
 include ':biometrics-mock'
 include ':biometrics-aws'
+include ':biometrics-prism'
 include ':sample'

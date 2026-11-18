@@ -47,13 +47,17 @@ jobs:
       - name: Publish into the public repository
         run: |
           v="${GITHUB_REF_NAME#sdk-android-v}"
-          for a in holder-sdk-android holder-sdk-android-biometrics-aws holder-sdk-android-biometrics-mock; do
+          for a in holder-sdk-android holder-sdk-android-biometrics-aws holder-sdk-android-biometrics-mock holder-sdk-android-biometrics-prism; do
             bash sdk-android/ci/maven-repo.sh assert-new maven-repo "$a" "$v"
           done
           (cd sdk-android && bash ./gradlew --console=plain -PpublishRepo="$GITHUB_WORKSPACE/maven-repo" \
             :sdk:publishReleasePublicationToLocalRepository \
             :biometrics-aws:publishReleasePublicationToLocalRepository \
-            :biometrics-mock:publishReleasePublicationToLocalRepository)
+            :biometrics-mock:publishReleasePublicationToLocalRepository \
+            :biometrics-prism:publishReleasePublicationToLocalRepository)
+          # com.12id:prism-sdk-android (third_party/prism) is copied in with the Prism add-on; a version already
+          # there must be byte-identical, never replaced.
+          git -C maven-repo diff --exit-code -- com/12id/prism-sdk-android/
           bash sdk-android/ci/maven-repo.sh push maven-repo "com.12id:holder-sdk-android:$v (and the biometric add-ons)"
       - name: GitHub release
         env:

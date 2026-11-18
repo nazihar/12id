@@ -10,7 +10,8 @@ plugins {
 // build/m2 when native/build.sh ran here, otherwise from maven.12id.com.
 tasks.matching { it.name == 'preBuild' }.configureEach {
     dependsOn ':sdk:publishReleasePublicationToLocalRepository',
-        ':biometrics-aws:publishReleasePublicationToLocalRepository', ':biometrics-mock:publishReleasePublicationToLocalRepository'
+        ':biometrics-aws:publishReleasePublicationToLocalRepository', ':biometrics-mock:publishReleasePublicationToLocalRepository',
+        ':biometrics-prism:publishReleasePublicationToLocalRepository'
 }
 
 android {
@@ -88,6 +89,7 @@ dependencies {
     implementation "com.12id:holder-sdk-android:${project.property('sdkVersion')}"
     // Phase 6 face-capture add-ons, consumed like a customer app would. The mock is debug-only.
     implementation "com.12id:holder-sdk-android-biometrics-aws:${project.property('sdkVersion')}"
+    implementation "com.12id:holder-sdk-android-biometrics-prism:${project.property('sdkVersion')}"
     debugImplementation "com.12id:holder-sdk-android-biometrics-mock:${project.property('sdkVersion')}"
     coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.5'
 

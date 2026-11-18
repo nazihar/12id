@@ -131,8 +131,58 @@ export const CONDITION_MATCH_OPTIONS = [
   { value: 'all' as const, label: 'all of these are true' },
 ]
 
-/** Provider form: string fields generated from the provider's JSON Schema. */
-export const biometricProviderInput = z.object({ providerId: z.string().min(1).max(100), config: z.record(z.string(), z.string().trim().min(1, 'Required.')) })
+
+type SchemaProperty = { enum?: unknown[]; pattern?: string; title?: string; description?: string; examples?: unknown[]; default?: unknown; optionLabels?: Record<string, string>; writeOnly?: boolean }
+
+/**
+ * The provider's JSON Schema reduced to the string fields the form renders (enum → select). Labels,
+ * help text, defaults and option names come from the provider, so the console holds no vendor text.
+ */
+export function providerForm(entry: {
+  id: string
+  displayName: string
+  configSchema: Record<string, unknown>
+  captureModule: { provider: string; minVersion: number }
+  recommendedThresholds?: { minLivenessScore: number; minMatchScore: number }
+}) {
+  const properties = (entry.configSchema.properties ?? {}) as Record<string, SchemaProperty>
+  const required = new Set(Array.isArray(entry.configSchema.required) ? (entry.configSchema.required as string[]) : [])
+  return {
+    id: entry.id,
+    displayName: entry.displayName,
+    captureProvider: entry.captureModule.provider,
+    recommendedThresholds: entry.recommendedThresholds ?? null,
+    fields: Object.entries(properties).map(([key, property]) => ({
+      key,
+      title: property.title ?? key,
+      description: property.description ?? null,
+      placeholder: typeof property.examples?.[0] === 'string' ? property.examples[0] : null,
+      default: property.default === undefined ? null : String(property.default),
+      options: Array.isArray(property.enum) ? property.enum.map((value) => ({ value: String(value), label: property.optionLabels?.[String(value)] ?? String(value) })) : null,
+      pattern: property.pattern ?? null,
+      // A field with a default is filled in already; one without is required only if the schema says so.
+      required: required.has(key) && property.default === undefined,
+      /** writeOnly (a secret): never shown back, a password input, empty on edit to keep the stored value. */
+      secret: property.writeOnly === true,
+    })),
+  }
+}
+
+/**
+ * Provider form: string fields generated from the provider's JSON Schema. Which fields are required
+ * depends on the provider, so the base schema allows empty values and the form adds the rest
+ * (`providerFormSchema`); biometric-service validates the configuration in full either way.
+ */
+export const biometricProviderInput = z.object({ providerId: z.string().min(1).max(100), config: z.record(z.string(), z.string().trim().max(2000)) })
 export type BiometricProviderInput = z.infer<typeof biometricProviderInput>
+
+/** The form's schema: `required` lists, per provider id, the fields that must not be empty. */
+export function providerFormSchema(required: Record<string, string[]>) {
+  return biometricProviderInput.superRefine((value, ctx) => {
+    for (const key of required[value.providerId] ?? []) {
+      if (!value.config[key]?.trim()) ctx.addIssue({ code: 'custom', path: ['config', key], message: 'Required.' })
+    }
+  })
+}
 
 export const DEFAULT_POLICY: BiometricDefaultPolicy = { required: false, minMatchScore: 90, minLivenessScore: 90, maxAttempts: 3, ttlMinutes: 30 }

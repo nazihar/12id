@@ -13,7 +13,9 @@
 # by its own non-superuser role since Phase 7 H3. Backed up with the other agent databases.
 #
 # Networks: `12id-agent` for agent-postgres, `12id-biometric` (created here) shared with platform-api
-# only. Nothing is published on the host; the service needs outbound HTTPS to AWS.
+# only. Nothing is published on the host; the service needs outbound HTTPS to AWS, or to the tenant's
+# Prism server (implement/30-prism-biometric.md). A Prism behind the bank's own certificate authority is
+# trusted through EDGE_CA_FILE, as in the platform stack (implement/28 review point 1).
 #
 # Deploy this stack before the platform stack: platform-api joins 12id-biometric.
 name: biometric
@@ -26,7 +28,10 @@ x-secret-reader: &secret-reader
   labels:
     io.12id.secrets-rev: ${SECRETS_REV:?run through deploy.sh}
 
+x-edge-ca: &edge-ca ${EDGE_CA_FILE:-/dev/null}:/etc/12id-ca/ca.pem:ro
+
 x-biometric-env: &biometric-env
+  NODE_EXTRA_CA_CERTS: ${EDGE_CA_FILE:+/etc/12id-ca/ca.pem}
   LOG_LEVEL: ${BIOMETRIC_LOG_LEVEL:-info}
   HOST: 0.0.0.0
   PORT: "3430"
@@ -39,6 +44,8 @@ x-biometric-env: &biometric-env
   BIOMETRIC_AWS_REGION: ${BIOMETRIC_AWS_REGION:?env file}
   # Staging only: smokes and the console spec use the mock provider. Never true in production.
   BIOMETRIC_ENABLE_MOCK: ${BIOMETRIC_ENABLE_MOCK:-false}
+  # Offers the prism provider; each organisation brings its own Prism client (no deployment secret).
+  BIOMETRIC_ENABLE_PRISM: ${BIOMETRIC_ENABLE_PRISM:-false}
 
 x-biometric-secrets: &biometric-secrets
   - BIOMETRIC_DB_PASSWORD
@@ -67,6 +74,7 @@ services:
     stop_grace_period: 20s
     environment: *biometric-env
     secrets: *biometric-secrets
+    volumes: [*edge-ca]
     networks: [agent, biometric]
     # Host-local only, for the blackbox probe of /healthz (every other route needs the token).
     ports:

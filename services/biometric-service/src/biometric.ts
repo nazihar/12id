@@ -25,7 +25,7 @@ import { KeyRing, aad, open, seal } from './crypto.ts'
 import type { Database } from './db/client.ts'
 import { checks, providerConfigs, providerConfigsPending, results, sessions, tenantKeys } from './db/schema.ts'
 import { catalogueEntry } from './providers/registry.ts'
-import { type BiometricProvider, type ProviderContext, ProviderError, type SessionOutcome } from './providers/types.ts'
+import { type BiometricProvider, type ProviderContext, ProviderError, type SessionOutcome, maskSecret } from './providers/types.ts'
 
 export class ServiceError extends Error {
   readonly status: number
@@ -99,11 +99,30 @@ export function createBiometricService({ db, keyRing, providers, logger }: Biome
     throw error
   }
 
+  /**
+   * A secret sent empty, or as the masked value publicConfig shows, keeps the active configuration's
+   * value when the provider stays the same: the console never receives secrets, so it cannot send them back.
+   */
+  async function withKeptSecrets(tenantId: string, provider: BiometricProvider, rawConfig: Record<string, unknown>) {
+    const secretKeys = provider.secretKeys ?? []
+    if (secretKeys.length === 0) return rawConfig
+    const [current] = await db.select().from(providerConfigs).where(eq(providerConfigs.tenantId, tenantId))
+    if (!current || current.providerId !== provider.id) return rawConfig
+    const { dataKey } = await tenantKey(tenantId)
+    const stored = JSON.parse(open(dataKey, current.configCiphertext, aad.providerConfig(tenantId)).toString('utf8')) as Record<string, unknown>
+    const kept = secretKeys.filter((key) => {
+      const sent = rawConfig[key]
+      const old = stored[key]
+      return typeof old === 'string' && (sent === undefined || sent === '' || sent === maskSecret(old))
+    })
+    return { ...rawConfig, ...Object.fromEntries(kept.map((key) => [key, stored[key]])) }
+  }
+
   /** Validates a provider configuration and encrypts it with the tenant's key. */
   async function sealedConfig(tenantId: string, providerId: string, rawConfig: Record<string, unknown>) {
     const provider = providers.get(providerId)
     if (!provider) throw new ServiceError(400, 'unknown_provider', `provider '${providerId}' is not offered by this deployment`)
-    const parsed = provider.configSchema.safeParse(rawConfig)
+    const parsed = provider.configSchema.safeParse(await withKeptSecrets(tenantId, provider, rawConfig))
     if (!parsed.success) {
       throw new ServiceError(400, 'invalid_provider_config', parsed.error.issues.map((i) => `${i.path.join('.') || 'config'}: ${i.message}`).join('; '))
     }
@@ -255,7 +274,13 @@ export function createBiometricService({ db, keyRing, providers, logger }: Biome
         const { provider, ctx } = await providerContext(check.tenantId)
         if (provider.id !== check.providerId) throw new ServiceError(409, 'provider_changed', 'the tenant provider changed after the check was created')
         const attempt = check.attempts + 1
-        const created = await provider.createSession(ctx, { checkId, attempt }).catch(providerFailure)
+        if (!check.referenceCiphertext) throw new ServiceError(409, 'reference_missing', 'the reference image is no longer available')
+        const { dataKey } = await tenantKey(check.tenantId)
+        const reference = open(dataKey, check.referenceCiphertext, aad.referenceImage(check.tenantId, check.id))
+        const created = await provider
+          .createSession(ctx, { checkId, attempt, reference })
+          .catch(providerFailure)
+          .finally(() => reference.fill(0))
         const sessionId = randomUUID()
         await tx.update(checks).set({ attempts: attempt }).where(eq(checks.id, checkId))
         await tx.insert(sessions).values({ id: sessionId, checkId, tenantId: check.tenantId, attempt, vendorSessionId: created.vendorSessionId })
@@ -298,12 +323,13 @@ export function createBiometricService({ db, keyRing, providers, logger }: Biome
         const { provider, ctx } = await providerContext(check.tenantId)
         // Only an erased check has no vendor session id, and an erased check is never pending.
         if (!claimed.vendorSessionId) throw new ServiceError(409, 'check_erased', 'the check was erased')
-        outcome = await provider.completeSession(ctx, { vendorSessionId: claimed.vendorSessionId, clientOutput })
+        outcome = await provider.completeSession(ctx, { vendorSessionId: claimed.vendorSessionId, clientOutput, checkId: check.id, attempt: claimed.attempt })
         if (outcome.status === 'pending') throw new ServiceError(409, 'result_not_ready', 'the vendor has no result for this session yet')
         if (outcome.status === 'ready') {
           if (outcome.matchScore !== undefined) {
             matchScore = outcome.matchScore
           } else {
+            if (!outcome.probeImage) throw new Error(`provider '${check.providerId}' returned neither a match score nor a probe image`)
             if (!check.referenceCiphertext) throw new ServiceError(409, 'reference_missing', 'the reference image is no longer available')
             const { dataKey } = await tenantKey(check.tenantId)
             const reference = open(dataKey, check.referenceCiphertext, aad.referenceImage(check.tenantId, check.id))
@@ -321,8 +347,9 @@ export function createBiometricService({ db, keyRing, providers, logger }: Biome
 
       const { decision, reason } = decide(check.thresholds, outcome, matchScore)
       const livenessScore = outcome.status === 'ready' ? outcome.livenessScore : null
-      const probeSha256 = outcome.status === 'ready' ? sha256(outcome.probeImage) : null
-      if (outcome.status === 'ready') outcome.probeImage.fill(0)
+      const probe = outcome.status === 'ready' ? outcome.probeImage : undefined
+      const probeSha256 = probe ? sha256(probe) : null
+      probe?.fill(0)
       const exhausted = check.attempts >= check.maxAttempts
       const nextStatus = decision === 'passed' ? 'passed' : exhausted ? 'failed' : 'pending'
 

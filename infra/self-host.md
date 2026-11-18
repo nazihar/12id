@@ -208,11 +208,20 @@ key their backend uses. `infra/runbooks/console.md` has the details.
 
 ## 10. The face check
 
-The optional face check (liveness and match) uses **AWS Rekognition Face Liveness** today: each organisation
-brings its own AWS account, and the platform reaches it through 12iD's AWS principal (`BIOMETRIC_AWS_*`
-secrets, `infra/runbooks/biometric-service.md`). It needs outbound HTTPS to AWS. A vendor that runs on your
-premises is planned (12iD theme D). Leave `BIOMETRIC_ENABLE_MOCK=false`: the mock passes anyone and is for
-tests only.
+The optional face check (liveness and match) has two providers:
+
+- **Prism face verification**, which runs on your own premises next to 12iD, so faces never leave them. Set
+  `BIOMETRIC_ENABLE_PRISM=true`; each organisation then enters its Prism server URL and OAuth2 client in the
+  console. biometric-service reaches Prism at its internal address; **phones reach it too** (they send the
+  scan to Prism directly), so expose Prism's capture endpoints (`/api/v1/verify/session/join`,
+  `/api/v1/verify/liveness`, `/api/v1/verify/step-up`) at a public address, as you expose 12iD's API, and
+  enter that address as "Prism URL for phones". A Prism behind your own certificate authority is trusted
+  through `EDGE_CA_FILE`. Installing Prism itself is Prism's own guide.
+- **AWS Rekognition Face Liveness**: each organisation brings its own AWS account, and the platform reaches
+  it through 12iD's AWS principal (`BIOMETRIC_AWS_*` secrets). It needs outbound HTTPS to AWS.
+
+Both in `infra/runbooks/biometric-service.md`. Leave `BIOMETRIC_ENABLE_MOCK=false`: the mock passes anyone
+and is for tests only.
 
 ## 11. Backups
 

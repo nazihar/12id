@@ -14,7 +14,7 @@ Phase 6 biometric gate ([`15-phase-6-biometric.md`](../../implement/15-phase-6-b
 
 | Piece | Where | Notes |
 |---|---|---|
-| `biometric-service` | `compose.biometric.yml`, networks `12id-agent` + `12id-biometric` | Not published on the host. Outbound HTTPS to AWS |
+| `biometric-service` | `compose.biometric.yml`, networks `12id-agent` + `12id-biometric` | Not published on the host. Outbound HTTPS to AWS, or to the tenants' Prism servers |
 | `biometric` database | `agent-postgres` | Owned by the `biometric` role (`BIOMETRIC_DB_PASSWORD`, created by `infra/scripts/pg-roles.sh`; Phase 7 H3); migrated by `biometric-provision`; backed up nightly with the agent databases |
 | platform-api | joins `12id-biometric` | `BIOMETRIC_SERVICE_URL=http://biometric-service:3430`, `BIOMETRIC_SERVICE_TOKEN` |
 
@@ -85,6 +85,24 @@ The device receives 15-minute credentials from the same role, narrowed by a sess
 - Changing only options keeps the provider's tested status. A new region or role ARN needs a new connection test.
 - Option changes go through the same second-person approval as any provider change.
 
+## Prism face verification ([`30-prism-biometric.md`](../../implement/30-prism-biometric.md))
+
+Offered when `BIOMETRIC_ENABLE_PRISM=true` (staging: on; production: off). There is no deployment secret:
+each organisation enters its own Prism client in the console, stored encrypted like any provider config.
+
+| Console field | What |
+|---|---|
+| Prism server URL | Where biometric-service reaches Prism. https, or http only to a private address (on premises) |
+| Prism URL for phones | Where phones reach Prism, if different (the bank's public address). Empty: the server URL |
+| Client id, client secret | The Prism OAuth2 client (client credentials, scopes `sessions:write sessions:read`). The secret is never shown again; leave it empty when editing to keep it |
+| Language on the phone | `en` or `bn` |
+
+- **Connection test:** a token, then a read of a random session id that Prism must answer 404. It opens no session.
+- **Each attempt:** biometric-service opens a `reference_match` session with the reference photo and `user_ref` = `12id:<checkId>:<attempt>`, and sends no contact details. The phone gets the session token and Prism's address only. On completion it reads `GET /api/v1/verify/session/{id}`, refuses a session whose `user_ref` or mode differ, and requires Prism's `passed` + `pass`; `review` and `rejected` fail the attempt. The check's thresholds then apply to `score` and `face_match.similarity` (×100). Recommended: liveness 75, match 50 (the console offers them).
+- **Rotating a tenant's secret:** enter the new secret in the console; it is a new connection, so run the test again before checks resume.
+- **Staging:** Prism's UAT server `https://ekyc-rust.feedquix.com`, client `12iD-v2` (secret with the owner).
+- **A Prism behind the bank's own CA:** set `EDGE_CA_FILE`; the biometric stack mounts it as for the platform stack.
+
 ## Master key rotation
 
 `infra/scripts/rotate-biometric-key.sh` (Phase 9 W4): it stops biometric-service, re-wraps every `tenant_keys.wrapped_key` from the current key to a generated next key in one transaction (`src/rotate-master-key.ts`), then swaps the key in sops and starts the service. Only the data keys change; ciphertexts do not. Steps and checks: [key-rotation.md](key-rotation.md#biometric-master-key).
@@ -102,3 +120,8 @@ See `backup-restore.md` (the `biometric` row). A restored database needs the sam
 | `result_not_ready` repeatedly | The device has not finished streaming; the SDK retries for 15 s |
 | Every check fails `no_face` | The reference image has no detectable face (too small, cropped, or a photo of a document page) |
 | `provider_not_tested` on offers | The tenant changed its provider config; run the test again |
+| Prism test fails `access_denied … invalid_client` | Wrong client id or secret, or the client was revoked at Prism |
+| Prism test fails `vendor_unreachable` | biometric-service cannot reach the Prism server URL (address, firewall, or an unknown CA: `EDGE_CA_FILE`) |
+| Prism attempts fail `vendor_failed` with `note: the Prism session does not belong to this attempt` | A session id from another attempt was presented; nothing to fix, the refusal is the point |
+| Prism attempts fail `vendor_failed` with `decision: review` in the result | Prism held the scan for a person (for example its step-up wanted a code); 12iD treats review as a fail |
+| The phone shows "Verification could not be started" (Prism) | The session token expired (30 minutes) or the phone cannot reach the Prism URL for phones |

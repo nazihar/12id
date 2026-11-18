@@ -73,7 +73,7 @@ the backup machine is agreed with each customer and stated in your data-processi
 host the platform yourself, the data stays on your own servers, wherever you run them.
 
 **Sub-processors:**
-- For the optional biometric gate, face checks run in **your own** AWS account, under your agreement with AWS. 12iD does not use its own vendor account for your users' faces.
+- For the optional biometric gate, face checks run in **your own** vendor account: your AWS account, under your agreement with AWS, or your own Prism face verification server. 12iD does not use its own vendor account for your users' faces.
 - The SDK's files are downloaded from `maven.12id.com`, a static file host (GitHub Pages) that holds only software, never data.
 - Mail from the console (invitations, sign-in codes) goes through 12iD's mail provider.
 
@@ -114,7 +114,8 @@ If you use the optional biometric gate, face images are **special-category data*
 
 - You must have the user's consent for the check.
 - 12iD keeps the reference image only for the check window (30 minutes by default), encrypted with a key specific to your organisation. It is deleted at the decision.
-- The images are processed in **your** vendor account (bring your own AWS account). Your agreement with that vendor covers them.
+- The images are processed in **your** vendor account (bring your own AWS account, or your own Prism server). Your agreement with that vendor covers them.
+- **With Prism,** 12iD sends Prism the reference image when each attempt starts, and the phone sends the scan to Prism directly. Prism keeps both with its session for its own review and audit, for the period your Prism deployment sets; 12iD keeps none of them. 12iD sends Prism no name, contact or other personal detail: only an id made of the check's random id and the attempt number.
 - Scores and vendor session ids are kept for the retention period, like the rest of the exchange's personal data. The pass or fail decision stays with the record.
 - With a conditional rule on a proof template, the numbers your backend sends (such as an amount or a risk score) are kept with the exchange so the decision can be audited. They appear only in the biometric log, never in a webhook, and are erased with the exchange.
 

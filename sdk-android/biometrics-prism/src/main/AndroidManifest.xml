@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <application>
+        <!-- Asks for the camera and launches Prism's scan; not exported, started only by PrismFaceCapture. -->
+        <activity
+            android:name="com.onetwoid.sdk.biometrics.prism.PrismCaptureActivity"
+            android:exported="false"
+            android:screenOrientation="portrait"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
+        <!--
+          Prism's SDK also declares a debugging screen (LayerBenchActivity) and a FileProvider for face-frame
+          datasets. Removing them must happen in the app's own manifest (docs/integration.md, "Prism"): a
+          tools:node="remove" here leaves a bare <provider> behind in the app, which crashes at start.
+        -->
+    </application>
+</manifest>

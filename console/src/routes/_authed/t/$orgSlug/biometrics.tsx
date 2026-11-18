@@ -22,7 +22,8 @@ function PortalBiometricsPage() {
   const { data } = useSuspenseQuery(portalBiometricsQuery(orgSlug))
   const { data: adoption } = useSuspenseQuery(portalBiometricAdoptionQuery(orgSlug))
   const canUpdate = canDo(organization.permissions, { biometrics: ['update'] })
-  const captureProvider = data.providers.find((p) => p.id === data.settings.provider?.id)?.captureProvider
+  const activeProvider = data.providers.find((p) => p.id === data.settings.provider?.id)
+  const captureProvider = activeProvider?.captureProvider
 
   return (
     <div className="space-y-6">
@@ -32,7 +33,7 @@ function PortalBiometricsPage() {
       />
       <PortalPendingChanges orgSlug={orgSlug} types={['biometrics.provider', 'biometrics.settings']} />
       <ProviderCard settings={data.settings} providers={data.providers} organizationId={organization.id} orgSlug={orgSlug} canUpdate={canUpdate} />
-      <SettingsCard key={JSON.stringify(data.settings.defaultPolicy) + data.settings.enabled} settings={data.settings} organizationId={organization.id} orgSlug={orgSlug} canUpdate={canUpdate} />
+      <SettingsCard key={JSON.stringify(data.settings.defaultPolicy) + data.settings.enabled} settings={data.settings} provider={activeProvider} organizationId={organization.id} orgSlug={orgSlug} canUpdate={canUpdate} />
       <AdoptionCard adoption={adoption} captureProvider={captureProvider} />
     </div>
   )

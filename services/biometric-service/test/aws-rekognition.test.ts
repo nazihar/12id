@@ -73,7 +73,7 @@ describe('aws-rekognition provider', () => {
   it('sends the challenge to AWS and the start screen and camera to the device', async () => {
     const options = { ...config, challenge: 'FaceMovementChallenge', startScreen: 'skip', camera: 'back' }
     const { provider, sent } = stubbed((name) => (name === 'CreateFaceLivenessSessionCommand' ? { SessionId: 'sess-1' } : {}))
-    const created = await provider.createSession({ ...ctx, config: options }, { checkId: 'c', attempt: 1 })
+    const created = await provider.createSession({ ...ctx, config: options }, { checkId: 'c', attempt: 1, reference: Buffer.alloc(0) })
     await provider.testConnection({ ...ctx, config: options })
     const creates = sent.filter((s) => s.name === 'CreateFaceLivenessSessionCommand')
     assert.equal(creates.length, 2)
@@ -84,7 +84,7 @@ describe('aws-rekognition provider', () => {
 
   it('creates a session without S3 output and vends device credentials limited to streaming', async () => {
     const { provider, assumed, sent } = stubbed((name) => (name === 'CreateFaceLivenessSessionCommand' ? { SessionId: 'sess-1' } : {}))
-    const created = await provider.createSession(ctx, { checkId: 'c', attempt: 1 })
+    const created = await provider.createSession(ctx, { checkId: 'c', attempt: 1, reference: Buffer.alloc(0) })
 
     const create = sent.find((s) => s.name === 'CreateFaceLivenessSessionCommand')!
     assert.equal(create.input.Settings.OutputConfig, undefined)
@@ -111,7 +111,7 @@ describe('aws-rekognition provider', () => {
     }
     for (const [key, reply] of Object.entries(replies)) {
       const { provider } = stubbed(() => reply)
-      const outcome = await provider.completeSession(ctx, { vendorSessionId: 's', clientOutput: {} })
+      const outcome = await provider.completeSession(ctx, { vendorSessionId: 's', clientOutput: {}, checkId: 'c', attempt: 1 })
       if (key === 'done') {
         assert.equal(outcome.status, 'ready')
         assert.equal(outcome.status === 'ready' && outcome.livenessScore, 96.5)

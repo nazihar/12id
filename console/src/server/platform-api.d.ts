@@ -3003,6 +3003,10 @@ export interface paths {
                                     provider: string;
                                     minVersion: number;
                                 };
+                                recommendedThresholds?: {
+                                    minLivenessScore: number;
+                                    minMatchScore: number;
+                                };
                             }[];
                         };
                     };

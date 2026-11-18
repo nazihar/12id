@@ -2,6 +2,7 @@ package com.onetwoid.sample
 
 import com.onetwoid.sdk.OneTwoId
 import com.onetwoid.sdk.biometrics.aws.AwsFaceLivenessCapture
+import com.onetwoid.sdk.biometrics.prism.PrismFaceCapture
 import com.onetwoid.sdk.biometrics.mock.MockFaceCapture
 
 /**
@@ -13,6 +14,7 @@ object Captures {
 
     fun register() {
         OneTwoId.registerCapture(AwsFaceLivenessCapture())
+        OneTwoId.registerCapture(PrismFaceCapture())
         OneTwoId.registerCapture(MockFaceCapture(preset = { mockPreset }))
     }
 }

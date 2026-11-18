@@ -28,6 +28,8 @@ export interface ProviderCatalogueEntry {
   displayName: string
   configSchema: Record<string, unknown>
   captureModule: { provider: string; minVersion: number }
+  /** Thresholds that fit the vendor's score scale (prism); the console offers them on the policy form. */
+  recommendedThresholds?: { minLivenessScore: number; minMatchScore: number }
 }
 
 export interface StartedSession {

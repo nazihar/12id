@@ -13,7 +13,7 @@ import { StateBadge } from '@/components/state-badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { DialogClose, DialogFooter } from '@/components/ui/dialog'
-import { biometricProviderInput, biometricSettingsInput } from '@/features/portal/biometrics.schemas'
+import { biometricSettingsInput, providerFormSchema } from '@/features/portal/biometrics.schemas'
 import {
   removePortalBiometricProvider,
   savePortalBiometricProvider,
@@ -28,6 +28,8 @@ export interface ProviderForm {
   id: string
   displayName: string
   captureProvider: string
+  /** Thresholds that fit the vendor's score scale, offered on the policy form (prism). */
+  recommendedThresholds: { minLivenessScore: number; minMatchScore: number } | null
   /** From the provider's own schema: the console has no per-vendor labels. */
   fields: Array<{
     key: string
@@ -37,6 +39,9 @@ export interface ProviderForm {
     default: string | null
     options: Array<{ value: string; label: string }> | null
     pattern: string | null
+    required: boolean
+    /** Never shown back: a password input, left empty on edit to keep the stored value. */
+    secret: boolean
   }>
 }
 
@@ -149,22 +154,24 @@ export function ProviderCard({ settings, providers, organizationId, orgSlug, can
           </dl>
         )}
         {provider?.lastError && <p className="text-destructive">{provider.lastError}</p>}
-        <details className="rounded-md border p-3" data-testid="aws-setup">
-          <summary className="cursor-pointer font-medium">AWS setup (one time)</summary>
-          <ol className="mt-2 list-decimal space-y-2 pl-5">
-            <li>
-              In your AWS account, create an IAM role for 12id (IAM → Roles → Create role → <em>AWS account</em> → <em>Another AWS account</em>), with the 12id account your onboarding contact gave you and
-              <strong> Require external ID</strong> set to:
-              <pre className="mt-1 rounded bg-muted p-2 font-mono text-xs break-all">{settings.externalId}</pre>
-            </li>
-            <li>
-              Add this inline permissions policy to the role:
-              <pre className="mt-1 overflow-x-auto rounded bg-muted p-2 font-mono text-xs">{AWS_PERMISSIONS}</pre>
-            </li>
-            <li>Configure the provider here with the role ARN and region, then run the connection test.</li>
-          </ol>
-          <p className="mt-2 text-muted-foreground">Face images are not stored in your account or ours: no S3 output is configured and reference images are deleted after each decision.</p>
-        </details>
+        {(provider ? provider.id === 'aws-rekognition' : providers.some((p) => p.id === 'aws-rekognition')) && (
+          <details className="rounded-md border p-3" data-testid="aws-setup">
+            <summary className="cursor-pointer font-medium">AWS setup (one time)</summary>
+            <ol className="mt-2 list-decimal space-y-2 pl-5">
+              <li>
+                In your AWS account, create an IAM role for 12id (IAM → Roles → Create role → <em>AWS account</em> → <em>Another AWS account</em>), with the 12id account your onboarding contact gave you and
+                <strong> Require external ID</strong> set to:
+                <pre className="mt-1 rounded bg-muted p-2 font-mono text-xs break-all">{settings.externalId}</pre>
+              </li>
+              <li>
+                Add this inline permissions policy to the role:
+                <pre className="mt-1 overflow-x-auto rounded bg-muted p-2 font-mono text-xs">{AWS_PERMISSIONS}</pre>
+              </li>
+              <li>Configure the provider here with the role ARN and region, then run the connection test.</li>
+            </ol>
+            <p className="mt-2 text-muted-foreground">Face images are not stored in your account or ours: no S3 output is configured and reference images are deleted after each decision.</p>
+          </details>
+        )}
       </CardContent>
     </Card>
   )
@@ -195,7 +202,8 @@ function ProviderFormBody({ providers, settings, organizationId, orgSlug, onDone
   const save = useMutation({
     mutationFn: (value: { providerId: string; config: Record<string, string> }) => {
       const provider = providers.find((p) => p.id === value.providerId)
-      const config = Object.fromEntries((provider?.fields ?? []).map((field) => [field.key, value.config[field.key] ?? '']))
+      // A field left empty after switching provider takes its default (an option the form never showed).
+      const config = Object.fromEntries((provider?.fields ?? []).map((field) => [field.key, value.config[field.key] || field.default || '']))
       return savePortalBiometricProvider({ data: { organizationId, providerId: value.providerId, config } })
     },
     onSuccess: async (saved) => {
@@ -208,11 +216,16 @@ function ProviderFormBody({ providers, settings, organizationId, orgSlug, onDone
     defaultValues: {
       providerId: initial?.id ?? '',
       config: Object.fromEntries(
-        (initial?.fields ?? []).map((field) => [field.key, (settings.provider?.id === initial?.id ? settings.provider?.publicConfig[field.key] : undefined) ?? field.default ?? ''])
+        (initial?.fields ?? []).map((field) => [field.key, field.secret ? '' : ((settings.provider?.id === initial?.id ? settings.provider?.publicConfig[field.key] : undefined) ?? field.default ?? '')])
       ) as Record<string, string>,
     },
     validationLogic: formValidation,
-    validators: { onDynamic: biometricProviderInput },
+    // A secret is required only when nothing is stored for that provider yet.
+    validators: {
+      onDynamic: providerFormSchema(
+        Object.fromEntries(providers.map((p) => [p.id, p.fields.filter((f) => f.required && !(f.secret && settings.provider?.id === p.id)).map((f) => f.key)]))
+      ),
+    },
     onSubmit: ({ value }) => submitMutation(save, value, () => onDone()),
   })
   if (providers.length === 0) return <p className="text-sm text-muted-foreground">This deployment offers no biometric provider.</p>
@@ -230,6 +243,12 @@ function ProviderFormBody({ providers, settings, organizationId, orgSlug, onDone
               {(field) =>
                 spec.options ? (
                   <field.ComboboxField label={spec.title} description={spec.description ?? undefined} options={spec.options} />
+                ) : spec.secret ? (
+                  <field.PasswordField
+                    label={spec.title}
+                    description={(settings.provider?.id === providerId ? 'Leave empty to keep the current secret. ' : '') + (spec.description ?? '')}
+                    autoComplete="new-password"
+                  />
                 ) : (
                   <field.TextField label={spec.title} description={spec.description ?? undefined} placeholder={spec.placeholder ?? undefined} />
                 )
@@ -246,7 +265,23 @@ function ProviderFormBody({ providers, settings, organizationId, orgSlug, onDone
   )
 }
 
-export function SettingsCard({ settings, organizationId, orgSlug, canUpdate }: { settings: Settings; organizationId: string; orgSlug: string; canUpdate: boolean }) {
+/**
+ * The default policy. When the provider recommends thresholds for its own score scale (prism), the form
+ * offers them: our 90/90 defaults would fail most people that provider passes.
+ */
+export function SettingsCard({
+  settings,
+  provider,
+  organizationId,
+  orgSlug,
+  canUpdate,
+}: {
+  settings: Settings
+  provider?: Pick<ProviderForm, 'displayName' | 'recommendedThresholds'>
+  organizationId: string
+  orgSlug: string
+  canUpdate: boolean
+}) {
   const queryClient = useQueryClient()
   const save = useMutation({
     mutationFn: (value: { enabled: boolean; defaultPolicy: Settings['defaultPolicy'] }) => savePortalBiometricSettings({ data: { organizationId, ...value } }),
@@ -284,6 +319,34 @@ export function SettingsCard({ settings, organizationId, orgSlug, canUpdate }: {
             <form.AppField name="defaultPolicy.maxAttempts">{(field) => <field.NumberField label="Attempts" min={1} max={5} disabled={disabled} />}</form.AppField>
             <form.AppField name="defaultPolicy.ttlMinutes">{(field) => <field.NumberField label="Time to complete (minutes)" min={5} max={1440} disabled={disabled} />}</form.AppField>
           </div>
+          {provider?.recommendedThresholds && (
+            <form.Subscribe selector={(state) => [state.values.defaultPolicy.minMatchScore, state.values.defaultPolicy.minLivenessScore] as const}>
+              {([match, liveness]) => {
+                const recommended = provider.recommendedThresholds!
+                const same = match === recommended.minMatchScore && liveness === recommended.minLivenessScore
+                return (
+                  <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground" data-testid="recommended-thresholds">
+                    <span>
+                      Recommended for {provider.displayName}: face match {recommended.minMatchScore}, liveness {recommended.minLivenessScore}. The provider's own pass is always required as well.
+                    </span>
+                    {canUpdate && !same && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                          form.setFieldValue('defaultPolicy.minMatchScore', recommended.minMatchScore)
+                          form.setFieldValue('defaultPolicy.minLivenessScore', recommended.minLivenessScore)
+                        }}
+                      >
+                        Use the recommended values
+                      </Button>
+                    )}
+                  </div>
+                )
+              }}
+            </form.Subscribe>
+          )}
           {canUpdate && (
             <div>
               <form.SubmitButton pendingLabel="Saving…">Save settings</form.SubmitButton>

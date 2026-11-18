@@ -23,8 +23,11 @@ export type SessionOutcome =
   | {
       status: 'ready'
       livenessScore: number
-      /** Face image captured during liveness; compared against the reference, never stored. */
-      probeImage: Buffer
+      /**
+       * Face image captured during liveness; compared against the reference, never stored. Absent when
+       * the vendor matched in its own session and returns no image (prism).
+       */
+      probeImage?: Buffer
       /** Set when the vendor matched in the same call; otherwise matchFaces runs. */
       matchScore?: number | null
       raw: Record<string, unknown>
@@ -35,6 +38,13 @@ export interface BiometricProvider {
   displayName: string
   /** Validates the tenant configuration; its JSON Schema is served to the console. */
   configSchema: z.ZodType<Record<string, unknown>>
+  /** Thresholds that fit this vendor's score scale; the console offers them on the policy form (30-prism-biometric.md). */
+  recommendedThresholds?: { minLivenessScore: number; minMatchScore: number }
+  /**
+   * Configuration keys holding secrets. publicConfig must not return them in clear, and a save that
+   * sends one empty for the same provider keeps the stored value.
+   */
+  secretKeys?: string[]
   /** Which device add-on runs the capture. */
   captureModule: { provider: string; minVersion: number }
   /**
@@ -45,10 +55,20 @@ export interface BiometricProvider {
   /** The fields that may be shown back to the console. */
   publicConfig(config: Record<string, unknown>): Record<string, unknown>
   testConnection(ctx: ProviderContext): Promise<void>
-  createSession(ctx: ProviderContext, input: { checkId: string; attempt: number }): Promise<{ vendorSessionId: string; clientConfig: unknown }>
-  completeSession(ctx: ProviderContext, input: { vendorSessionId: string; clientOutput: unknown }): Promise<SessionOutcome>
+  /**
+   * `reference` is the decrypted reference photo, for vendors that match inside their own session
+   * (prism). The caller zeroes it afterwards; adapters must not keep it.
+   */
+  createSession(ctx: ProviderContext, input: { checkId: string; attempt: number; reference: Buffer }): Promise<{ vendorSessionId: string; clientConfig: unknown }>
+  /** `checkId` and `attempt` let a vendor check that the session is the one opened for this attempt. */
+  completeSession(ctx: ProviderContext, input: { vendorSessionId: string; clientOutput: unknown; checkId: string; attempt: number }): Promise<SessionOutcome>
   /** null when either image has no detectable face. */
   matchFaces(ctx: ProviderContext, reference: Buffer, probe: Buffer): Promise<{ matchScore: number | null; raw: Record<string, unknown> }>
+}
+
+/** How publicConfig shows a secret: its last four characters only. */
+export function maskSecret(secret: string): string {
+  return `••••${secret.slice(-4)}`
 }
 
 /** A provider-side failure worth reporting to the caller as a client error (bad config, access denied). */

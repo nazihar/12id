@@ -41,6 +41,8 @@ export const providerCatalogueEntry = z.object({
   configSchema: z.record(z.string(), z.unknown()),
   /** The device add-on that can run this provider's capture. */
   captureModule: z.object({ provider: z.string(), minVersion: z.number().int() }),
+  /** Thresholds that fit the vendor's score scale; the console offers them on the policy form. */
+  recommendedThresholds: thresholdsSchema.optional(),
 })
 export const providerCatalogueResponse = z.object({ providers: z.array(providerCatalogueEntry) })
 

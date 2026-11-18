@@ -27,6 +27,12 @@ const configSchema = z
     /** The mock provider is for tests, smokes and staging only. Never enable it in production. */
     BIOMETRIC_ENABLE_MOCK: z.enum(['true', 'false']).default('false').transform((value) => value === 'true'),
 
+    /**
+     * Offers the prism provider (implement/30-prism-biometric.md). Each tenant brings its own Prism
+     * client, so there is no deployment secret.
+     */
+    BIOMETRIC_ENABLE_PRISM: z.enum(['true', 'false']).default('false').transform((value) => value === 'true'),
+
     /** 12id's own AWS principal, which assumes each tenant's role. Without it the aws-rekognition provider is not offered. */
     BIOMETRIC_AWS_ACCESS_KEY_ID: optionalSecret,
     BIOMETRIC_AWS_SECRET_ACCESS_KEY: optionalSecret,

@@ -8472,6 +8472,22 @@
                               "minVersion"
                             ],
                             "additionalProperties": false
+                          },
+                          "recommendedThresholds": {
+                            "type": "object",
+                            "properties": {
+                              "minLivenessScore": {
+                                "type": "number"
+                              },
+                              "minMatchScore": {
+                                "type": "number"
+                              }
+                            },
+                            "required": [
+                              "minLivenessScore",
+                              "minMatchScore"
+                            ],
+                            "additionalProperties": false
                           }
                         },
                         "required": [

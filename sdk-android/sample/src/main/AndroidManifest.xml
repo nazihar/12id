@@ -1,9 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera.any" android:required="false" />
+    <!-- Prism's SDK requires the back camera; the face scan uses the front one (docs/integration.md, "Prism"). -->
+    <uses-feature android:name="android.hardware.camera" android:required="false" tools:replace="android:required" />
 
     <application
         android:name=".SampleApp"
@@ -25,6 +28,16 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!--
+          Prism's debugging screen and its face-frame dataset FileProvider: not for a released app
+          (docs/integration.md, "Prism"). Only the app's own manifest can remove them cleanly.
+        -->
+        <activity android:name="com.bankvision.sdk.diag.LayerBenchActivity" tools:node="remove" />
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.bankvision.datasets"
+            tools:node="remove" />
 
         <!-- WorkManager's default initializer is fine; SyncWorker is enqueued from the push handler. -->
     </application>

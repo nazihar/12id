@@ -1,130 +1,242 @@
-# Prism ID as a face-check provider (MTB theme D): plan
+# Prism as a face-check provider (MTB theme D): plan
 
-**Status (2026-11-02):** planned, not started. Waits on the owner decisions below, and the
-server-session mode needs changes from the Prism team. Evidence will go in `31-prism-biometric-findings.md`.
+**Status (2026-11-18):** decision 1 taken as recommended (owner, 2026-11-18). **P1–P4 built and tested locally,
+not committed or released;** staging, the phone and the release (P5) are next. Changes made while building are
+marked *(built)*. Evidence: `31-prism-biometric-findings.md`.
+
+The first version of this plan (2026-11-02) was blocked: Prism's SDK opened the session from the phone with
+the API key and the phone's own reference photo, so it could not be a security gate. Prism 1.5 removed that
+block. This version replaces the old plan.
 
 ## Context
-MTB's only Mandatory row, 6.30 ("everything on the bank's premises"), waits only on theme D: today the one
+MTB's only Mandatory row, 6.30 ("everything on the bank's premises"), waits only on theme D. Today the one
 real face-check provider is AWS Rekognition, so the face video and the reference photo leave the bank. Rows
 2.12, 2.42, 4.1 and 6.9–6.11 depend on the same piece.
 
-Prism ID (Android SDK `com.bankvision.sdk`, version 1.2, backend `ekyc-rust.feedquix.com`) does liveness and a
-1:1 match against a reference photo, decided on its server. What we received is in `../../prism/`: the AAR,
-`INTEGRATION.md`, `README.md`, the HTML API guide and two demo APKs.
+**Prism is our own separate product (owner, 2026-11-18).** It is self-hosted on the bank's premises next to
+12iD. Inside 12iD it is the provider `prism`, named as ours. Its open points (on-premises package, deletion,
+retention, distribution) are Prism's team's work and are listed under "Follow-up", not as blockers.
 
 The vendor port was built for this (15-phase-6-biometric.md "Port"): a new vendor is one adapter in
-biometric-service plus one Android add-on. platform-api and the console are provider-generic: they read
-`GET /internal/providers` and render the configuration form from the adapter's JSON Schema.
+biometric-service plus one Android add-on. platform-api and the console are provider-generic: they read the
+provider catalogue and render the configuration form from the adapter's JSON Schema.
 
-## What Prism offers (read 2026-11-02)
-- **API:**
-  - `POST /api/v1/verify/session` (`x-api-key`): `user_ref`, `mode` (`liveness_only`, `reference_match`, `nid_match`, `full`), `challenge_mode`, `reference_image_base64`, `device_fingerprint`. Returns `session_id`, `session_token` (30 min), `challenge_sequence`.
-  - `POST /api/v1/verify/liveness` (`x-session-token`): the frame bundle. Returns the verdict to the caller.
-  - `GET /api/v1/verify/session/{id}`: "backend polling and audit reconciliation". Returns `status`, `decision` (`pass`/`review`/`reject`), `score`, `fraud_flags`, timestamps.
-- **Scores:** a composite of 0–1 (`pass` above 0.75), and a face match of 0–1 (`pass` at 0.50 or more). `review` is "not a pass".
-- **The Android SDK (javap of the AAR):**
-  - `BankVisionConfig(apiKey, baseUrl, mode, challengeMode, locale, debugLogging, referenceImageBase64, nidNumber, dob)`.
-  - The SDK itself calls `POST /verify/session` with `x-api-key` and, in `REFERENCE_MATCH`, `reference_image_base64` from the phone. It then posts the frames with the session token.
-  - **No way to start from a session created elsewhere.**
-  - minSdk 24, compileSdk 34, Java 17. Not on any Maven repository (a raw AAR, 3.8 MB, with 15 declared dependencies, MediaPipe among them).
+## What Prism 1.5.1 offers (read and tested 2026-11-18)
+Downloads portal: `https://ekyc-rust.feedquix.com/portal/downloads/` (basic auth; credentials in
+`../../prism/messages.txt`). Copies of the documents, checksums verified: `../../prism/portal-1.5.1/`
+(`partner-quickstart.md`, `prismid-as-a-service.md`, `INTEGRATION.md`, `CHANGES-1.5.md`). The AAR:
+`../../prism/bankvision-sdk-9cf7c2d.aar`.
 
-## The problem with using the SDK as delivered
-Our gate's rule (Biometrics.kt): **the add-on only captures; the platform fetches the result from the vendor
-and decides. An add-on cannot report a pass.** With the SDK as delivered:
-1. **The phone chooses the reference photo.** In `REFERENCE_MATCH` the photo travels from the app to Prism. Someone holding the phone can send their own photo and pass the match. `GET /verify/session/{id}` does not say which photo was used, so the server cannot detect it.
-2. **The phone chooses the session.** The server would learn the Prism session id from the phone. A passed session from another attempt, or another person, could be presented. `user_ref` would bind it, but the GET does not return `user_ref` or `mode`.
-3. **The bank's Prism API key ships in every app.** Prism calls it a published identifier. It would still let anyone open sessions on the bank's account.
-4. **The bank's reference photo reaches the phone.** Today it stays in biometric-service, encrypted per tenant, and is wiped when the check is decided.
+- **Credential:** an OAuth2 client. `POST /api/v1/oauth2/token` (client credentials, form body) returns a
+  bearer token for 10 minutes with `sessions:write sessions:read`. Ours on the UAT server: `client_id` =
+  `12iD-v2`, the secret in `messages.txt`. Tested: the token is issued; the old `12iD` partner key is revoked.
+- **Open a session (server):** `POST /api/v1/verify/session` with `mode: reference_match`,
+  `device_handoff: true`, `user_ref`, and the reference photo (base64, multipart or a presigned link; JPEG or
+  PNG, at most 10 MB). Returns `session_id`, `session_token` (30 minutes), `challenge_sequence`,
+  `flash_sequence`. Tested: no photo → `400 reference_image_missing`.
+- **Phone:** `BankVisionSDK.createIntent(activity, BankVisionSession(sessionToken, baseUrl, locale))`. The SDK
+  joins (`POST /verify/session/join`), runs the challenge, uploads and returns. Every call carries
+  `x-session-token` only (checked in the AAR's bytecode). The phone never holds a partner credential or the
+  reference photo. Prism chooses the challenge and the flash colours; the phone's own account of its result
+  does not count.
+- **Result (server):** `GET /api/v1/verify/session/{id}` returns `status` (`pending`, `processing`, `passed`,
+  `review`, `rejected`, `expired`), `decision` (`pass`/`review`/`reject`), and the `prismid.result.v1`
+  document: `user_ref`, `mode`, `score`, `liveness` (`outcome`, `passive_score`, `active_score`),
+  `face_match` (`outcome`, `similarity`), `step_up`, `reason_codes`, `flags`, `attempts`. No image and no
+  personal data beyond `user_ref`. A session another credential opened answers 404 (tested).
+- **Prism's advice:** act on `decision`, not on our own line over `score`; Prism's thresholds may change.
+  `review` is not a pass.
+- **The SDK as a library:** a raw AAR (3.8 MB, MediaPipe model inside), 15 runtime dependencies listed in
+  `INTEGRATION.md` §1, minSdk 24, compileSdk 34, Java 17. No verdict screen of its own. It has its own
+  "scan again" screens inside one session.
+- **Limits:** opening sessions, a burst of 10 then one every 6 s per credential; per source address, a burst
+  of 100 then one a second. `429` when limited.
 
-So the SDK as delivered cannot be a security gate. `liveness_only` avoids 1 and 4, but the gate requires a
-face match, and Prism returns no face image for us to match ourselves.
-
-## Design: server-created Prism sessions
-biometric-service opens the Prism session, as it does for AWS; the phone only captures.
+## Design
+biometric-service opens the Prism session and reads the result; the phone only captures. This is the gate's
+rule (Biometrics.kt): the add-on only captures, the platform fetches the vendor's result and decides.
 
 ```
-platform-api ─▶ biometric-service ── POST /verify/session (x-api-key, reference_match,
-                     │                 reference photo, user_ref = our session id) ──▶ Prism
-                     │◀── session_id, session_token, challenge_sequence
- phone ◀── clientConfig {baseUrl, sessionId, sessionToken, challengeSequence, locale}
- phone ── frames (x-session-token only) ──────────────────────────────────────────▶ Prism
+platform-api ─▶ biometric-service ── token (client id + secret) ──────────────────────▶ Prism
+                     │              ── POST /verify/session (reference_match, handoff,
+                     │                 reference photo, user_ref = 12id:<checkId>:<attempt>) ─▶
+                     │◀── session_id, session_token
+ phone ◀── clientConfig {baseUrl: deviceBaseUrl, sessionToken, locale}
+ phone ── join, scan, upload (x-session-token only) ─────────────────────────────────▶ Prism
  phone ── complete ─▶ platform-api ─▶ biometric-service ── GET /verify/session/{id} ─▶ Prism
-                                         checks user_ref, mode; maps the scores; decides
+                                         checks user_ref and mode; maps; decides
 ```
 
-**Needed from Prism (vendor asks):**
-1. **SDK:** start from an existing session: `sessionId`, `sessionToken`, `challengeSequence`, `baseUrl`, and no API key. For example, a `BankVisionConfig.forSession(…)` or a `VerificationMode.SERVER_SESSION`.
-2. **API:** `POST /verify/liveness` accepts the session token alone (today the SDK also sends `x-api-key`).
-3. **API:** `GET /verify/session/{id}` also returns `mode`, `user_ref`, the composite `score`, `face_match.similarity` and `face_detected`, `liveness_passed`, and an `expired` status. And it answers only for the key that created the session.
-4. **SDK:** an option to skip Prism's own result screen. The verdict shown to the person must be ours: our thresholds, attempts and lock.
-5. **Data:** what Prism keeps per session (frames, reference photo, face embeddings; "duplicate face enrolled" implies embeddings), for how long, and a delete per session for our erasure (Phase 7 H1, `eraseCheck`).
-6. **On-premises:** Prism's backend installable on the bank's servers with no internet (needed for 6.30), its hardware (GPU?), and its own release and upgrade path.
-7. **Distribution:** the AAR on a Maven repository with a POM, or permission for us to host it on `maven.12id.com` and in the offline kit.
+- **The result:**
+  - `pending`, `processing` → `pending` (the SDK already retries `result_not_ready` for 15 s);
+  - `expired` → `vendor_expired`;
+  - `rejected`, `review` → `vendor_failed` (Prism's `review` waits for a person at Prism; our gate does not
+    wait);
+  - `passed` with `decision: pass` → `ready`, `livenessScore = score × 100`,
+    `matchScore = face_match.similarity × 100` (null when `face_match.outcome` is a "no face" outcome).
+  - Any other combination, a different `user_ref`, or a `mode` other than `reference_match` → `vendor_failed`
+    with the mismatch in `raw`.
+  - Our thresholds then apply as for any provider (decision 1).
+- **`user_ref` = `12id:<checkId>:<attempt>`.** It binds the Prism session to one attempt of one check, and
+  tells Prism nothing about the person.
+- **No `notify` contact.** Prism's step-up code needs one. Without it, a scan Prism wants to step up stays at
+  `review` and fails our check. We send no phone number or email to Prism.
+- **Two base URLs.** `baseUrl` is where biometric-service reaches Prism (on premises, an internal address).
+  `deviceBaseUrl` is where phones reach it (the bank's public edge); it defaults to `baseUrl`. On premises the
+  phone must reach Prism's join, upload and step-up endpoints, so the bank exposes them as it exposes 12iD's.
+- **What we keep:** `raw` holds Prism's `status`, `decision`, `score`, the outcome names, `reason_codes`,
+  `flags`, `attempts` and `build`. No image is ever returned to us. `eraseCheck` clears `raw` as it does today.
 
-## Owner decisions
-1. **Do we ask Prism for server-created sessions (vendor asks 1–4)?** Recommended. Without them Prism cannot be a gate (above).
-2. **Thresholds.** Our default policy is 90/90 on AWS's scale (`platform-api/src/biometric/policy.ts`). Prism scores linearly ×100 would pass at liveness 75 and match 50, so a tenant on Prism with the defaults fails nearly everyone. Proposed: the adapter declares recommended thresholds, the console shows them and fills them in when the provider is chosen. Our thresholds then apply on top of Prism's own decision: `review` and `reject` always fail.
-3. **Where the AAR is hosted** (vendor ask 7).
+## Owner decision
+1. **Thresholds** (taken as recommended, 2026-11-18). Our default policy is 90/90 (`platform-api/src/biometric/policy.ts`). A Prism pass needs
+   only a composite of 0.75 and a match of 0.50, so a tenant on Prism with our defaults would fail many people
+   Prism passed. **Recommended:**
+   - the adapter declares recommended thresholds (liveness 75, match 50, Prism's own lines);
+   - the console shows them on the policy form and offers "Use the recommended values" when Prism is the
+     provider;
+   - Prism's `decision: pass` is always required too. A tenant may set stricter thresholds, never looser ones
+     than Prism's own decision.
 
 ## Work
 
-### D1. biometric-service: the `prism` adapter (~2 d)
-- `src/providers/prism.ts`:
-  - **Configuration:** `baseUrl` (https; an internal host for on-premises), `apiKey` (secret, never in `publicConfig`, which shows its last four characters), `challengeMode` (`default`/`simple`), `locale` (`en`/`bn`). `connectionKeys: ['baseUrl', 'apiKey']`.
-  - **`testConnection`:** `GET /health`, then a call with the key that proves the key is accepted (agree which with Prism).
-  - **`createSession`:** `POST /verify/session` with `mode: reference_match`, `user_ref` = `12id:<checkId>:<attempt>`, the reference photo. `clientConfig`: `baseUrl`, `sessionId`, `sessionToken`, `challengeSequence`, `challengeMode`, `locale`. No API key.
-  - **`completeSession`:**
-    - `GET /verify/session/{id}`, then check `mode` and `user_ref`;
-    - not finished → `pending`; `expired` → `vendor_expired`; `review`/`reject` or any fraud flag → `vendor_failed`;
-    - `pass` → `ready` with `livenessScore = score × 100` and `matchScore = similarity × 100` (null when no face).
-  - **`matchFaces`:** not used: Prism matches in the same call.
+### P1. biometric-service: the `prism` adapter (~2 d)
+- **`src/providers/prism.ts`:**
+  - **Configuration:**
+    - `baseUrl` (https, or http only to a private address, for on premises);
+    - `deviceBaseUrl` (https, optional);
+    - `clientId`;
+    - `clientSecret` (secret);
+    - `locale` (`en`/`bn`).
+    - `connectionKeys: ['baseUrl', 'clientId', 'clientSecret']`. `publicConfig` shows `clientSecret` only as
+      its last four characters.
+  - **Token:** client credentials, cached per tenant and client until 60 s before it expires. A `401` on a
+    call clears the cache and retries once.
+  - **`testConnection`:**
+    - the token, with `sessions:write` and `sessions:read` in its scope;
+    - then `GET /verify/session/<random uuid>`, expecting `404`.
+    - Opens no session.
+  - **`createSession`:** as the design. `clientConfig` = `{ baseUrl: deviceBaseUrl ?? baseUrl, sessionToken,
+    locale }`. Never the client secret.
+  - **`completeSession`:** as the design.
+  - **`matchFaces`:** not used: Prism matches in the session.
+  - **Errors:** `429` → `ProviderError('vendor_busy')`; `401`/`403` after the retry → `access_denied`; others
+    → `vendor_error`. Prism's message goes to our logs, not to the phone.
 - **Port changes (`types.ts`, `biometric.ts`), small:**
-  - `createSession` receives the decrypted reference photo. AWS and mock ignore it; the buffer is zeroed after the call.
-  - `probeImage` becomes optional on `ready`: Prism returns no image, so `probeSha256` stays null.
-- `registry.ts`: offered when `BIOMETRIC_ENABLE_PRISM=true`. The key is per tenant, so there is no deployment secret.
-- **Recommended thresholds** in the catalogue entry (`recommendedThresholds: { minLivenessScore: 75, minMatchScore: 50 }`, owner decision 2).
-- `EDGE_CA_FILE` already covers a Prism host behind the bank's own certificate authority (28 review point 1).
-- **Tests:** `test/prism.test.ts` against a fake Prism server. Cover a session created with the reference, the user_ref and mode checks, each decision and status, the scale, a key that never appears in logs or `publicConfig`, and a wrong `user_ref` refused.
+  - `createSession` receives the decrypted reference photo. `startSession` opens it and zeroes the buffer after
+    the call. AWS and mock ignore it.
+  - `probeImage` becomes optional on `ready`. Prism returns no image, so `probeSha256` stays null.
+- **Secret fields, kept on edit:** a field marked secret in the schema (`meta({ secret: true })`) may be sent
+  empty when the provider stays the same; `putTenantProvider` and `putPendingProvider` then keep the stored
+  value. Today no provider has a secret, so this is new.
+- **`registry.ts`:** `prism` offered when `BIOMETRIC_ENABLE_PRISM=true` (`config.ts`). The client secret is
+  per tenant, so there is no deployment secret.
+- **Catalogue:** an optional `recommendedThresholds` on the catalogue entry (`biometric-contract.ts`), set by
+  the Prism adapter (decision 1).
+- *(built)* `EDGE_CA_FILE` did **not** reach biometric-service: 28 review point 1 wired it into the platform
+  stack only. `compose.biometric.yml` now mounts it and sets `NODE_EXTRA_CA_CERTS` the same way.
+- *(built)* No transforms in the configuration schema: the console's form is its JSON Schema, which cannot
+  represent them (the catalogue would fail). URLs are trimmed where they are used.
+- *(built)* `completeSession` also receives `checkId` and `attempt`, for the `user_ref` check.
+- *(built)* A secret sent as the masked value `publicConfig` shows (`••••` + last four) also keeps the stored one.
+- **Tests:** `test/prism.test.ts` against a fake Prism server (a small HTTP server in the test):
+  - the token: issued, cached, refreshed on `401`;
+  - the session request: mode, handoff, `user_ref`, the photo, no `notify`;
+  - each status and decision mapping, and the ×100 scale;
+  - a wrong `user_ref` or mode refused;
+  - `429` mapped;
+  - the secret never in `publicConfig`, `clientConfig` or the logs;
+  - a secret sent empty keeps the stored one.
 
-### D2. Android add-on `holder-sdk-android-biometrics-prism` (~2–3 d)
-- New module `sdk-android/biometrics-prism`: `PrismFaceCapture : BiometricCapture` (`provider = "prism"`, `version = 1`).
-- It parses `clientConfig` and launches the Prism activity through a small trampoline activity of its own: `BiometricCapture.capture` is a suspend call, as in the AWS add-on, and keeps the token in memory only.
-- **Results:**
-  - `Success`, `LivenessFailed` → `CaptureOutput("{}")`: the platform reads the verdict from Prism;
-  - `Cancelled` → `BiometricCancelled`;
-  - `Error` (camera permission, network, challenge timeout) → `OneTwoIdException.Internal` with Prism's message.
-- **Build:** Java 17 target for this module (the AAR's level), Prism's dependency list pinned, consumer ProGuard rules for `com.bankvision.sdk`.
-- **APK size:** MediaPipe's native libraries. The guide gives the size per ABI (the demo APK: 25 MB arm64, 55 MB universal).
+### P2. Console (~1 d)
+- The provider form renders a secret field as a password input, empty on edit, with "leave empty to keep
+  the current secret".
+- The AWS setup block (external id, role permissions) only when the provider is `aws-rekognition`.
+- The policy form shows the provider's recommended thresholds and the "use" button (decision 1).
+- Playwright: configure Prism against a fake (the mock-provider pattern), edit without retyping the secret.
+
+### P3. Android: `com.12id:prism-sdk-android` and the add-on (~2–3 d)
+- **`com.12id:prism-sdk-android:1.5.1-9cf7c2d`** *(built: the build in the version)*: Prism's AAR republished
+  unchanged, with a POM listing its 15 dependencies, in a Maven layout under
+  `sdk-android/third_party/prism/repo` (read by `settings.gradle` for that one module). Android's build cannot
+  place a local `.aar` inside a library, so the add-on depends on it by coordinates. The add-on's publish copies
+  it into the same repository (`maven.12id.com`); `verifyPrismAar` checks the SHA-256 against Prism's
+  `SHA256SUMS` before every build.
+- **New module `sdk-android/biometrics-prism`:** `com.12id:holder-sdk-android-biometrics-prism`,
+  `PrismFaceCapture : BiometricCapture` (`provider = "prism"`, `version = 1`).
+  - It parses `clientConfig` and launches `BankVisionSDK.createIntent(activity, BankVisionSession(...))`
+    through a small trampoline activity of its own. `capture` is a suspend call, as in the AWS add-on. The
+    token stays in memory, never in an intent extra or saved state.
+  - **Results:**
+    - `Success`, `LivenessFailed` → `CaptureOutput("{}")`: the platform reads the verdict from Prism;
+    - `Cancelled` → `BiometricCancelled`;
+    - `Error` → `OneTwoIdException.Internal` with Prism's message;
+    - `NeedsIdUpload` cannot happen in `reference_match` → `Internal`.
+  - *(built)* **The removal moved to the app's manifest.** A `tools:node="remove"` in the add-on's manifest
+    rejects Prism's entries but leaves a bare `<provider>` in the app (no `grantUriPermissions`), which
+    crashes the app at start; a `tools:selector` does the same even in the app. The app's own manifest,
+    without a selector, removes `LayerBenchActivity` and the dataset `FileProvider` cleanly, and marks the back
+    camera not required (Prism declares it required). The integration guide gives the three lines; the sample
+    carries them. F9 asks Prism to fix it at the source.
+- **Build:**
+  - Java 17 target for this module (the AAR's level); the other modules are unchanged;
+  - consumer ProGuard rules keeping `com.bankvision.sdk` (the AAR ships none), and *(built)* `-dontwarn` for
+    `javax.lang.model`, which MediaPipe's bundled AutoValue processor refers to (R8 fails without it);
+  - dependency alignment with the core SDK (okhttp 4.12.0 is the same; coroutines resolves to ours, 1.10.2).
+- **APK size** *(built)*: about 17 MB on arm64 release (MediaPipe's library 14 MB, stored uncompressed, and
+  Prism's 3.3 MB face model). MediaPipe has no x86_64 library: the scan does not run on x86_64 emulators.
 - **Sample:** registers it next to the AWS and mock captures.
 
-### D3. Console and docs (~1 d)
-- Console: the provider form comes from the JSON Schema already. Changes:
-  - the `apiKey` field as a password field;
-  - the recommended thresholds hint;
-  - the AWS external-id block only for `aws-rekognition`.
-- `sdk-android/docs/integration.md`: the Prism add-on, its dependencies and size.
-- `infra/runbooks/biometric-service.md`: enabling Prism, rotating a tenant's key.
-- `data-protection.md`: Prism as a sub-processor, or none when on the bank's premises (from vendor ask 5).
-- `self-host.md`: the face check on premises.
+### P4. Docs (~½ d)
+- `sdk-android/docs/integration.md`: the Prism add-on, its dependencies, size, and camera permission.
+- `infra/runbooks/biometric-service.md`: enabling Prism, a tenant's client secret, and the device base URL on
+  premises.
+- `self-host.md`: Prism next to 12iD on the bank's premises; what the bank exposes to phones.
+- `data-protection.md`: what Prism keeps (from Prism's team; see Follow-up).
 
-### D4. Release (~½ d)
-- Platform `v0.12.0` (adapter and port) and SDK add-on `holder-sdk-android-biometrics-prism` 0.1.0.
-- The core SDK is unchanged: the `BiometricCapture` port already fits.
+### P5. Release (~½ d)
+- Platform `v0.14.0` (adapter, port, contract, console).
+- Android SDK `0.5.0`: the new add-on and `prism-sdk-android` `1.5.1-9cf7c2d`. The core SDK is unchanged: the
+  `BiometricCapture` port already fits.
 
 ## Verification
-1. **Unit:** D1 tests; existing biometric-service, platform-api and SDK tests unchanged; `apiCheck`.
-2. **Staging** with a test tenant on Prism (Prism's staging key):
-   - console: configure, connection test, policy with the recommended thresholds;
-   - on the phone with the sample: the same person passes; another person fails the match; a printed photo and a screen replay fail liveness; cancel, and attempts used up → locked;
-   - the server refuses a session id from another attempt (`user_ref`).
+1. **Unit:** P1 tests; the existing biometric-service, platform-api and SDK tests unchanged; `apiCheck`.
+2. **Staging** with a test tenant on Prism's UAT server (`ekyc-rust.feedquix.com`, client `12iD-v2`):
+   - console: configure, connection test, recommended thresholds, edit without retyping the secret;
+   - on the phone with the sample:
+     - the same person passes;
+     - another person fails the match;
+     - a printed photo and a screen replay fail;
+     - cancel;
+     - attempts used up → locked;
+   - the server refuses a Prism session from another attempt (`user_ref`), by a direct call to
+     biometric-service;
+   - the client secret appears in no log (`docker logs`, platform-api audit).
 3. **Regression:** `smoke:biometric-credo` 30/30 (mock), the AWS phone smoke, `e2e:staging`.
-4. **On-premises** (if vendor ask 6 is met): the offline rehearsal host from 29, with Prism's backend on the private network and no internet.
+4. **Reference app:** register the Prism capture in the MTB skin and check one enrolment on the phone.
 
-## Not in this plan
-- `nid_match` (the national ID registry photo) and `full` (document capture): useful for onboarding, but our gate matches against the reference photo the organisation provides. A later option.
-- The `face-match-api` service on `123.176.58.163` (`../../prism/messages.txt`): a separate 1:1 comparison by image URL, not needed when Prism matches in the session.
-- iOS (W6).
+## Follow-up (not in this version)
+- **F1. One scan per Prism session, before a bank goes live.** Prism allows up to 10 scans in one session
+  (`attempts.liveness_allowed`), with its own "scan again" screen. Our attempt limit and lock count sessions,
+  so 3 attempts can mean 30 scans. Ask Prism's team for a per-session limit in `POST /verify/session` (we
+  would send 1), or count Prism's `attempts.liveness_used` into ours. Until then `raw` records the count.
+- **F2. Prism on premises.** Prism's server as an installable package for an air-gapped host, its hardware
+  (GPU or not), its upgrade path, and its place in our offline kit and the theme Q rehearsal. Creating the
+  OAuth client at install time, so the bank's operators do not need Prism's own console.
+- **F3. Deletion and retention.** A delete per Prism session, called from `eraseCheck`, and Prism's retention
+  period for the reference photo and capture (owner: Prism's team will add these).
+- **F4. Signed callbacks.** Prism can call us when a session is decided. Not needed: we read the result when
+  the phone completes. Worth it only if the 15-second result wait proves too short.
+- **F5. Hosted web capture.** Prism's page (`/portal/start#token=…`) would let a browser do the face check.
+  12iD has no web holder today.
+- **F6. iOS.** Prism's iOS SDK has no capture yet; our iOS SDK waits for W6.
+- **F7. Production rate limits.** About 10 new sessions a minute per credential on the UAT server. A bank's
+  own Prism sets its own; size it with the bank's peak.
+- **F8. Step-up codes.** If a tenant wants Prism's step-up, we would send the contact from the issuer's records
+  as `notify`. It also becomes Prism's recovery contact, so it needs a decision on data sharing first.
+- **F9. Prism's AAR for release apps.** Ask Prism's team for a release AAR without `LayerBenchActivity` and the
+  dataset `FileProvider`, or with a `FileProvider` subclass of its own: the bare `androidx.core.content.FileProvider`
+  collides with an app's own provider of that class, and today each app removes both in its manifest. Also
+  `android.hardware.camera` declared not required (the scan uses the front camera).
 
 ## Size
-About 1.5 weeks for one engineer once Prism's server-session mode exists: D1 2 d, D2 2–3 d, D3 1 d,
-staging, phone and release 2 d. Without it, only D1 can be built and tested, against a fake Prism server.
+About 1.5 weeks for one engineer: P1 2 d, P2 1 d, P3 2–3 d, P4 ½ d, staging, phone and release 2 d.

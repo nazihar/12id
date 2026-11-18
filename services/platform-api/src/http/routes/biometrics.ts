@@ -196,7 +196,7 @@ export const biometricRoutes = (deps: { db: Database; agent: AgentClient; biomet
       schema: {
         tags,
         summary: 'Biometric providers offered by this deployment',
-        response: { 200: z.object({ providers: z.array(z.object({ id: z.string(), displayName: z.string(), configSchema: z.record(z.string(), z.unknown()), captureModule: z.object({ provider: z.string(), minVersion: z.number().int() }) })) }) },
+        response: { 200: z.object({ providers: z.array(z.object({ id: z.string(), displayName: z.string(), configSchema: z.record(z.string(), z.unknown()), captureModule: z.object({ provider: z.string(), minVersion: z.number().int() }), recommendedThresholds: z.object({ minLivenessScore: z.number(), minMatchScore: z.number() }).optional() })) }) },
       },
     },
     async (request) => {
