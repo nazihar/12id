@@ -121,6 +121,30 @@ Evidence for `30-prism-biometric.md`. Prism 1.5.1, build `9cf7c2d`.
   still passes. **Passed.**
 - **Regression:** `console-feedback-check` 36/36, `approvals-check` 19/19, console `e2e:staging` 4/4.
 
-### Not yet done
-- `smoke:biometric-credo` (mock) and `smoke:platform-credo`: they need the `-R 3200` tunnel, which the owner opens.
-- The phone checks of plan §Verification 2, the reference app, and the release (P5).
+- **With the tunnel (owner's go-ahead):** `smoke:biometric-credo` (mock) **30/30**, `smoke:platform-credo` **passed**.
+- **Console CI:** the picomatch advisory accepted by the owner until 2026-12-18 (`console/audit-allowlist.json`,
+  the services check reused; `f01344a`).
+
+## Phone, Prism scan (2026-11-18)
+`smoke:sdk-biometric-android` with `PROVIDER=prism`, tenant prism-check, the Xiaomi 2109119DI (Android 14), the
+sample debug build (SDK 0.5.0), reference `prism/nid-image.png` (the owner's).
+- **Run 1: the app crashed when Prism's screen opened:** `NoClassDefFoundError: androidx.viewbinding.ViewBinding`.
+  Prism's AAR is built with view binding, and its INTEGRATION.md dependency list leaves it out. Our POM of
+  `prism-sdk-android 1.5.1-9cf7c2d` (not yet published) now adds `androidx.databinding:viewbinding:8.13.2`. The
+  release build had not caught it because the add-on's `-dontwarn com.bankvision.sdk.**` also hid R8's
+  missing-class report; removed. Every other package the AAR refers to is brought by its listed dependencies.
+- **Run 2:** Prism's start screen waited for "Open camera" for 15 minutes (nobody was told to tap it); timed out.
+  Attempt 1 of that offer was used, as designed.
+- **Run 3: the scan reached Prism; completing gave 500** `reading the result: Prism answered in an unexpected
+  shape`. Prism sends `flags` and `fraud_flags` as `{type, detail}` objects; its documents show strings. Fixed in
+  `b1bbc3a` (both forms; the name kept, the detail not), with a test built from the real answer;
+  biometric-service 66/66. **`v0.14.0-rc.2`** built (`SERVICES_DIGEST sha256:273c59b9…`, `CONSOLE_DIGEST
+  sha256:3329d046…`) and installed over rc.1 (rollback `infra.prev-20261118-v0140rc2`); all healthy, 0/33.
+- **Run 4 on rc.2: read and decided correctly, but failed:** `vendor_failed`, attempts left 2. Prism's answer
+  (session `6b40e355-92b0-45e9-9f98-fef3e45ea6e6`; run 3's was `0ad507d2-f775-4d15-93d0-464016d725c9`):
+  liveness `passed` (passive 0.81, active 1.0), face `matched` (0.58), score 0.89, **but `decision: review`**:
+  flag `illumination_weak` with detail **"active illumination: illumination 0 < 0.42 despite passed challenges"**,
+  reason `step_up_not_cleared`, step-up `unavailable` (12iD sends no contact). Both scans read the colour-flash
+  response as exactly 0, in two lighting set-ups: more likely a capture problem on this phone with SDK 1.5.1 than
+  the room. With no contact, every flagged scan ends at `review`, which 12iD fails.
+- **Waiting on the owner and Prism's team** (see the plan's follow-up F10).
