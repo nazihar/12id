@@ -239,9 +239,9 @@ platform-api ─▶ biometric-service ── token (client id + secret) ──�
   `android.hardware.camera` declared not required (the scan uses the front camera).
 - **F10. Prism's `review` when no step-up is possible** (staging, 2026-11-18). Prism holds a flagged scan for
   a step-up code; 12iD sends no contact, so the step-up is `unavailable`, the decision stays `review`, and 12iD
-  fails the attempt. On the Xiaomi 2109119DI every scan was flagged `illumination_weak` with the colour-flash
-  response read as 0. Ask Prism's team (a) why the flash reads 0 on this phone (sessions `0ad507d2…`,
-  `6b40e355…` on the UAT server), and (b) for a session option that decides pass or reject without a step-up.
+  fails the attempt. On the Xiaomi 2109119DI all 10 scans were flagged `illumination_weak`, the colour-flash
+  response 0 to 0.07 in 9 of them (implement/31). Ask Prism's team (a) why the flash reads so low on this phone
+  (the session list is in `prism/message-to-prism-2026-11-18.md`), and (b) for a session option that decides pass or reject without a step-up.
   Also to F9: the AAR needs `androidx.databinding:viewbinding`, missing from INTEGRATION.md, and flags arrive as
   `{type, detail}`, not the strings the documents show.
 

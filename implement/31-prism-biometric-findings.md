@@ -147,11 +147,13 @@ sample debug build (SDK 0.5.0), reference `prism/nid-image.png` (the owner's).
   reason `step_up_not_cleared`, step-up `unavailable` (12iD sends no contact). Both scans read the colour-flash
   response as exactly 0, in two lighting set-ups: more likely a capture problem on this phone with SDK 1.5.1 than
   the room. With no contact, every flagged scan ends at `review`, which 12iD fails.
-- **Run 5, the phone's brightness to maximum by hand** (it had been on auto, at level 7): still `review`, but
-  the flash response rose from **0 to 0.3917** (< 0.42); match 0.68, passive 0.86 (session
-  `803783d5-a356-4f51-bfa4-1907c3b0d384`). So the screen's brightness drives Prism's flash check, and Prism's SDK
-  does not raise it during the flash. Added to the message for Prism's team (`prism/message-to-prism-2026-11-18.md`).
-- **Run 6 (2026-11-19), auto-brightness back on (level 7):** `review`, flash **0.0523**, though Prism's score was
-  0.9585, passive 0.98 and match 0.62 (session `cbd34983-4eff-4340-af7e-707b55e293bf`). Confirms run 5: the
-  screen's brightness, not the person or the room, decides the flash check on this phone.
+- **Correction (2026-11-19, after checking every session):** staging has **10 completed Prism scans**, not 4:
+  after each smoke run stopped, more attempts were made from the app, and "the latest session" sometimes named a
+  different scan from the one described. All 10: liveness `passed`, face `matched` (0.55–0.70), `illumination_weak`,
+  decision `review`. Illumination 0 in 6, under 0.08 in 3, 0.3917 once (`803783d5…`). In the run with brightness at
+  maximum the three scans read 0, 0.39 and 0, and **Prism's SDK already sets full window brightness**
+  (`FlashDisplay.fullBrightness`, javap). So the earlier conclusion, "the phone's brightness drives the flash
+  check", was **wrong** and is withdrawn. Step-up `unavailable` in 8; in 2 (`cfb84e1c…`, `6e1c609b…`) `not_required`
+  yet reasons `score_not_cleared` + `step_up_not_cleared` (scores 0.83, 0.81): inconsistent on Prism's side. The
+  message for Prism's team (`prism/message-to-prism-2026-11-18.md`) was rewritten from these values only.
 - **Waiting on the owner and Prism's team** (see the plan's follow-up F10).
