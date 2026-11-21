@@ -179,3 +179,22 @@ SHA-256 matched (`prismid-sdk-4af5f57.aar` `440d5808…`).
 - **Local checks:** biometric-service 66/66, console unit 116/116 and typecheck, the add-on's tests, the sample in
   debug and release: packaged manifests without the bench and the dataset provider, camera not required, Prism's
   activity `com.prismid.sdk.internal.LivenessActivity`, view binding in the debug dex, no R8 missing class.
+
+### Staging, `0.14.0-rc.3` and the phone (2026-11-21)
+- **Commit `c853a03`, tag `v0.14.0-rc.3`**: `SERVICES_DIGEST sha256:79089d61…`, `CONSOLE_DIGEST sha256:1b4ffc05…`;
+  installed over rc.2 (rollback `infra.prev-20261121-v0140rc3`); all healthy, `check-inspect-clean` 0/33.
+  prism-check's policy set to the new recommended 75/60.
+- **Phone (sample with SDK 1.6.0):** Prism's screen opens as `com.prismid.sdk.internal.LivenessActivity`, no crash.
+  Steps 1–3 passed (ready, connected, offer gated, accept refused). Prism's answers:
+
+  | Session | Flags | Liveness | Face match | Score | Decision, reasons |
+  |---|---|---|---|---|---|
+  | `e0aa7214…` | none | passed (passive 0.70) | weak_match 0.567 | 0.8501 | review: face_match_not_cleared, step_up_not_cleared |
+  | `bbaaa98f…` | none | passed (passive 0.68) | weak_match 0.536 | 0.8404 | review: score_not_cleared, face_match_not_cleared, step_up_not_cleared |
+  | `352b7fe7…` | none | failed (active 0) | not measured | — | pending (scan not finished) |
+
+  - **No `illumination_weak` any more.** The only blocker now is the face match: under 0.60 is `weak_match`
+    and `review` since 19 November. Against `prism/nid-image.png` (247×285, an ID-style photo) the owner scored
+    0.54–0.57 today, 0.55–0.70 before. Next: a recent, larger reference photo.
+  - Prism's composite line looks like about 0.85 (0.8501 cleared, 0.8404 did not); our recommended liveness 75 is
+    below it, which is harmless because Prism's own pass is required too.
