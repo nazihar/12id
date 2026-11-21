@@ -198,3 +198,23 @@ SHA-256 matched (`prismid-sdk-4af5f57.aar` `440d5808…`).
     0.54–0.57 today, 0.55–0.70 before. Next: a recent, larger reference photo.
   - Prism's composite line looks like about 0.85 (0.8501 cleared, 0.8404 did not); our recommended liveness 75 is
     below it, which is harmless because Prism's own pass is required too.
+
+### Phone with a new reference photo: passed (2026-11-21)
+`prism/selfie.jpeg` (958×1280 JPEG, recent, front-facing) as the reference. The owner did all three scans.
+
+| Prism session | Prism | Face match | Score | Flags | 12iD (liveness / match) |
+|---|---|---|---|---|---|
+| `11bd02f1…` | passed, pass | matched 0.801 | 0.8519 | illumination_weak | passed (85.19 / 80.06) |
+| `4bfd4755…` | passed, pass | matched 0.840 | 0.9042 | illumination_weak | passed (90.42 / 83.96) |
+| `8eae7845…` | passed, pass | matched 0.813 | 0.8712 | none | passed (87.12 / 81.32) |
+
+- `smoke:sdk-biometric-android` (prism) **10/12**: steps 1–3 (offer gated, accept refused, **face check passed, credential
+  issued**), 5 (gated proof, **face check passed, verified, disclosed released**) and 6 (the attempt in the biometric
+  log) passed. The two step-4 checks expect a different person to fail; the owner scanned, so it passed, as it should.
+- Step-up `not_required` and no reason codes on all three; `illumination_weak` sat on two passes without holding them
+  (no `fraud_flags_not_cleared`), as Prism's 1.6.0 docs say.
+- Each session's `user_ref` is `12id:<checkId>:1`, the check it was opened for.
+- **The cause of the earlier reviews was the reference photo**: the small ID-style `nid-image.png` matched at 0.54–0.57
+  (weak under Prism's new 0.60 line); a recent selfie matches at 0.80–0.84.
+- **Still to run on the phone:** a different person (must fail), a printed photo or screen (must fail), cancel, and the
+  lock after the last attempt.
