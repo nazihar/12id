@@ -262,7 +262,14 @@ export function createPrismProvider(options: PrismProviderOptions = {}): Biometr
         build: doc?.build ?? null,
       }
 
-      if (r.status === 'pending' || r.status === 'processing') return { status: 'pending' }
+      if (r.status === 'pending' || r.status === 'processing') {
+        // A failed scan leaves Prism's session open for another scan in the same session (up to 10). 12iD counts one
+        // scan per attempt (follow-up F1): the phone only completes once Prism's screen has closed, so a failed
+        // liveness then is this attempt's result. Waiting would end in the app's "network unavailable" (staging,
+        // 2026-11-21, session df94b8c8).
+        if (doc?.liveness?.outcome === 'failed') return { status: 'failed', reason: 'vendor_failed', raw: { ...raw, note: 'the scan failed; Prism left the session open for another scan' } }
+        return { status: 'pending' }
+      }
       if (r.status === 'expired') return { status: 'failed', reason: 'vendor_expired', raw }
 
       // The session must be the one we opened for this attempt.

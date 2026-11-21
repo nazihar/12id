@@ -218,3 +218,18 @@ SHA-256 matched (`prismid-sdk-4af5f57.aar` `440d5808…`).
   (weak under Prism's new 0.60 line); a recent selfie matches at 0.80–0.84.
 - **Still to run on the phone:** a different person (must fail), a printed photo or screen (must fail), cancel, and the
   lock after the last attempt.
+
+### Phone, a different person (2026-11-21)
+| # | Who | Prism session | Prism | 12iD |
+|---|---|---|---|---|
+| 1 | owner | `8522eca2…` | passed, pass, match 0.810 | passed (86.22 / 80.98), credential issued |
+| 2 | another person | `df94b8c8…` | liveness **failed**, session left `pending` (Prism allows another scan) | no decision: the app showed "network unavailable" |
+| 3 | owner (confirmed), same offer | `397efe16…` | review: liveness `held`, match 0.792, score 0.7325 (`score_not_cleared`, `liveness_gate_not_cleared`, `step_up_not_cleared`) | none: the offer had been declined |
+
+- **Defect, fixed:** after a failed scan Prism keeps the session `pending` for another scan in the same session; our
+  adapter read it as "not finished", the SDK gave up after its 15 s of `result_not_ready`, and the app showed
+  `NetworkUnavailable`. The attempt stayed open. Now a `pending` session whose `liveness.outcome` is `failed` is
+  this attempt's `vendor_failed` (12iD counts one scan per attempt, F1); a test from Prism's real answer.
+  biometric-service 67/67.
+- The different person never reached a face match (liveness failed first), so the "other person fails the match"
+  check is still to be shown.

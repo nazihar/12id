@@ -265,6 +265,21 @@ describe('prism provider', () => {
       assert.deepEqual(await complete(passed(ref, { status: 'processing', decision: null, score: null })), { status: 'pending' })
     })
 
+    it('a failed scan in a session Prism leaves open is this attempt’s failure, not pending', async () => {
+      // As Prism answered on staging, 2026-11-21 (session df94b8c8): liveness failed, the session still pending.
+      const open = passed(ref, { status: 'pending', decision: null, score: null, faceMatch: 'not_measured' })
+      const result = open.result as Record<string, unknown>
+      result.liveness = { outcome: 'failed', hold: null, passive_score: 0.8371, active_score: 0, active_abstained: null }
+      result.attempts = { liveness_used: 1, liveness_allowed: 10 }
+      const outcome = await complete(open)
+      assert.equal(outcome.status, 'failed')
+      if (outcome.status === 'failed') {
+        assert.equal(outcome.reason, 'vendor_failed')
+        assert.equal(outcome.raw.liveness, 'failed')
+        assert.equal(outcome.raw.scansUsed, 1)
+      }
+    })
+
     it('expired, rejected and review fail the attempt', async () => {
       const reason = async (r: Record<string, unknown>) => {
         const o = await complete(r)
