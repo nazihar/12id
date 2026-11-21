@@ -275,3 +275,21 @@ the phone:** the same person passes, another person fails the match, a photo fai
 - The reverse tunnel was closed. The message for Prism's team with the points still open:
   `prism/message-to-prism-2026-11-21.md` (the 2026-11-18 one is marked superseded).
 - **Not done:** the reference app (verification 4) still registers only the AWS and mock captures.
+
+## Reference demo on Prism (2026-11-21)
+- **Reference app v5** (`7d51f31`, tag `reference-app-v5`): SDK 0.5.0 with both capture add-ons (AWS and Prism) registered;
+  the manifest removes Prism's bench and dataset provider and marks the back camera not required; the app's own
+  photo FileProvider is now `PhotoFileProvider` (a subclass), so it does not collide with Prism's plain
+  `androidx.core.content.FileProvider` (the integration guide's advice, met by a real app). Local debug and release
+  builds clean; packaged manifests as intended. CI released it (`12id-demo.apk` 49.3 MB, was about 21 MB: Prism's
+  MediaPipe); `https://demo.12id.naziharitsolution.com/app` serves it; ci-reference green. The backend is
+  unchanged: it already sends the photo on file with each offer and proof request.
+- **Tenant MTB** (`24b4ee16…`, the demo backend's) switched to Prism with the owner's go-ahead, through the console
+  scope inside the platform container (a one-off script; the Prism configuration on stdin, deleted after):
+  - provider `aws-rekognition` → `prism` (UAT, client `12iD-v2`), connection test `ok`;
+  - default policy, the card definition (`f903e10d…`, required) and the `transfer` template (`98a3b898…`,
+    conditional `amount ≥ 5000`) from 90/90 to Prism's recommended **60 match / 75 liveness**, 3 attempts kept.
+  - Nothing was held for a second person.
+  - **To switch back:** provider `aws-rekognition` with `{"region":"ap-south-1","roleArn":"arn:aws:iam::329166137306:role/12id-biometric-spike-tenant","challenge":"FaceMovementAndLightChallenge","startScreen":"skip","camera":"front"}`, then the three policies back to 90/90.
+- An app older than v5 has no Prism capture: its face checks now fail with `BiometricCaptureUnavailable` until
+  the phone installs v5.
