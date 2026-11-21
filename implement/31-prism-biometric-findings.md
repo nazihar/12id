@@ -307,3 +307,19 @@ the phone:** the same person passes, another person fails the match, a photo fai
   separate id (`com.onetwoid.reference.prismtest`, a Gradle init script; installed from Downloads, since MIUI
   cancels `adb install` without its prompt). The owner signed in as a new user: no crash; the card's face check
   passed (MTB on Prism: liveness 86.65, match 94.39), and a transfer passed on the second attempt (88.14 / 89.68).
+- **Released:** Android SDK **0.5.1** (`8065f74`, tag `sdk-android-v0.5.1`; the add-on's `proguard.txt` on maven.12id.com
+  carries the Flogger rules) and the reference app **v6** on it (`e688890`, tag `reference-app-v6`; `/app` serves
+  `12id-demo.apk` 49.3 MB, `FluentLogger` kept by name in its dex; ci-reference green).
+- **The owner's phone on v6** (MTB on Prism; the demo app had disappeared from the phone before v6 was installed,
+  cause not established, so the old wallet and card were gone; signed in again):
+
+  | UTC | Check | Prism | 12iD |
+  |---|---|---|---|
+  | 10:50 | card, try 1 (`63642993…`) | liveness failed (passive 0.31, active not graded) | failed |
+  | 10:51 | card, try 2 (`33a26566…`) | liveness failed (passive 0.49) | failed |
+  | 10:52 | card, try 3 (`fc56c8ec…`) | liveness failed, `spoof_detected` (passive 0.26) | failed; check closed after 3 |
+  | 10:53 | card, a new check (`52a38de1…`) | pass, matched 0.876, score 0.8919 | passed (89.19 / 87.61), card issued |
+  | 10:54 | transfer ≥ 5000 (`8be42f65…`) | pass, matched 0.903, score 0.9091 | passed (90.91 / 90.27), approved |
+
+  No crash on v6. The three liveness failures were Prism's own decisions on a real face (one flagged as a spoof):
+  worth a line to Prism's team if it recurs.
