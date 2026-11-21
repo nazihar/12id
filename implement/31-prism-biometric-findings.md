@@ -262,3 +262,16 @@ SHA-256 matched (`prismid-sdk-4af5f57.aar` `440d5808…`).
 Prism refuses the photo on liveness before any match; rc.4's mapping (a failed scan in an open session fails the
 attempt) turns it into a clean `Failed(attemptsRemaining=2)` on the phone. **Plan §Verification 2 is complete on
 the phone:** the same person passes, another person fails the match, a photo fails liveness.
+
+## Release (2026-11-21)
+- **Platform `v0.14.0`** tagged on `32d9dcb`, the rc.4 commit; release-images re-tagged rc.4's digests
+  (`SERVICES_DIGEST sha256:83bcdc74…`, identical to `release-0.14.0-rc.4.env`). Staging keeps running `0.14.0-rc.4`,
+  the same images. Production deploys `release-0.14.0.env` and the 0.14.0 bundle; new setting
+  `BIOMETRIC_ENABLE_PRISM` (default false), no new secret, no migration.
+- **Android SDK `0.5.0`** (tag `sdk-android-v0.5.0` on `9d6b8cf`): release-sdk-android passed and published
+  `holder-sdk-android`, the AWS and mock add-ons, `holder-sdk-android-biometrics-prism` 0.5.0 and
+  `prism-sdk-android` 1.6.0-4af5f57 to maven.12id.com (all answer 200; the AAR served is byte-identical to Prism's,
+  `440d5808…`). The guide shows 0.5.0 and has "Upgrading from 0.4.x".
+- The reverse tunnel was closed. The message for Prism's team with the points still open:
+  `prism/message-to-prism-2026-11-21.md` (the 2026-11-18 one is marked superseded).
+- **Not done:** the reference app (verification 4) still registers only the AWS and mock captures.

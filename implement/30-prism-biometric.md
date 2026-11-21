@@ -1,8 +1,9 @@
 # Prism as a face-check provider (MTB theme D): plan
 
-**Status (2026-11-18):** decision 1 taken as recommended (owner, 2026-11-18). **P1–P4 built and tested locally,
-not committed or released;** staging, the phone and the release (P5) are next. Changes made while building are
-marked *(built)*. Evidence: `31-prism-biometric-findings.md`.
+**Status (2026-11-21):** **released** as platform `v0.14.0` (the rc.4 commit `32d9dcb`, rc.4's digests) and Android SDK
+`0.5.0` (`holder-sdk-android-biometrics-prism`, with `com.12id:prism-sdk-android:1.6.0-4af5f57`), after staging ran
+`0.14.0-rc.4` and the phone checks passed with Prism 1.6.0 (findings 31). Decision 1 taken as recommended (owner,
+2026-11-18). Open: the follow-ups below; the message for Prism's team is `prism/message-to-prism-2026-11-21.md`.
 
 The first version of this plan (2026-11-02) was blocked: Prism's SDK opened the session from the phone with
 the API key and the phone's own reference photo, so it could not be a security gate. Prism 1.5 removed that
