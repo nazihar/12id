@@ -91,7 +91,8 @@ platform-api ─▶ biometric-service ── token (client id + secret) ──�
 1. **Thresholds** (taken as recommended, 2026-11-18). Our default policy is 90/90 (`platform-api/src/biometric/policy.ts`). A Prism pass needs
    only a composite of 0.75 and a match of 0.50, so a tenant on Prism with our defaults would fail many people
    Prism passed. **Recommended:**
-   - the adapter declares recommended thresholds (liveness 75, match 50, Prism's own lines);
+   - the adapter declares recommended thresholds (liveness 75, match 60: Prism's face-match line since
+     19 November 2026);
    - the console shows them on the policy form and offers "Use the recommended values" when Prism is the
      provider;
    - Prism's `decision: pass` is always required too. A tenant may set stricter thresholds, never looser ones
@@ -155,7 +156,7 @@ platform-api ─▶ biometric-service ── token (client id + secret) ──�
 - Playwright: configure Prism against a fake (the mock-provider pattern), edit without retyping the secret.
 
 ### P3. Android: `com.12id:prism-sdk-android` and the add-on (~2–3 d)
-- **`com.12id:prism-sdk-android:1.5.1-9cf7c2d`** *(built: the build in the version)*: Prism's AAR republished
+- **`com.12id:prism-sdk-android:1.6.0-4af5f57`** *(built: the build in the version; 1.6.0 since 2026-11-21, findings 31)*: Prism's AAR republished
   unchanged, with a POM listing its 15 dependencies, in a Maven layout under
   `sdk-android/third_party/prism/repo` (read by `settings.gradle` for that one module). Android's build cannot
   place a local `.aar` inside a library, so the add-on depends on it by coordinates. The add-on's publish copies
@@ -195,7 +196,7 @@ platform-api ─▶ biometric-service ── token (client id + secret) ──�
 
 ### P5. Release (~½ d)
 - Platform `v0.14.0` (adapter, port, contract, console).
-- Android SDK `0.5.0`: the new add-on and `prism-sdk-android` `1.5.1-9cf7c2d`. The core SDK is unchanged: the
+- Android SDK `0.5.0`: the new add-on and `prism-sdk-android` `1.6.0-4af5f57`. The core SDK is unchanged: the
   `BiometricCapture` port already fits.
 
 ## Verification

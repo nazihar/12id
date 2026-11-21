@@ -10,7 +10,7 @@
 #
 # `@file` reads the configuration from a file, sent on stdin, so a secret stays out of the shell history
 # and the process list. The default policy uses the provider's recommended thresholds when it has them
-# (prism: 75/50), else 90/90.
+# (prism: 75/60), else 90/90.
 #
 # Leaves the tenant with the provider tested and biometrics switched on, required only where a
 # credential definition or proof template says so (the smoke sets those through its console client,

@@ -161,7 +161,7 @@ describe('prism provider', () => {
   it('declares a secret field, the recommended thresholds and the capture add-on', () => {
     const provider = createPrismProvider()
     assert.deepEqual(provider.secretKeys, ['clientSecret'])
-    assert.deepEqual(provider.recommendedThresholds, { minLivenessScore: 75, minMatchScore: 50 })
+    assert.deepEqual(provider.recommendedThresholds, { minLivenessScore: 75, minMatchScore: 60 })
     assert.deepEqual(provider.captureModule, { provider: 'prism', minVersion: 1 })
   })
 
@@ -176,7 +176,7 @@ describe('prism provider', () => {
     assert.deepEqual(schema.properties.locale!.enum, ['en', 'bn'])
     assert.ok(schema.required?.includes('clientSecret'))
     assert.ok(!schema.required?.includes('deviceBaseUrl'))
-    assert.deepEqual(entry.recommendedThresholds, { minLivenessScore: 75, minMatchScore: 50 })
+    assert.deepEqual(entry.recommendedThresholds, { minLivenessScore: 75, minMatchScore: 60 })
   })
 
   it('tests the connection with a token and a read that must answer 404, opening no session', async () => {

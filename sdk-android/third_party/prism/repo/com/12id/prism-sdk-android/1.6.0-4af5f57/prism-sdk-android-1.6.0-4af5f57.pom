@@ -1,18 +1,17 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  Prism's Android SDK (com.bankvision.sdk), build 9cf7c2d of Prism 1.5.1, republished unchanged under
-  com.12id so the 12iD Prism add-on can depend on it by coordinates (implement/30-prism-biometric.md P3).
-  The dependencies are the ones Prism's INTEGRATION.md section 1 lists for the raw AAR, plus
-  androidx.databinding:viewbinding, which the AAR needs and the list leaves out (a crash at the scan, 2026-11-18).
+  Prism's Android SDK, PrismID 3D eKYC (com.prismid.sdk), build 4af5f57 of Prism 1.6.0, republished unchanged
+  under com.12id so the 12iD Prism add-on can depend on it by coordinates (implement/30-prism-biometric.md P3).
+  The dependencies are the ones Prism's INTEGRATION.md section 1 lists for the raw AAR (viewbinding since 1.6.0).
 -->
 <project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
   <modelVersion>4.0.0</modelVersion>
   <groupId>com.12id</groupId>
   <artifactId>prism-sdk-android</artifactId>
-  <version>1.5.1-9cf7c2d</version>
+  <version>1.6.0-4af5f57</version>
   <packaging>aar</packaging>
-  <name>Prism Android SDK</name>
-  <description>Prism face verification capture SDK (com.bankvision.sdk), build 9cf7c2d of Prism 1.5.1.</description>
+  <name>PrismID 3D eKYC SDK for Android</name>
+  <description>PrismID 3D eKYC capture SDK (com.prismid.sdk), build 4af5f57 of Prism 1.6.0.</description>
   <dependencies>
     <dependency>
       <groupId>androidx.core</groupId>
@@ -98,11 +97,10 @@
       <version>1.2.0</version>
       <scope>runtime</scope>
     </dependency>
-    <!-- Not in INTEGRATION.md: the AAR is built with view binding (ActivityLivenessBinding implements androidx.viewbinding.ViewBinding). -->
     <dependency>
       <groupId>androidx.databinding</groupId>
       <artifactId>viewbinding</artifactId>
-      <version>8.13.2</version>
+      <version>8.5.2</version>
       <scope>runtime</scope>
     </dependency>
     <dependency>

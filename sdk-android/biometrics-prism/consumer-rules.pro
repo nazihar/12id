@@ -3,9 +3,9 @@
 
 # Prism's AAR ships no consumer rules (its proguard.txt is empty), so keep it and MediaPipe whole rather
 # than guess what a minified app may strip.
--keep class com.bankvision.sdk.** { *; }
-# No -dontwarn for com.bankvision.sdk: R8 must report a class the AAR needs and no dependency brings
-# (androidx.viewbinding was one, 2026-11-18).
+-keep class com.prismid.sdk.** { *; }
+# No -dontwarn for com.prismid.sdk: R8 must report a class the AAR needs and no dependency brings
+# (androidx.viewbinding was one, 2026-11-18). Prism 1.6.0 still ships an empty proguard.txt..
 -keep class com.google.mediapipe.** { *; }
 -dontwarn com.google.mediapipe.**
 

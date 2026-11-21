@@ -182,8 +182,9 @@ export function createPrismProvider(options: PrismProviderOptions = {}): Biometr
     captureModule: { provider: 'prism', minVersion: 1 },
     connectionKeys: ['baseUrl', 'clientId', 'clientSecret'],
     secretKeys: ['clientSecret'],
-    // Prism's own lines: a pass needs a composite of 0.75 and a match of 0.50 (30-prism-biometric.md decision 1).
-    recommendedThresholds: { minLivenessScore: 75, minMatchScore: 50 },
+    // Prism's face-match line since 19 November 2026: 0.60 passes, 0.50-0.60 is review (CHANGES-1.5.md). Prism's
+    // composite line is not published; 75 is ours, and Prism's own decision must be pass anyway (decision 1).
+    recommendedThresholds: { minLivenessScore: 75, minMatchScore: 60 },
 
     publicConfig(config) {
       const c = configSchema.parse(config)

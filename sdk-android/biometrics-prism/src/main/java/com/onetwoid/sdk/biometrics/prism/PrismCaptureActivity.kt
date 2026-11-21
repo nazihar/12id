@@ -6,8 +6,8 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
-import com.bankvision.sdk.BankVisionSDK
-import com.bankvision.sdk.BankVisionSession
+import com.prismid.sdk.PrismIdSDK
+import com.prismid.sdk.PrismIdSession
 import com.onetwoid.sdk.OneTwoIdException
 
 /**
@@ -25,7 +25,7 @@ internal class PrismCaptureActivity : ComponentActivity() {
     }
 
     private val scan = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        val error = PrismOutcome.of(BankVisionSDK.parseResult(result.resultCode, result.data))
+        val error = PrismOutcome.of(PrismIdSDK.parseResult(result.resultCode, result.data))
         if (error == null) complete() else fail(error)
     }
 
@@ -53,7 +53,7 @@ internal class PrismCaptureActivity : ComponentActivity() {
         launched = true
         // Prism's own intent carries the session token to Prism's activity, inside this app's process.
         // The token opens this one scan only and expires with the session (30 minutes).
-        scan.launch(BankVisionSDK.createIntent(this, BankVisionSession(request.sessionToken, request.baseUrl, request.locale ?: "en", false)))
+        scan.launch(PrismIdSDK.createIntent(this, PrismIdSession(request.sessionToken, request.baseUrl, request.locale ?: "en", false)))
     }
 
     private fun complete() {

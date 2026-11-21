@@ -157,3 +157,25 @@ sample debug build (SDK 0.5.0), reference `prism/nid-image.png` (the owner's).
   yet reasons `score_not_cleared` + `step_up_not_cleared` (scores 0.83, 0.81): inconsistent on Prism's side. The
   message for Prism's team (`prism/message-to-prism-2026-11-18.md`) was rewritten from these values only.
 - **Waiting on the owner and Prism's team** (see the plan's follow-up F10).
+
+## Prism 1.6.0 (2026-11-21)
+Prism's team sent a new build (`prism/messages.txt`, 20 November). Downloaded to `prism/portal-1.6.0/`; every
+SHA-256 matched (`prismid-sdk-4af5f57.aar` `440d5808…`).
+- **What changed (CHANGES-1.5.md):**
+  - the SDK is renamed PrismID 3D eKYC: `com.prismid.sdk`, `PrismIdSDK`, `PrismIdSession`, `PrismIdResult`; nothing
+    else in the SDK or the API changed;
+  - INTEGRATION.md now lists `androidx.databinding:viewbinding:8.5.2`; flags are documented as `{type, detail}`;
+  - **server, 19 November: the face-match lines moved.** Before, 0.50–0.70 passed the face check and then asked for
+    a step-up code: all 10 of our scans (0.55–0.70) fell there, and with no contact they stayed at `review`. Now
+    0.60 and over passes with no code, 0.50–0.60 is `review`. The docs also say a flag holds the decision only when
+    `reason_codes` has `fraud_flags_not_cleared`; none of our 10 had it. So the review came from the face-match
+    step-up, **not from `illumination_weak`**, which the 2026-11-19 analysis (and the message to Prism) blamed.
+- **Not changed, against the changelog:** the AAR's `proguard.txt` is still empty (the changelog says its consumer
+  rules name `com.prismid.sdk`); the manifest still has `LayerBenchActivity`, the dataset `FileProvider`
+  (authority now `${applicationId}.prismid.datasets`) and `android.hardware.camera` required.
+- **Our changes:** `com.12id:prism-sdk-android:1.6.0-4af5f57` (POM with viewbinding 8.5.2, 16 dependencies)
+  replaces the never-published 1.5.1-9cf7c2d; the add-on, its R8 rules, the sample's manifest removals and the
+  integration guide use the new names; Prism's recommended match threshold is 60 (was 50), its own line now.
+- **Local checks:** biometric-service 66/66, console unit 116/116 and typecheck, the add-on's tests, the sample in
+  debug and release: packaged manifests without the bench and the dataset provider, camera not required, Prism's
+  activity `com.prismid.sdk.internal.LivenessActivity`, view binding in the debug dex, no R8 missing class.

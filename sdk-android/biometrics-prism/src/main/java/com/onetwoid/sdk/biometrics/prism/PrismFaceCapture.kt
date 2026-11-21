@@ -2,7 +2,7 @@ package com.onetwoid.sdk.biometrics.prism
 
 import android.content.Intent
 import androidx.activity.ComponentActivity
-import com.bankvision.sdk.BankVisionResult
+import com.prismid.sdk.PrismIdResult
 import com.onetwoid.sdk.BiometricCapture
 import com.onetwoid.sdk.CaptureOutput
 import com.onetwoid.sdk.CaptureSession
@@ -80,11 +80,11 @@ internal class PrismRequest(
  * purpose: the phone's account of the result is never the decision.
  */
 internal object PrismOutcome {
-    fun of(result: BankVisionResult): OneTwoIdException? = when (result) {
-        is BankVisionResult.Success, is BankVisionResult.LivenessFailed -> null
-        is BankVisionResult.Cancelled -> OneTwoIdException.BiometricCancelled()
-        is BankVisionResult.Error -> OneTwoIdException.Internal("face scan failed: ${result.message}")
+    fun of(result: PrismIdResult): OneTwoIdException? = when (result) {
+        is PrismIdResult.Success, is PrismIdResult.LivenessFailed -> null
+        is PrismIdResult.Cancelled -> OneTwoIdException.BiometricCancelled()
+        is PrismIdResult.Error -> OneTwoIdException.Internal("face scan failed: ${result.message}")
         // Only Prism's `full` mode asks for a document; the platform opens `reference_match` sessions.
-        is BankVisionResult.NeedsIdUpload -> OneTwoIdException.Internal("unexpected Prism result: a document step in a reference_match session")
+        is PrismIdResult.NeedsIdUpload -> OneTwoIdException.Internal("unexpected Prism result: a document step in a reference_match session")
     }
 }

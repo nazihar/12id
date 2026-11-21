@@ -417,10 +417,10 @@ OneTwoId.registerCapture(PrismFaceCapture())
       <!-- The face scan uses the front camera; without this, Play hides the app from phones with no back camera. -->
       <uses-feature android:name="android.hardware.camera" android:required="false" tools:replace="android:required" />
       <application>
-          <activity android:name="com.bankvision.sdk.diag.LayerBenchActivity" tools:node="remove" />
+          <activity android:name="com.prismid.sdk.diag.LayerBenchActivity" tools:node="remove" />
           <provider
               android:name="androidx.core.content.FileProvider"
-              android:authorities="${applicationId}.bankvision.datasets"
+              android:authorities="${applicationId}.prismid.datasets"
               tools:node="remove" />
       </application>
   </manifest>

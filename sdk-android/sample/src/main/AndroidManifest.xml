@@ -33,10 +33,10 @@
           Prism's debugging screen and its face-frame dataset FileProvider: not for a released app
           (docs/integration.md, "Prism"). Only the app's own manifest can remove them cleanly.
         -->
-        <activity android:name="com.bankvision.sdk.diag.LayerBenchActivity" tools:node="remove" />
+        <activity android:name="com.prismid.sdk.diag.LayerBenchActivity" tools:node="remove" />
         <provider
             android:name="androidx.core.content.FileProvider"
-            android:authorities="${applicationId}.bankvision.datasets"
+            android:authorities="${applicationId}.prismid.datasets"
             tools:node="remove" />
 
         <!-- WorkManager's default initializer is fine; SyncWorker is enqueued from the push handler. -->

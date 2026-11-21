@@ -1,6 +1,6 @@
 package com.onetwoid.sdk.biometrics.prism
 
-import com.bankvision.sdk.BankVisionResult
+import com.prismid.sdk.PrismIdResult
 import com.onetwoid.sdk.OneTwoIdException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -38,14 +38,14 @@ class PrismFaceCaptureTest {
 
     @Test
     fun `a cancel is a cancel and an error is internal`() {
-        assertTrue(PrismOutcome.of(BankVisionResult.Cancelled) is OneTwoIdException.BiometricCancelled)
-        val error = PrismOutcome.of(BankVisionResult.Error("camera permission denied", null, null))
+        assertTrue(PrismOutcome.of(PrismIdResult.Cancelled) is OneTwoIdException.BiometricCancelled)
+        val error = PrismOutcome.of(PrismIdResult.Error("camera permission denied", null, null))
         assertTrue(error is OneTwoIdException.Internal)
         assertTrue(error!!.message!!.contains("camera permission denied"))
     }
 
     @Test
     fun `a document step cannot happen in reference_match`() {
-        assertTrue(PrismOutcome.of(BankVisionResult.NeedsIdUpload("s", "t", null)) is OneTwoIdException.Internal)
+        assertTrue(PrismOutcome.of(PrismIdResult.NeedsIdUpload("s", "t", null)) is OneTwoIdException.Internal)
     }
 }
