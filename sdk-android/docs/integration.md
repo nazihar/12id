@@ -34,7 +34,7 @@ dependencyResolutionManagement {
 
 // app/build.gradle.kts
 dependencies {
-    implementation("com.12id:holder-sdk-android:0.5.0")
+    implementation("com.12id:holder-sdk-android:0.5.1")
 }
 android {
     splits { abi { isEnable = true; reset(); include("arm64-v8a", "armeabi-v7a", "x86_64"); isUniversalApk = false } }  // or an App Bundle
@@ -127,6 +127,12 @@ connection succeeds. Add it to your app's network security config, scoped to tho
 
 The SDK's connections (platform API, genesis, mediator, organisations' agents) use the app's
 configuration.
+
+## Upgrading from 0.5.0
+
+0.5.1 fixes the Prism add-on in minified (R8) release builds: they crashed when Prism's camera started,
+because R8 renamed the logging library MediaPipe uses. The add-on now ships the keep rules. Use 0.5.1 with
+Prism; nothing else changes.
 
 ## Upgrading from 0.4.x
 
@@ -361,8 +367,8 @@ requests need it; the camera screen comes from a **capture add-on** for the orga
 
 ```groovy
 dependencies {
-    implementation "com.12id:holder-sdk-android:0.5.0"
-    implementation "com.12id:holder-sdk-android-biometrics-aws:0.5.0"   // AWS Rekognition Face Liveness
+    implementation "com.12id:holder-sdk-android:0.5.1"
+    implementation "com.12id:holder-sdk-android-biometrics-aws:0.5.1"   // AWS Rekognition Face Liveness
 }
 
 android {
@@ -395,7 +401,7 @@ For organisations on Prism face verification (often run on the organisation's ow
 
 ```groovy
 dependencies {
-    implementation "com.12id:holder-sdk-android-biometrics-prism:0.5.0"   // brings com.12id:prism-sdk-android
+    implementation "com.12id:holder-sdk-android-biometrics-prism:0.5.1"   // brings com.12id:prism-sdk-android
 }
 ```
 
@@ -411,7 +417,8 @@ OneTwoId.registerCapture(PrismFaceCapture())
   armeabi-v7a phones; MediaPipe has no x86_64 library, so it does not run on x86_64 emulators.
 - **Size:** about 17 MB on an arm64 release APK (MediaPipe's native library, 14 MB, and Prism's 3.3 MB face
   model).
-- **Minified builds:** the add-on brings its own R8 rules, including the `-dontwarn` lines MediaPipe needs.
+- **Minified builds:** the add-on brings its own R8 rules, including what MediaPipe needs (0.5.1 and later; 0.5.0
+  crashed in minified apps when the camera started).
 - **Three lines for your app's manifest.** Prism's SDK declares the back camera as required, a debugging
   screen, and a `FileProvider` that shares collected face frames. None belongs in a released app, and only
   the app's own manifest can remove them cleanly (a library cannot: it leaves a bare provider behind that

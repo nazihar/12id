@@ -293,3 +293,17 @@ the phone:** the same person passes, another person fails the match, a photo fai
   - **To switch back:** provider `aws-rekognition` with `{"region":"ap-south-1","roleArn":"arn:aws:iam::329166137306:role/12id-biometric-spike-tenant","challenge":"FaceMovementAndLightChallenge","startScreen":"skip","camera":"front"}`, then the three policies back to 90/90.
 - An app older than v5 has no Prism capture: its face checks now fail with `BiometricCaptureUnavailable` until
   the phone installs v5.
+
+## SDK 0.5.1: the Prism add-on in minified apps (2026-11-21)
+- **Defect in 0.5.0, found by the owner on the demo app v5** (a minified release): Prism's screen opened, but tapping
+  start crashed the app (twice in the log), and it reopened on the face-check screen. `ExceptionInInitializerError` in
+  `com.google.mediapipe.framework.Graph.<clinit>`, caused by `IllegalStateException: no caller found on the stack
+  for: vd.c`; the R8 mapping has `com.google.common.flogger.FluentLogger -> vd.c`. MediaPipe logs through Flogger,
+  which finds its caller by class name; R8 renamed it. The add-on kept `com.google.mediapipe.**` but not Flogger.
+  Our phone runs used the sample's debug build (not minified), so they missed it.
+- **Fix:** the add-on's consumer rules keep `com.google.common.flogger.**` and protobuf-lite's fields (MediaPipe's
+  task options are serialised from them by reflection).
+- **Proved on the phone before the release:** the demo app's minified release built with those rules under a
+  separate id (`com.onetwoid.reference.prismtest`, a Gradle init script; installed from Downloads, since MIUI
+  cancels `adb install` without its prompt). The owner signed in as a new user: no crash; the card's face check
+  passed (MTB on Prism: liveness 86.65, match 94.39), and a transfer passed on the second attempt (88.14 / 89.68).

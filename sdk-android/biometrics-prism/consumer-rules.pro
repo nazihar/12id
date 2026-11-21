@@ -14,3 +14,11 @@
 -dontwarn javax.lang.model.**
 -dontwarn autovalue.shaded.**
 -dontwarn com.google.auto.value.**
+
+# MediaPipe logs through Google's Flogger, which finds its caller by class name on the stack: renamed by R8,
+# it throws "no caller found on the stack" in MediaPipe's Graph.<clinit> and the app crashes when Prism's
+# camera starts (a minified release app, 2026-11-21). Keep Flogger's names, and protobuf-lite's fields, which
+# MediaPipe's task options are serialised from by reflection.
+-keep class com.google.common.flogger.** { *; }
+-dontwarn com.google.common.flogger.**
+-keepclassmembers class * extends com.google.protobuf.GeneratedMessageLite { <fields>; }
