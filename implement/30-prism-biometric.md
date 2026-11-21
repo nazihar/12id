@@ -1,8 +1,10 @@
 # Prism as a face-check provider (MTB theme D): plan
 
 **Status (2026-11-21):** **released** as platform `v0.14.0` (the rc.4 commit `32d9dcb`, rc.4's digests) and Android SDK
-`0.5.0` (`holder-sdk-android-biometrics-prism`, with `com.12id:prism-sdk-android:1.6.0-4af5f57`), after staging ran
-`0.14.0-rc.4` and the phone checks passed with Prism 1.6.0 (findings 31). Decision 1 taken as recommended (owner,
+**`0.5.1`** (`holder-sdk-android-biometrics-prism`, with `com.12id:prism-sdk-android:1.6.0-4af5f57`), after staging ran
+`0.14.0-rc.4` and the phone checks passed with Prism 1.6.0 (findings 31). SDK `0.5.0` (released the same day) crashed
+minified apps when Prism's camera started; 0.5.1 fixes its R8 rules. The reference demo runs on it (app v6), and
+staging tenant MTB uses Prism (60/75). Decision 1 taken as recommended (owner,
 2026-11-18). Open: the follow-ups below; the message for Prism's team is `prism/message-to-prism-2026-11-21.md`.
 
 The first version of this plan (2026-11-02) was blocked: Prism's SDK opened the session from the phone with
@@ -197,7 +199,7 @@ platform-api ─▶ biometric-service ── token (client id + secret) ──�
 
 ### P5. Release (~½ d)
 - Platform `v0.14.0` (adapter, port, contract, console).
-- Android SDK `0.5.0`: the new add-on and `prism-sdk-android` `1.6.0-4af5f57`. The core SDK is unchanged: the
+- Android SDK `0.5.0`: the new add-on and `prism-sdk-android` `1.6.0-4af5f57`; `0.5.1` the same day for the add-on's R8 rules. The core SDK is unchanged: the
   `BiometricCapture` port already fits.
 
 ## Verification
@@ -214,7 +216,8 @@ platform-api ─▶ biometric-service ── token (client id + secret) ──�
      biometric-service;
    - the client secret appears in no log (`docker logs`, platform-api audit).
 3. **Regression:** `smoke:biometric-credo` 30/30 (mock), the AWS phone smoke, `e2e:staging`.
-4. **Reference app:** register the Prism capture in the MTB skin and check one enrolment on the phone.
+4. **Reference app:** register the Prism capture in the MTB skin and check one enrolment on the phone. *(Done: app v6,
+   card and transfer passed on the phone, findings 31.)*
 
 ## Follow-up (not in this version)
 - **F1. One scan per Prism session, before a bank goes live.** Prism allows up to 10 scans in one session
