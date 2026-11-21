@@ -1,7 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Prism's face-check SDK declares the back camera as required; the scan uses the front one (SDK guide, "Prism"). -->
+    <uses-feature android:name="android.hardware.camera" android:required="false" tools:replace="android:required" />
 
     <!-- The backup rules keep the wallet's files out of cloud backup and device transfer: its key lives in
          this phone's Keystore, so a restored copy could not be opened. -->
@@ -29,7 +32,7 @@
 
         <!-- Lets the phone's camera app write the photo-on-file into this app's cache (Photo.kt). -->
         <provider
-            android:name="androidx.core.content.FileProvider"
+            android:name=".PhotoFileProvider"
             android:authorities="${applicationId}.files"
             android:exported="false"
             android:grantUriPermissions="true">
@@ -37,5 +40,13 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths" />
         </provider>
+
+        <!-- Prism's debugging screen and its face-frame dataset FileProvider: not for a released app (SDK guide,
+             "Prism"). Only the app's own manifest can remove them cleanly. -->
+        <activity android:name="com.prismid.sdk.diag.LayerBenchActivity" tools:node="remove" />
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.prismid.datasets"
+            tools:node="remove" />
     </application>
 </manifest>

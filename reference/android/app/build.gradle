@@ -13,7 +13,7 @@ android {
         minSdk 24
         targetSdk 36
         versionCode((project.findProperty('appVersionCode') ?: '1') as int)
-        versionName project.findProperty('appVersionName') ?: '4'
+        versionName project.findProperty('appVersionName') ?: '5'
 
         // The 12id platform the SDK talks to, and this app's own backend (reference/backend).
         buildConfigField 'String', 'PLATFORM_API_URL', "\"${project.findProperty('platformApiUrl') ?: 'https://api.12id.naziharitsolution.com'}\""
@@ -81,8 +81,10 @@ kotlin {
 dependencies {
     // The 12id wallet SDK. Its native libraries come with it.
     implementation "com.12id:holder-sdk-android:${project.property('sdkVersion')}"
-    // The camera screen for face checks, for organisations that use AWS Rekognition. Same version as the SDK.
-    implementation "com.12id:holder-sdk-android-biometrics-aws:${project.property('sdkVersion')}"
+    // The camera screens for face checks, one add-on per vendor, same version as the SDK. The organisation's
+    // console setting picks the vendor; an app includes the add-ons of the vendors its organisations use.
+    implementation "com.12id:holder-sdk-android-biometrics-aws:${project.property('sdkVersion')}"   // AWS Rekognition
+    implementation "com.12id:holder-sdk-android-biometrics-prism:${project.property('sdkVersion')}" // Prism face verification
     coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.5'
 
     implementation platform('androidx.compose:compose-bom:2025.09.01')

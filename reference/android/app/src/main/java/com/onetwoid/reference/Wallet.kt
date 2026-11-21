@@ -14,6 +14,7 @@ import com.onetwoid.sdk.OneTwoIdConfig
 import com.onetwoid.sdk.ProofRequest
 import com.onetwoid.sdk.WalletEvent
 import com.onetwoid.sdk.biometrics.aws.AwsFaceLivenessCapture
+import com.onetwoid.sdk.biometrics.prism.PrismFaceCapture
 import kotlinx.coroutines.flow.SharedFlow
 import kotlin.time.Duration.Companion.seconds
 
@@ -26,8 +27,10 @@ class Wallet(private val context: Context, private val backend: Backend) {
     private var tokenAsked = false
 
     init {
-        // The add-on that shows the camera screen of a face check. Without it, verifyFace() cannot run.
+        // The add-ons that show the camera screen of a face check, one per vendor. Without the one for the
+        // organisation's vendor, verifyFace() cannot run; the platform says which one a check needs.
         OneTwoId.registerCapture(AwsFaceLivenessCapture())
+        OneTwoId.registerCapture(PrismFaceCapture())
     }
 
     /** Offers, proof requests and results arrive here. */

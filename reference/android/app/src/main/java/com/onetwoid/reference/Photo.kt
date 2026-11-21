@@ -78,3 +78,10 @@ object Photo {
 
     private const val MAX_SIDE = 1080
 }
+
+/**
+ * The app's own FileProvider for the photo (AndroidManifest.xml), as a subclass: a library may declare the
+ * plain `androidx.core.content.FileProvider` too (Prism's SDK does), and two providers of one class
+ * collide in the manifest merger (SDK guide, "Prism").
+ */
+class PhotoFileProvider : FileProvider()
