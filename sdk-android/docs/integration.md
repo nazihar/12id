@@ -34,7 +34,7 @@ dependencyResolutionManagement {
 
 // app/build.gradle.kts
 dependencies {
-    implementation("com.12id:holder-sdk-android:0.4.0")
+    implementation("com.12id:holder-sdk-android:0.5.0")
 }
 android {
     splits { abi { isEnable = true; reset(); include("arm64-v8a", "armeabi-v7a", "x86_64"); isUniversalApk = false } }  // or an App Bundle
@@ -127,6 +127,12 @@ connection succeeds. Add it to your app's network security config, scoped to tho
 
 The SDK's connections (platform API, genesis, mediator, organisations' agents) use the app's
 configuration.
+
+## Upgrading from 0.4.x
+
+0.5.0 adds a capture add-on for Prism face verification,
+`com.12id:holder-sdk-android-biometrics-prism` (see [Prism](#prism)). The core SDK and the other add-ons are
+unchanged: nothing to change in an app that does not use Prism.
 
 ## Upgrading from 0.3.x
 
@@ -355,8 +361,8 @@ requests need it; the camera screen comes from a **capture add-on** for the orga
 
 ```groovy
 dependencies {
-    implementation "com.12id:holder-sdk-android:0.4.0"
-    implementation "com.12id:holder-sdk-android-biometrics-aws:0.4.0"   // AWS Rekognition Face Liveness
+    implementation "com.12id:holder-sdk-android:0.5.0"
+    implementation "com.12id:holder-sdk-android-biometrics-aws:0.5.0"   // AWS Rekognition Face Liveness
 }
 
 android {
