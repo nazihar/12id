@@ -224,9 +224,12 @@ platform-api ─▶ biometric-service ── token (client id + secret) ──�
   (`attempts.liveness_allowed`), with its own "scan again" screen. Our attempt limit and lock count sessions,
   so 3 attempts can mean 30 scans. Ask Prism's team for a per-session limit in `POST /verify/session` (we
   would send 1), or count Prism's `attempts.liveness_used` into ours. Until then `raw` records the count.
-- **F2. Prism on premises.** Prism's server as an installable package for an air-gapped host, its hardware
-  (GPU or not), its upgrade path, and its place in our offline kit and the theme Q rehearsal. Creating the
-  OAuth client at install time, so the bank's operators do not need Prism's own console.
+- **F2. Prism beside 12iD on premises.** Prism is a self-hostable service (owner, 2026-11-21): the bank runs it
+  beside 12iD, so no face data leaves the bank. Left to show: the two together on a bank-style host with no internet
+  (the theme Q rehearsal with Prism added: biometric-service at Prism's internal URL, phones at its public one,
+  the bank's CA), Prism's hardware needs (GPU or not) and upgrade path, and creating the OAuth client at install
+  time so the bank's operators do not need Prism's own console. MTB rows 2.12, 2.42, 4.1 and 6.30 become Have
+  once this is shown.
 - **F3. Deletion and retention.** A delete per Prism session, called from `eraseCheck`, and Prism's retention
   period for the reference photo and capture (owner: Prism's team will add these).
 - **F4. Signed callbacks.** Prism can call us when a session is decided. Not needed: we read the result when
