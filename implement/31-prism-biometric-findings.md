@@ -250,5 +250,15 @@ SHA-256 matched (`prismid-sdk-4af5f57.aar` `440d5808…`).
 - Prism's server reports build `d01ddf3` in the result (the SDK is 4af5f57).
 - The two attempts of the run before it (07:48–07:50) were both the owner (passed 78.49 and 76.78 match); that run
   was stopped and restarted.
-- **Left on the phone:** a presentation attack (a photo or screen of the owner). The lock after the last attempt
-  and cancel are provider-independent and covered by `smoke:biometric-credo` (mock) 30/30.
+- The lock after the last attempt and cancel are provider-independent and covered by `smoke:biometric-credo` (mock) 30/30.
+
+### Photo attack: `smoke:sdk-biometric-android` (prism, `ATTACK=1`) PASSED 12/12 (2026-11-21)
+| # | What | Prism session | Prism | 12iD |
+|---|---|---|---|---|
+| 1 | owner | `3dabfce8…` | passed, pass, matched 0.802, score 0.9116 | passed, credential issued |
+| 2 | **the owner's photo held to the camera** | `b0ae370f…` | liveness **failed**, flag **`spoof_detected`**, passive 0.19, active 0, match not measured; session left `pending` | **failed, `vendor_failed`, 2 attempts left**, offer pending |
+| 3 | owner | `7f08fcb6…` | passed, pass, matched 0.804, score 0.8977 | passed (89.77 / 80.37), proof verified, disclosed released |
+
+Prism refuses the photo on liveness before any match; rc.4's mapping (a failed scan in an open session fails the
+attempt) turns it into a clean `Failed(attemptsRemaining=2)` on the phone. **Plan §Verification 2 is complete on
+the phone:** the same person passes, another person fails the match, a photo fails liveness.
