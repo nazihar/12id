@@ -233,3 +233,22 @@ SHA-256 matched (`prismid-sdk-4af5f57.aar` `440d5808…`).
   biometric-service 67/67.
 - The different person never reached a face match (liveness failed first), so the "other person fails the match"
   check is still to be shown.
+
+### Staging `0.14.0-rc.4` and the phone: `smoke:sdk-biometric-android` (prism) PASSED 12/12 (2026-11-21)
+- **rc.4** (`32d9dcb`, `SERVICES_DIGEST sha256:83bcdc74…`) installed over rc.3 (rollback `infra.prev-20261121-v0140rc4`);
+  all healthy, 0/33.
+- Reference `prism/selfie.jpeg`:
+
+  | # | Who | Prism session | Prism | 12iD |
+  |---|---|---|---|---|
+  | 1 | owner | `95a89a98…` | passed, pass, matched 0.767, score 0.9432 | passed (94.32 / 76.66), credential issued |
+  | 2 | another person | `e3fa67f2…` | **rejected, reject: `different_people` 0.027**, liveness passed, `face_match_not_cleared` | **failed, `vendor_failed`, 2 attempts left**, offer still pending |
+  | 3 | owner | `f5590c79…` | passed, pass, matched 0.773, score 0.9245 | passed (92.45 / 77.32), proof verified, disclosed released |
+
+- So a live face of another person is refused on the match, and the failure reaches the app as `Failed
+  (attemptsRemaining=2)` (rc.4's fix in place; no "network unavailable").
+- Prism's server reports build `d01ddf3` in the result (the SDK is 4af5f57).
+- The two attempts of the run before it (07:48–07:50) were both the owner (passed 78.49 and 76.78 match); that run
+  was stopped and restarted.
+- **Left on the phone:** a presentation attack (a photo or screen of the owner). The lock after the last attempt
+  and cancel are provider-independent and covered by `smoke:biometric-credo` (mock) 30/30.
