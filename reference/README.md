@@ -158,16 +158,17 @@ cd android
 
 - The SDK version is one line in `android/gradle.properties` (now 0.6.0).
 - How the app looks (name, colours, labels, the action's wording) is one entry in `Skin.kt`.
+- `-PdemoAccessCode=<code>` prints the access code as a hint on the sign-in screens, for a public demo whose users are not told the code. Without it (the default) no hint is shown; the release workflow takes it from the Actions variable `DEMO_ACCESS_CODE`.
 
 ### Skins
 
 At the first launch the app asks which skin to use and keeps the answer: from then on it always opens with that skin, and "Reset this app" keeps it. To choose again, clear the app's data or reinstall it. This way a client who is shown the demo never sees the other skins.
 
-- **12iD reference** (`Skins.default`): the plain screens in `MainActivity.kt`.
-- **MTB Neo** (`Skins.mtbNeo`): a copy of MTB's own app (`MtbNeo.kt`). The log-in screen takes the User ID as the name and the password as the access code. The first log-in issues the card (with the face check where the organisation uses it). **MTB Transfer** is approved with the card, and the log-out icon ends the session but keeps the card on the phone. The account number shown is the member ID. Controls outside the two flows say "Not part of this demo".
-- **eJanata** (`Skins.janata`): a copy of Janata Bank's own app (`Janata.kt`), with the same two flows as MTB Neo. The log-in screen takes the User ID as the name and the password as the access code. The home screen's account row shows the user's name as the account title and the member ID as a 13-digit account number (`01000xxxxxxxx`). **Janata Bank Transfer** (Transfers tab) is approved with the card; the card, log-out and "Reset this app" are on the More tab.
+- **Jubilee Islami** (`Skins.jubilee`): Jubilee Islami Digital Bank's own look, designed for this demo (`Jubilee.kt`). Sign-in takes the name and the access code; the first sign-in goes on to the photo and the card (with the face check where the organisation uses it). Home shows the balance card, Send money and the other quick actions, and recent transactions; until the card is on the phone, Send money and Pay bills open a "Verify your identity" sheet. **Send money** (recent recipients, quick amounts) is approved on its own screen, then shows the result. Profile has the card, Log out and "Reset this app". The balance, transactions and recent recipients are fixed demo figures; the account number shown is the last four digits of the member ID. Controls outside the two flows say "Not part of this demo".
+- **MTB Neo** (`Skins.mtbNeo`): a copy of MTB's own app (`MtbNeo.kt`). The log-in screen takes the User ID as the name and the password as the access code. The first log-in issues the card (with the face check where the organisation uses it). **MTB Transfer**, **Other Bank Transfer** (a bank picked from a list), **MFS Transfer** (bKash, Nagad, Rocket or Upay, and a wallet number) and **Card Payment** are each approved with the card: to the backend all four are the one `transfer` action, with a `kind` detail saying which. The log-out icon ends the session but keeps the card on the phone. The account number shown is the member ID. Controls outside the two flows say "Not part of this demo".
+- **eJanata** (`Skins.janata`): a copy of Janata Bank's own app (`Janata.kt`), with the same two flows as MTB Neo. The log-in screen takes the User ID as the name and the password as the access code. The home screen's account row shows the user's name as the account title and the member ID as a 13-digit account number (`01000xxxxxxxx`). **Janata Bank Transfer**, **Other Bank Transfer** and **Mobile Wallet** (Transfers tab) are approved with the card, each one the backend's `transfer` with a `kind` detail, as in MTB Neo; the card, log-out and "Reset this app" are on the More tab.
 
-A new client is usually one more `Skin` entry with `SkinStyle.Standard`. A client's own look is a new `SkinStyle` and one file of screens. Every look uses the same `MainViewModel`, `Wallet.kt` and `Backend.kt`.
+A new client is usually one more `Skin` entry with `SkinStyle.Standard` (the plain screens in `MainActivity.kt`, coloured by the skin; no built-in skin uses them now). A client's own look is a new `SkinStyle` and one file of screens. Every look uses the same `MainViewModel`, `Wallet.kt` and `Backend.kt`.
 
 ## Checks
 

@@ -6,6 +6,8 @@
 #
 # Secrets: REFERENCE_KEYSTORE_B64 (the keystore, base64), REFERENCE_KEYSTORE_PASSWORD, and MAVEN_REPO_TOKEN
 # (Contents read/write on nazihar/12id-maven; it already publishes the SDK there).
+# Variable (not a secret: the app shows it): DEMO_ACCESS_CODE, the demo backend's access code, printed as a
+# hint on the sign-in screens. Unset, the app shows no hint.
 name: release-reference-app
 
 on:
@@ -41,13 +43,15 @@ jobs:
         env:
           KEYSTORE_B64: ${{ secrets.REFERENCE_KEYSTORE_B64 }}
           KEYSTORE_PASSWORD: ${{ secrets.REFERENCE_KEYSTORE_PASSWORD }}
+          DEMO_ACCESS_CODE: ${{ vars.DEMO_ACCESS_CODE }}
         run: |
           [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASSWORD" ] || { echo "REFERENCE_KEYSTORE_B64 and REFERENCE_KEYSTORE_PASSWORD are not set" >&2; exit 1; }
           keystore="$RUNNER_TEMP/reference.jks"
           printf '%s' "$KEYSTORE_B64" | base64 -d > "$keystore"
           n="${GITHUB_REF_NAME#reference-app-v}"
           bash ./gradlew --console=plain :app:assembleRelease \
-            -PkeystoreFile="$keystore" -PkeystorePassword="$KEYSTORE_PASSWORD" -PappVersionCode="$n" -PappVersionName="$n"
+            -PkeystoreFile="$keystore" -PkeystorePassword="$KEYSTORE_PASSWORD" -PappVersionCode="$n" -PappVersionName="$n" \
+            -PdemoAccessCode="$DEMO_ACCESS_CODE"
           rm -f "$keystore"
           mkdir -p "$RUNNER_TEMP/apk"
           cp app/build/outputs/apk/release/app-arm64-v8a-release.apk "$RUNNER_TEMP/apk/12id-demo.apk"

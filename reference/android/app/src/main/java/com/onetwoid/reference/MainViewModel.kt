@@ -53,7 +53,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val app = application as ReferenceApp
     private val backend = app.backend
     private val wallet = app.wallet
-    private val skin get() = Skins.chosen(app) ?: Skins.default
+    private val skin get() = Skins.chosen(app) ?: Skins.jubilee
 
     private val _ui = MutableStateFlow(Ui())
     val ui: StateFlow<Ui> = _ui.asStateFlow()

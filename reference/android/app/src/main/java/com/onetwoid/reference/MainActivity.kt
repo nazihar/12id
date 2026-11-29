@@ -10,7 +10,12 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -18,15 +23,23 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -43,10 +56,16 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.onetwoid.sdk.BiometricStatus
 import com.onetwoid.sdk.Credential
@@ -65,7 +84,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val skin = Skins.chosen(this)
         when (skin?.style) {
-            SkinStyle.MtbNeo -> enableEdgeToEdge()
+            // Jubilee.kt sets the status-bar icons per screen (white on the navy sign-in screen).
+            SkinStyle.MtbNeo, SkinStyle.Jubilee -> enableEdgeToEdge()
             // eJanata's status bar is dark blue (drawn in Janata.kt), so its icons are white.
             SkinStyle.Janata -> enableEdgeToEdge(statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
             else -> {}
@@ -73,41 +93,98 @@ class MainActivity : ComponentActivity() {
         setContent {
             when (skin?.style) {
                 // First launch: the skin is chosen once and kept (Skins.chosen).
-                null -> MaterialTheme { Surface(Modifier.fillMaxSize().safeDrawingPadding()) { SkinChooser { Skins.choose(this, it); recreate() } } }
+                null -> MaterialTheme { Surface(Modifier.fillMaxSize(), color = Chooser.page) { SkinChooser { Skins.choose(this, it); recreate() } } }
                 SkinStyle.Standard -> MaterialTheme(colorScheme = lightColorScheme(primary = skin.primary, onPrimary = skin.onPrimary)) {
                     Surface(Modifier.fillMaxSize().safeDrawingPadding()) { App(viewModel, skin) }
                 }
                 SkinStyle.MtbNeo -> MtbNeoApp(viewModel, skin)
                 SkinStyle.Janata -> JanataApp(viewModel, skin)
+                SkinStyle.Jubilee -> JubileeApp(viewModel, skin)
             }
         }
     }
+}
+
+/** The skin chooser's colours: 12iD's own (the logo's blue), not any bank's. */
+private object Chooser {
+    val page = Color(0xFFF4F6FA)
+    val blue = Color(0xFF004B87)
+    val ink = Color(0xFF111827)
+    val muted = Color(0xFF5B6475)
+    val line = Color(0xFFE2E6EE)
 }
 
 /** Asked once, at the first launch. To choose again, clear the app's data or reinstall it. */
 @Composable
 private fun SkinChooser(onChoose: (Skin) -> Unit) {
     var picked by remember { mutableStateOf<Skin?>(null) }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Text("Choose the demo", style = MaterialTheme.typography.headlineSmall)
-        Text("The app keeps this choice and always opens with it. To choose again, clear the app's data or reinstall it.")
-        Skins.all.forEach { skin ->
-            Card(onClick = { picked = skin }, colors = CardDefaults.cardColors(containerColor = skin.primary, contentColor = skin.onPrimary), modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(20.dp)) {
-                    Text(skin.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                    Text(skin.organisation, style = MaterialTheme.typography.bodySmall)
-                }
-            }
+    Column(
+        Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 24.dp),
+    ) {
+        Spacer(Modifier.height(24.dp))
+        Image(painterResource(R.drawable.onetwoid_logo), contentDescription = "12iD", modifier = Modifier.height(52.dp))
+        Spacer(Modifier.height(32.dp))
+        Text("Choose the demo", color = Chooser.ink, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "Pick the bank this phone will show. The app keeps this choice: to choose again, clear the app's data or reinstall it.",
+            color = Chooser.muted, fontSize = 15.sp, lineHeight = 22.sp,
+        )
+        Spacer(Modifier.height(28.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Skins.all.forEach { skin -> SkinRow(skin, onClick = { picked = skin }) }
         }
+        Spacer(Modifier.height(32.dp))
+        Text("12iD reference app · version ${BuildConfig.VERSION_NAME}", color = Chooser.muted, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
     }
     picked?.let { skin ->
         AlertDialog(
             onDismissRequest = { picked = null },
-            title = { Text("Use ${skin.name}?") },
-            text = { Text("From now on this app always opens as ${skin.name}.") },
-            confirmButton = { Button(onClick = { onChoose(skin) }) { Text("Use ${skin.name}") } },
-            dismissButton = { TextButton(onClick = { picked = null }) { Text("Back") } },
+            containerColor = Color.White,
+            icon = { SkinBadge(skin, Modifier.size(56.dp).clip(RoundedCornerShape(16.dp))) },
+            title = { Text("Use ${skin.name}?", color = Chooser.ink, fontWeight = FontWeight.Bold) },
+            text = { Text("From now on this app always opens as ${skin.name}.", color = Chooser.muted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) },
+            confirmButton = {
+                Button(onClick = { onChoose(skin) }, colors = ButtonDefaults.buttonColors(containerColor = skin.primary, contentColor = skin.onPrimary)) { Text("Use ${skin.name}") }
+            },
+            dismissButton = { TextButton(onClick = { picked = null }) { Text("Back", color = Chooser.muted) } },
         )
+    }
+}
+
+@Composable
+private fun SkinRow(skin: Skin, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(20.dp)
+    Row(
+        Modifier.fillMaxWidth().clip(shape).background(Color.White).border(1.dp, Chooser.line, shape).clickable(onClick = onClick).padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        SkinBadge(skin, Modifier.size(56.dp).clip(RoundedCornerShape(16.dp)))
+        Spacer(Modifier.width(16.dp))
+        Column(Modifier.weight(1f)) {
+            Text(skin.name, color = Chooser.ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(2.dp))
+            Text(skin.organisation, color = Chooser.muted, fontSize = 13.5.sp)
+        }
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = Chooser.muted, modifier = Modifier.size(24.dp))
+    }
+}
+
+/** Each bank's own mark; a skin without one shows its initial in its colour. */
+@Composable
+private fun SkinBadge(skin: Skin, modifier: Modifier) {
+    when (skin.style) {
+        SkinStyle.Jubilee -> JubileeBadge(modifier)
+        SkinStyle.MtbNeo -> Box(modifier.background(Color.White).border(1.dp, Chooser.line, RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
+            Image(painterResource(R.drawable.mtb_neo_logo), contentDescription = null, modifier = Modifier.size(44.dp))
+        }
+        // janata_logo.webp has a wide margin: drawn larger and cropped by the badge.
+        SkinStyle.Janata -> Box(modifier.background(Color.White).border(1.dp, Chooser.line, RoundedCornerShape(16.dp)).clipToBounds(), contentAlignment = Alignment.Center) {
+            Image(painterResource(R.drawable.janata_logo), contentDescription = null, modifier = Modifier.requiredSize(64.dp))
+        }
+        SkinStyle.Standard -> Box(modifier.background(skin.primary), contentAlignment = Alignment.Center) {
+            Text(skin.name.take(1), color = skin.onPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        }
     }
 }
 
@@ -159,6 +236,7 @@ private fun SignIn(skin: Skin, busy: Boolean, onSignIn: (String, String) -> Unit
     Text("Sign in", style = MaterialTheme.typography.headlineSmall)
     OutlinedTextField(name, { name = it }, label = { Text("Your name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
     OutlinedTextField(code, { code = it }, label = { Text("Access code") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+    demoAccessCode?.let { Text("Demo access code: $it", style = MaterialTheme.typography.bodySmall) }
     Button(enabled = !busy && name.isNotBlank() && code.isNotBlank(), onClick = { onSignIn(name, code) }, modifier = Modifier.fillMaxWidth()) {
         Text("Sign in to ${skin.organisation}")
     }

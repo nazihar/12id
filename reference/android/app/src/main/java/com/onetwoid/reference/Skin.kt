@@ -32,8 +32,11 @@ data class Skin(
 )
 
 enum class SkinStyle {
-    /** The plain screens in MainActivity.kt, coloured by the skin. */
+    /** The plain screens in MainActivity.kt, coloured by the skin. No built-in skin uses them; a new client starts from them. */
     Standard,
+
+    /** Jubilee Islami Digital Bank's own look, designed for this demo (Jubilee.kt). */
+    Jubilee,
 
     /** A copy of MTB's own app, MTB Neo (MtbNeo.kt). */
     MtbNeo,
@@ -55,23 +58,49 @@ data class ActionSkin(
 
 data class ActionField(val key: String, val label: String, val numeric: Boolean = false)
 
+/**
+ * One of a copied bank app's ways to send money (MTB Neo's MFS Transfer, eJanata's Mobile Wallet…). To the
+ * backend each is the skin's one action ([ActionSkin.type]): the same proof template and the same face-check
+ * rule on the amount. The detail "kind" (the [title]) tells them apart, in the app and on the console's
+ * Exchanges page. A field with [KindField.options] is picked from a list.
+ */
+internal data class TransferKind(val title: String, val noun: String, val toLabel: String, val fields: List<KindField>) {
+    val confirm get() = "Approve $noun"
+    val approved get() = "${noun.replaceFirstChar(Char::uppercase)} approved"
+    val declined get() = "${noun.replaceFirstChar(Char::uppercase)} not approved"
+
+    /** The details with their labels, in the form's order; the amount is written as Taka. */
+    fun rows(details: Map<String, String>): List<Pair<String, String>> =
+        fields.mapNotNull { field -> details[field.key]?.let { field.label.removeSuffix(" (BDT)") to if (field.key == "amount") taka(it) else it } }
+}
+
+internal data class KindField(val key: String, val label: String, val numeric: Boolean = false, val options: List<String> = emptyList())
+
+/** The kind the details are of; an action from before there were kinds is the first one. */
+internal fun List<TransferKind>.of(details: Map<String, String>): TransferKind = firstOrNull { it.title == details["kind"] } ?: first()
+
+internal val amountField = KindField("amount", "Amount (BDT)", numeric = true)
+internal val otherBanks = listOf("BRAC Bank", "City Bank", "Dutch-Bangla Bank", "Eastern Bank", "Islami Bank Bangladesh", "Sonali Bank")
+internal val mobileWallets = listOf("bKash", "Nagad", "Rocket", "Upay")
+
 object Skins {
-    val default = Skin(
-        id = "default",
-        name = "12iD reference",
-        style = SkinStyle.Standard,
-        organisation = "Acme Bank",
-        tagline = "Approve with your phone, not with a code",
-        primary = Color(0xFF1F3A5F),
+    val jubilee = Skin(
+        id = "jubilee",
+        name = "Jubilee Islami",
+        style = SkinStyle.Jubilee,
+        organisation = "Jubilee Islami Digital Bank",
+        tagline = "Digital Bank",
+        primary = Color(0xFF2160E0),
         onPrimary = Color.White,
-        ink = Color(0xFF1B1B1F),
+        ink = Color(0xFF0E1B33),
+        font = R.font.plus_jakarta_sans_regular,
         cardTitle = "Verified customer",
         attributeLabels = linkedMapOf("fullName" to "Name", "memberId" to "Customer ID", "level" to "KYC level"),
         action = ActionSkin(
             type = "transfer",
             button = "Send money",
             title = "Send money",
-            fields = listOf(ActionField("amount", "Amount (BDT)", numeric = true), ActionField("payee", "To")),
+            fields = listOf(ActionField("payee", "Beneficiary account", numeric = true), ActionField("amount", "Amount (BDT)", numeric = true)),
             confirm = "Approve transfer",
             approved = "Transfer approved",
             declined = "Transfer not approved",
@@ -124,7 +153,7 @@ object Skins {
         ),
     )
 
-    val all = listOf(default, mtbNeo, janata)
+    val all = listOf(jubilee, mtbNeo, janata)
 
     /**
      * The skin is chosen once, at the first launch, and kept: a client who is shown the demo never sees
@@ -140,6 +169,15 @@ object Skins {
 
     private fun prefs(context: Context) = context.getSharedPreferences("skin", Context.MODE_PRIVATE)
 }
+
+/** The result icon of a transfer that was not approved, in the copied skins (MtbNeo.kt, Janata.kt). */
+internal val DECLINED_GREY = Color(0xFF6B7280)
+
+/** Shown on every skin's photo screen: a usable photo on file makes the later face checks pass. */
+internal val photoTips = listOf("Look straight at the camera", "Stand in good light", "Take off sunglasses or a cap")
+
+/** The demo's access code to show on the sign-in screens; null in a build without one (build.gradle, demoAccessCode). */
+internal val demoAccessCode: String? get() = BuildConfig.DEMO_ACCESS_CODE.ifBlank { null }
 
 /** The action's details with the skin's labels; the amount is written as Taka. */
 internal fun detailRows(skin: Skin, details: Map<String, String>): List<Pair<String, String>> =

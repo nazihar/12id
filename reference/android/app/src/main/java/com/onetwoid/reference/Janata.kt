@@ -37,12 +37,15 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.AccountBalance
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -165,6 +168,14 @@ fun JanataApp(viewModel: MainViewModel, skin: Skin) {
         }
     }
 
+    // Which of the transfers the form is for; the waiting, approval and result screens read it from the details.
+    var transferTitle by rememberSaveable { mutableStateOf(jbTransfers.first().title) }
+    val transfer = jbTransfers.first { it.title == transferTitle }
+    val startTransfer: (TransferKind) -> Unit = { kind ->
+        transferTitle = kind.title
+        if (ui.card != null) viewModel.openActionForm() else viewModel.setUp()
+    }
+
     MaterialTheme(colorScheme = lightColorScheme(primary = Ej.blue, onPrimary = Color.White, background = Color.White, surface = Color.White), typography = roboto()) {
         Column(Modifier.fillMaxSize().background(Color.White)) {
             // The app draws under the status bar (MainActivity); eJanata's is a darker blue than its bar.
@@ -174,8 +185,8 @@ fun JanataApp(viewModel: MainViewModel, skin: Skin) {
                     Screen.SignIn -> Login(ui, viewModel::signIn, notInDemo)
                     is Screen.Working -> Working(screen.message)
                     Screen.Photo -> PhotoOnFile(skin, ui, viewModel::submitPhoto)
-                    Screen.Home -> Home(skin, ui, viewModel, notInDemo)
-                    Screen.ActionForm -> TransferForm(skin, ui, viewModel::startAction, viewModel::backHome)
+                    Screen.Home -> Home(skin, ui, viewModel, startTransfer, notInDemo)
+                    Screen.ActionForm -> TransferForm(transfer, ui, viewModel::startAction, viewModel::backHome)
                     is Screen.ActionWaiting -> TransferWaiting(skin, ui, screen, viewModel::backHome)
                     is Screen.ActionDone -> TransferDone(skin, ui, screen, viewModel::backHome)
                 }
@@ -217,6 +228,7 @@ private fun Login(ui: Ui, onSignIn: (String, String) -> Unit, notInDemo: () -> U
                     LineField(userId, { userId = it }, "Enter User ID")
                     Spacer(Modifier.height(13.dp))
                     LineField(password, { password = it }, "Enter Password", hidden = true)
+                    demoAccessCode?.let { Text("Demo: any User ID, password $it", color = Ej.muted, fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp)) }
                     ui.error?.let { Text(it, color = Ej.error, fontSize = 14.sp, modifier = Modifier.padding(top = 10.dp)) }
                     Spacer(Modifier.height(16.dp))
                     // eJanata's Login button is solid blue even with empty fields; it does nothing until both are filled.
@@ -395,7 +407,14 @@ private fun PhotoOnFile(skin: Skin, ui: Ui, onPhoto: (ByteArray) -> Unit) {
             Spacer(Modifier.height(20.dp))
             Text("${skin.organisation} keeps a photo of each customer. Before important steps it checks that the person holding this phone is you, by comparing your face with that photo.", color = Ej.ink, fontSize = 15.sp)
             Spacer(Modifier.height(12.dp))
-            Text("Take a clear photo of your face, looking at the camera.", color = Ej.ink, fontSize = 15.sp)
+            Text("Take a clear photo of your face:", color = Ej.ink, fontSize = 15.sp)
+            photoTips.forEach { tip ->
+                Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.Check, null, tint = Ej.blue, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Text(tip, color = Ej.ink, fontSize = 15.sp)
+                }
+            }
             (problem ?: ui.error)?.let { Text(it, color = Ej.error, fontSize = 14.sp, modifier = Modifier.padding(top = 12.dp)) }
             Spacer(Modifier.height(24.dp))
             BlueButton("Take my photo", enabled = !ui.busy, onClick = { problem = null; takePhoto() }, modifier = Modifier.align(Alignment.CenterHorizontally), busy = ui.busy)
@@ -456,9 +475,8 @@ private fun Facts(rows: List<Pair<String, String>>) {
 // ---- Home (eJanata's own home screen): Accounts, Transfers, More ----
 
 @Composable
-private fun Home(skin: Skin, ui: Ui, viewModel: MainViewModel, notInDemo: () -> Unit) {
+private fun Home(skin: Skin, ui: Ui, viewModel: MainViewModel, onTransfer: (TransferKind) -> Unit, notInDemo: () -> Unit) {
     var tab by rememberSaveable { mutableStateOf(0) }
-    val transfer = { if (ui.card != null) viewModel.openActionForm() else viewModel.setUp() }
     Column(Modifier.fillMaxSize().background(Ej.page)) {
         AppBar {
             Spacer(Modifier.width(60.dp))
@@ -471,7 +489,7 @@ private fun Home(skin: Skin, ui: Ui, viewModel: MainViewModel, notInDemo: () -> 
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (tab) {
                 0 -> AccountsTab(skin, ui, viewModel, notInDemo)
-                1 -> TransfersTab(skin, ui, transfer, notInDemo)
+                1 -> TransfersTab(ui, onTransfer, notInDemo)
                 else -> MoreTab(skin, ui, viewModel)
             }
         }
@@ -555,15 +573,27 @@ private fun ErrorNote(message: String, modifier: Modifier = Modifier) {
     Text(message, color = Ej.error, fontSize = 14.sp, modifier = modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Ej.errorBackground).padding(12.dp))
 }
 
-/** The transfer types. Only a transfer to a Janata Bank account is part of the demo. */
+/** eJanata's ways to send money (TransferKind, Skin.kt). */
+private val jbTransfer = TransferKind("Janata Bank Transfer", "transfer", "Transfer to", listOf(KindField("payee", "Beneficiary account", numeric = true), amountField))
+private val jbOtherBank = TransferKind(
+    "Other Bank Transfer", "transfer", "Transfer to",
+    listOf(KindField("bank", "Bank", options = otherBanks), KindField("payee", "Beneficiary account", numeric = true), amountField),
+)
+private val jbMobileWallet = TransferKind(
+    "Mobile Wallet", "transfer", "Send to",
+    listOf(KindField("provider", "Mobile wallet", options = mobileWallets), KindField("payee", "Wallet number", numeric = true), amountField),
+)
+private val jbTransfers = listOf(jbTransfer, jbOtherBank, jbMobileWallet)
+
+/** The transfer types. A transfer between the customer's own accounts is not part of the demo (it has one account). */
 @Composable
-private fun TransfersTab(skin: Skin, ui: Ui, onTransfer: () -> Unit, notInDemo: () -> Unit) {
+private fun TransfersTab(ui: Ui, onTransfer: (TransferKind) -> Unit, notInDemo: () -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         GreyBar("Fund Transfer")
-        ListRow(skin.action.button, "To another Janata Bank account", onTransfer)
+        ListRow(jbTransfer.title, "To another Janata Bank account") { onTransfer(jbTransfer) }
         ListRow("Own Account Transfer", "Between your own accounts", notInDemo)
-        ListRow("Other Bank Transfer", "BEFTN, NPSB or RTGS", notInDemo)
-        ListRow("Mobile Wallet", "Send to a mobile wallet", notInDemo)
+        ListRow(jbOtherBank.title, "BEFTN, NPSB or RTGS") { onTransfer(jbOtherBank) }
+        ListRow(jbMobileWallet.title, "Send to a mobile wallet") { onTransfer(jbMobileWallet) }
         ui.error?.let { ErrorNote(it, Modifier.padding(16.dp)) }
     }
 }
@@ -668,24 +698,46 @@ private fun InnerScreen(title: String, onBack: (() -> Unit)?, content: @Composab
 }
 
 @Composable
-private fun TransferForm(skin: Skin, ui: Ui, onStart: (Map<String, String>) -> Unit, onBack: () -> Unit) {
-    val values = remember { mutableStateMapOf<String, String>() }
-    val ready = !ui.busy && skin.action.fields.all { !values[it.key].isNullOrBlank() }
-    InnerScreen(skin.action.title, onBack) {
+private fun TransferForm(transfer: TransferKind, ui: Ui, onStart: (Map<String, String>) -> Unit, onBack: () -> Unit) {
+    val values = remember(transfer) { mutableStateMapOf<String, String>() }
+    val ready = !ui.busy && transfer.fields.all { !values[it.key].isNullOrBlank() }
+    InnerScreen(transfer.title, onBack) {
         Text("From account", color = Ej.muted, fontSize = 14.sp)
         FromAccount(ui.user)
-        Text("Transfer to", color = Ej.muted, fontSize = 14.sp)
+        Text(transfer.toLabel, color = Ej.muted, fontSize = 14.sp)
         WhiteCard {
             Spacer(Modifier.height(8.dp))
-            skin.action.fields.forEach { field ->
+            transfer.fields.forEach { field ->
                 Spacer(Modifier.height(8.dp))
-                LineField(values[field.key].orEmpty(), { values[field.key] = it }, field.label, numeric = field.numeric)
+                if (field.options.isNotEmpty()) LinePick(values[field.key], { values[field.key] = it }, field.label, field.options)
+                else LineField(values[field.key].orEmpty(), { values[field.key] = it }, field.label, numeric = field.numeric)
             }
             Spacer(Modifier.height(22.dp))
         }
         ui.error?.let { ErrorNote(it) }
         Spacer(Modifier.height(8.dp))
-        BlueButton("Next", enabled = ready, onClick = { onStart(values.toMap()) }, modifier = Modifier.fillMaxWidth(), busy = ui.busy)
+        BlueButton("Next", enabled = ready, onClick = { onStart(values.toMap() + ("kind" to transfer.title)) }, modifier = Modifier.fillMaxWidth(), busy = ui.busy)
+    }
+}
+
+/** A line field that opens a list to choose from (the bank, the mobile wallet). */
+@Composable
+private fun LinePick(value: String?, onPick: (String) -> Unit, hint: String, options: List<String>) {
+    var open by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth()) {
+        Box {
+            Row(Modifier.fillMaxWidth().height(44.dp).clickable { open = true }, verticalAlignment = Alignment.CenterVertically) {
+                Text(value ?: hint, fontSize = 18.sp, color = if (value != null) Color.Black else Ej.hint, modifier = Modifier.weight(1f))
+                Icon(Icons.Filled.ArrowDropDown, null, tint = Ej.muted, modifier = Modifier.size(28.dp))
+            }
+            DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = Color.White) {
+                options.forEach { option ->
+                    DropdownMenuItem(text = { Text(option, fontSize = 16.sp, color = Ej.ink) }, onClick = { onPick(option); open = false })
+                }
+            }
+        }
+        Spacer(Modifier.height(5.dp))
+        HorizontalDivider(thickness = 1.dp, color = Ej.underline)
     }
 }
 
@@ -699,8 +751,8 @@ private fun FromAccount(user: Backend.User?) {
 
 @Composable
 private fun TransferWaiting(skin: Skin, ui: Ui, screen: Screen.ActionWaiting, onCancel: () -> Unit) {
-    InnerScreen(skin.action.title, null) {
-        Facts(detailRows(skin, screen.details))
+    InnerScreen(jbTransfers.of(screen.details).title, null) {
+        Facts(jbTransfers.of(screen.details).rows(screen.details))
         Spacer(Modifier.height(12.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
             CircularProgressIndicator(Modifier.size(24.dp), color = Ej.blue, strokeWidth = 2.5.dp)
@@ -715,14 +767,11 @@ private fun TransferWaiting(skin: Skin, ui: Ui, screen: Screen.ActionWaiting, on
 @Composable
 private fun ApprovalSheet(skin: Skin, details: Map<String, String>, request: ProofRequest, ui: Ui, onApprove: () -> Unit, onDecline: () -> Unit) {
     val faceCheck = request.biometric?.status == BiometricStatus.Pending
-    val shared = request.shared(skin)
-    val proven = request.proven(skin)
+    // It is the bank's own app: what the bank sees of its own customer's card needs no mention here.
     JanataDialog {
         Icon(Icons.Outlined.VerifiedUser, null, tint = Ej.blue, modifier = Modifier.size(40.dp))
-        Text(skin.action.confirm, color = Ej.blue, fontSize = 20.sp, fontWeight = FontWeight.Medium)
-        Facts(detailRows(skin, details))
-        if (shared.isNotEmpty()) Text("${skin.organisation} will see: ${shared.joinToString()}.", color = Ej.ink, fontSize = 14.sp)
-        if (proven.isNotEmpty()) Text("Proven without being shown: ${proven.joinToString()}.", color = Ej.ink, fontSize = 14.sp)
+        Text(jbTransfers.of(details).confirm, color = Ej.blue, fontSize = 20.sp, fontWeight = FontWeight.Medium)
+        Facts(jbTransfers.of(details).rows(details))
         if (faceCheck) FaceNote(skin, request.biometric?.attemptsRemaining)
         ui.error?.let { Text(it, color = Ej.error, fontSize = 14.sp) }
         BlueButton(if (faceCheck) "Check my face and approve" else "Approve", enabled = !ui.busy, onClick = onApprove, modifier = Modifier.fillMaxWidth(), busy = ui.busy)
@@ -732,24 +781,22 @@ private fun ApprovalSheet(skin: Skin, details: Map<String, String>, request: Pro
 
 @Composable
 private fun TransferDone(skin: Skin, ui: Ui, screen: Screen.ActionDone, onDone: () -> Unit) {
-    InnerScreen(skin.action.title, onDone) {
+    val transfer = jbTransfers.of(screen.details)
+    InnerScreen(transfer.title, onDone) {
         Spacer(Modifier.height(12.dp))
         Box(
-            Modifier.align(Alignment.CenterHorizontally).size(76.dp).clip(CircleShape).background(if (screen.approved) Ej.blue else Color(0xFFE57373)),
+            // Not approved is grey, not red: declining is the customer's choice, not an error.
+            Modifier.align(Alignment.CenterHorizontally).size(76.dp).clip(CircleShape).background(if (screen.approved) Ej.blue else DECLINED_GREY),
             contentAlignment = Alignment.Center,
         ) {
             Icon(if (screen.approved) Icons.Rounded.Check else Icons.Rounded.Close, null, tint = Color.White, modifier = Modifier.size(44.dp))
         }
         Text(
-            if (screen.approved) skin.action.approved else skin.action.declined,
-            color = if (screen.approved) Ej.ink else Ej.error, fontSize = 20.sp, fontWeight = FontWeight.Medium,
+            if (screen.approved) transfer.approved else transfer.declined,
+            color = Ej.ink, fontSize = 20.sp, fontWeight = FontWeight.Medium,
             textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(),
         )
-        Facts(detailRows(skin, screen.details))
-        if (screen.approved && screen.shared.isNotEmpty()) {
-            Text("${skin.organisation} received:", color = Ej.muted, fontSize = 14.sp)
-            Facts(screen.shared.map { (name, value) -> (skin.attributeLabels[name] ?: name) to value })
-        }
+        Facts(transfer.rows(screen.details))
         ui.error?.let { ErrorNote(it) }
         Spacer(Modifier.height(8.dp))
         BlueButton("Done", enabled = true, onClick = onDone, modifier = Modifier.fillMaxWidth())
