@@ -72,7 +72,7 @@ test('staging: Prism provider, masked secret, recommended thresholds, edit witho
   const providerLine = page.locator('p', { hasText: 'clientSecret=' })
   await expect(providerLine).toContainText('Provider prism')
   await expect(providerLine).toContainText(/clientSecret=••••[0-9a-f]{4}/)
-  await expect(page.getByText('Minimum match 60, minimum liveness 75', { exact: false })).toBeVisible()
+  await expect(page.getByText('Minimum match 70, minimum liveness 75', { exact: false })).toBeVisible()
 
   // Owner: the portal's Biometrics page.
   const ownerContext = await browser.newContext({ baseURL: url })
@@ -94,14 +94,14 @@ test('staging: Prism provider, masked secret, recommended thresholds, edit witho
 
   // The policy form: Prism's recommended values, offered again once a value differs.
   const recommended = owner.getByTestId('recommended-thresholds')
-  await expect(recommended).toContainText('face match 60, liveness 75')
+  await expect(recommended).toContainText('face match 70, liveness 75')
   const useRecommended = recommended.getByRole('button', { name: 'Use the recommended values' })
   await expect(useRecommended).toHaveCount(0)
   const minMatch = owner.getByLabel('Minimum face match (0–100)')
-  await minMatch.fill('70')
+  await minMatch.fill('80')
   await expect(useRecommended).toBeVisible()
   await useRecommended.click()
-  await expect(minMatch).toHaveValue('60')
+  await expect(minMatch).toHaveValue('70')
   await expect(useRecommended).toHaveCount(0)
 
   // Edit an option without the secret: the secret is a password input, empty; the test status stays.

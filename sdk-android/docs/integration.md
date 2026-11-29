@@ -34,7 +34,7 @@ dependencyResolutionManagement {
 
 // app/build.gradle.kts
 dependencies {
-    implementation("com.12id:holder-sdk-android:0.5.1")
+    implementation("com.12id:holder-sdk-android:0.6.0")
 }
 android {
     splits { abi { isEnable = true; reset(); include("arm64-v8a", "armeabi-v7a", "x86_64"); isUniversalApk = false } }  // or an App Bundle
@@ -127,6 +127,18 @@ connection succeeds. Add it to your app's network security config, scoped to tho
 
 The SDK's connections (platform API, genesis, mediator, organisations' agents) use the app's
 configuration.
+
+## Upgrading from 0.5.x
+
+0.6.0 moves the Prism add-on to Prism's SDK 0.8.0 (`com.12id:prism-sdk-android:0.8.0-c400cc3`; Prism
+restarted its numbering after 1.7.0, so 0.8.0 is the newer one). Prism's screens no longer show a product
+name, guide the customer with live hints, and send the face frames while the scan runs, so the answer comes
+sooner. They can take your app's colours: `PrismFaceCapture(PrismFaceTheme(...))` (see [Prism](#prism)). Nothing
+else changes, and nothing to change in an app that does not use Prism.
+
+- **Keep Prism's library at the add-on's version.** Do not declare `com.12id:prism-sdk-android` yourself. The
+  add-on 0.6.0 does not run on Prism 1.6.0, and Gradle ranks `1.6.0-…` above `0.8.0-…`: a direct
+  dependency on 1.6.0 would win and the scan would crash.
 
 ## Upgrading from 0.5.0
 
@@ -367,8 +379,8 @@ requests need it; the camera screen comes from a **capture add-on** for the orga
 
 ```groovy
 dependencies {
-    implementation "com.12id:holder-sdk-android:0.5.1"
-    implementation "com.12id:holder-sdk-android-biometrics-aws:0.5.1"   // AWS Rekognition Face Liveness
+    implementation "com.12id:holder-sdk-android:0.6.0"
+    implementation "com.12id:holder-sdk-android-biometrics-aws:0.6.0"   // AWS Rekognition Face Liveness
 }
 
 android {
@@ -401,13 +413,22 @@ For organisations on Prism face verification (often run on the organisation's ow
 
 ```groovy
 dependencies {
-    implementation "com.12id:holder-sdk-android-biometrics-prism:0.5.1"   // brings com.12id:prism-sdk-android
+    implementation "com.12id:holder-sdk-android-biometrics-prism:0.6.0"   // brings com.12id:prism-sdk-android
 }
 ```
 
 ```kotlin
 OneTwoId.registerCapture(PrismFaceCapture())
 ```
+
+- **Your app's look (0.6.0 and later).** Prism's screens carry no product name. Pass your colours, and a font if
+  you have one; any value left out keeps Prism's own. `theme` can also be set later, for example when the user
+  picks a look; each scan uses the theme set when it starts.
+
+  ```kotlin
+  val prism = PrismFaceCapture(PrismFaceTheme(primary = 0xFF0A8A78.toInt(), onPrimary = Color.WHITE, font = R.font.brand))
+  OneTwoId.registerCapture(prism)
+  ```
 
 - **The platform opens each Prism session** with the organisation's reference photo and gives the add-on
   only a session token for that one scan and Prism's address. Your app holds no Prism credential and never
@@ -417,6 +438,10 @@ OneTwoId.registerCapture(PrismFaceCapture())
   armeabi-v7a phones; MediaPipe has no x86_64 library, so it does not run on x86_64 emulators.
 - **Size:** about 17 MB on an arm64 release APK (MediaPipe's native library, 14 MB, and Prism's 3.3 MB face
   model).
+- **Network:** the frames go to Prism during the scan, about 1 MB a second for the 10 seconds or so it lasts.
+  If the connection drops, they are sent at the end and the customer does not scan again.
+- **Blue-light filters** (Night Light, Eye comfort shield, Reading mode) weaken the colour flash Prism uses,
+  and no app can turn them off. If scans fail on one phone only, ask about them first.
 - **Minified builds:** the add-on brings its own R8 rules, including what MediaPipe needs (0.5.1 and later; 0.5.0
   crashed in minified apps when the camera started).
 - **Three lines for your app's manifest.** Prism's SDK declares the back camera as required, a debugging

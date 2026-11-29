@@ -45,6 +45,27 @@ class PrismFaceCaptureTest {
     }
 
     @Test
+    fun `the theme reaches Prism field by field, and an unset one keeps Prism's`() {
+        val prism = PrismFaceTheme(primary = 0xFF0A8A78.toInt(), onPrimary = -1, text = 0xFF111111.toInt(), cornerRadiusDp = 8f, font = 42).toPrism()
+        assertEquals(0xFF0A8A78.toInt(), prism.primary)
+        assertEquals(-1, prism.onPrimary)
+        assertEquals(0xFF111111.toInt(), prism.textPrimary)
+        assertEquals(8f, prism.cornerRadiusDp)
+        assertEquals(42, prism.fontRes)
+        assertNull(prism.background)
+        assertNull(prism.error)
+        assertEquals(com.prismid.sdk.PrismIdTheme(), PrismFaceTheme().toPrism())
+    }
+
+    @Test
+    fun `the theme can change between scans`() {
+        val capture = PrismFaceCapture()
+        assertNull(capture.theme)
+        capture.theme = PrismFaceTheme(primary = 1)
+        assertEquals(1, capture.theme!!.primary)
+    }
+
+    @Test
     fun `a document step cannot happen in reference_match`() {
         assertTrue(PrismOutcome.of(PrismIdResult.NeedsIdUpload("s", "t", null)) is OneTwoIdException.Internal)
     }

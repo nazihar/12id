@@ -161,7 +161,7 @@ describe('prism provider', () => {
   it('declares a secret field, the recommended thresholds and the capture add-on', () => {
     const provider = createPrismProvider()
     assert.deepEqual(provider.secretKeys, ['clientSecret'])
-    assert.deepEqual(provider.recommendedThresholds, { minLivenessScore: 75, minMatchScore: 60 })
+    assert.deepEqual(provider.recommendedThresholds, { minLivenessScore: 75, minMatchScore: 70 })
     assert.deepEqual(provider.captureModule, { provider: 'prism', minVersion: 1 })
   })
 
@@ -176,7 +176,7 @@ describe('prism provider', () => {
     assert.deepEqual(schema.properties.locale!.enum, ['en', 'bn'])
     assert.ok(schema.required?.includes('clientSecret'))
     assert.ok(!schema.required?.includes('deviceBaseUrl'))
-    assert.deepEqual(entry.recommendedThresholds, { minLivenessScore: 75, minMatchScore: 60 })
+    assert.deepEqual(entry.recommendedThresholds, { minLivenessScore: 75, minMatchScore: 70 })
   })
 
   it('tests the connection with a token and a read that must answer 404, opening no session', async () => {
@@ -257,7 +257,25 @@ describe('prism provider', () => {
       assert.equal(outcome.probeImage, undefined)
       assert.equal(outcome.raw.scansUsed, 2)
       assert.equal(outcome.raw.decision, 'pass')
+      assert.equal(outcome.raw.testMode, false)
       assert.ok(!JSON.stringify(outcome.raw).includes(ref), 'raw does not repeat user_ref')
+    })
+
+    it('a session of a credential in Prism’s test mode never passes, wherever the flag is', async () => {
+      const inResult = passed(ref)
+      ;(inResult.result as Record<string, unknown>).test_mode = true
+      for (const answer of [inResult, { ...passed(ref), test_mode: true }]) {
+        const outcome = await complete(answer)
+        assert.equal(outcome.status, 'failed')
+        if (outcome.status === 'failed') {
+          assert.equal(outcome.reason, 'vendor_failed')
+          assert.equal(outcome.raw.testMode, true)
+          assert.equal(outcome.raw.decision, 'pass')
+        }
+      }
+      const off = { ...passed(ref), test_mode: false }
+      ;(off.result as Record<string, unknown>).test_mode = false
+      assert.equal((await complete(off)).status, 'ready')
     })
 
     it('pending and processing are not finished', async () => {

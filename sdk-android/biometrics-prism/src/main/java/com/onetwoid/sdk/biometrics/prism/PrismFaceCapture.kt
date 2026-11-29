@@ -23,8 +23,14 @@ import java.util.concurrent.ConcurrentHashMap
  * only the session token and Prism's address. The scan goes straight to Prism; the platform then reads
  * the result from Prism itself, so this returns nothing and what Prism's SDK reports on the phone is
  * not used.
+ *
+ * Prism's screens carry no product name. To give them your app's colours, pass a [PrismFaceTheme], or
+ * set [theme] later (for example when the user picks a look); each scan uses the theme set when it starts.
  */
-public class PrismFaceCapture : BiometricCapture {
+public class PrismFaceCapture @JvmOverloads constructor(
+    /** The colours of the next scans; null keeps Prism's own. */
+    @Volatile public var theme: PrismFaceTheme? = null,
+) : BiometricCapture {
     override val provider: String = "prism"
     override val version: Int = 1
 
@@ -33,7 +39,7 @@ public class PrismFaceCapture : BiometricCapture {
         val id = UUID.randomUUID().toString()
         val done = CompletableDeferred<Unit>()
         // Kept in memory: our own intent carries only this id, never the session token.
-        pending[id] = Pending(request, done)
+        pending[id] = Pending(request, theme, done)
         try {
             activity.startActivity(Intent(activity, PrismCaptureActivity::class.java).putExtra(PrismCaptureActivity.EXTRA_REQUEST, id))
             done.await()
@@ -43,7 +49,7 @@ public class PrismFaceCapture : BiometricCapture {
         return CaptureOutput("{}")
     }
 
-    internal class Pending(val request: PrismRequest, val done: CompletableDeferred<Unit>)
+    internal class Pending(val request: PrismRequest, val theme: PrismFaceTheme?, val done: CompletableDeferred<Unit>)
 
     internal companion object {
         val pending = ConcurrentHashMap<String, Pending>()

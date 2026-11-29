@@ -7,7 +7,9 @@
  * and check that it is the session we opened (`user_ref`, mode).
  *
  * Prism's own decision must be `pass`; the check's thresholds then apply on top (owner decision 1).
- * `review` is not a pass: a scan Prism holds for a person fails the attempt.
+ * `review` is not a pass: a scan Prism holds for a person fails the attempt. Neither is a session opened by a
+ * credential Prism has put in test mode (`test_mode`, since 21 November 2026): Prism says it is never a real
+ * customer's verification.
  */
 import { createHash, randomUUID } from 'node:crypto'
 import { isIP } from 'node:net'
@@ -90,10 +92,12 @@ const resultResponse = z.object({
   decision: z.string().nullish(),
   score: z.number().nullish(),
   mode: z.string().nullish(),
+  test_mode: z.boolean().nullish(),
   fraud_flags: codes,
   result: z
     .object({
       user_ref: z.string().nullish(),
+      test_mode: z.boolean().nullish(),
       mode: z.string().nullish(),
       liveness: z.object({ outcome: z.string().nullish(), hold: z.unknown(), passive_score: z.number().nullish(), active_score: z.number().nullish() }).partial().nullish(),
       face_match: z.object({ outcome: z.string().nullish(), similarity: z.number().nullish() }).partial().nullish(),
@@ -182,9 +186,10 @@ export function createPrismProvider(options: PrismProviderOptions = {}): Biometr
     captureModule: { provider: 'prism', minVersion: 1 },
     connectionKeys: ['baseUrl', 'clientId', 'clientSecret'],
     secretKeys: ['clientSecret'],
-    // Prism's face-match line since 19 November 2026: 0.60 passes, 0.50-0.60 is review (CHANGES-1.5.md). Prism's
-    // composite line is not published; 75 is ours, and Prism's own decision must be pass anyway (decision 1).
-    recommendedThresholds: { minLivenessScore: 75, minMatchScore: 60 },
+    // Prism's face-match line since 28 November 2026: 0.70 passes, 0.30-0.70 is review (CHANGES-1.5.md), so a lower
+    // match threshold never applies. Prism's composite line is not published; 75 is ours, and Prism's own decision
+    // must be pass anyway (decision 1).
+    recommendedThresholds: { minLivenessScore: 75, minMatchScore: 70 },
 
     publicConfig(config) {
       const c = configSchema.parse(config)
@@ -243,6 +248,7 @@ export function createPrismProvider(options: PrismProviderOptions = {}): Biometr
       if (!parsed.success) throw new ProviderError('vendor_error', 'reading the result: Prism answered in an unexpected shape')
       const r = parsed.data
       const doc = r.result ?? undefined
+      const testMode = r.test_mode === true || doc?.test_mode === true
 
       const raw: Record<string, unknown> = {
         status: r.status,
@@ -260,6 +266,7 @@ export function createPrismProvider(options: PrismProviderOptions = {}): Biometr
         scansUsed: doc?.attempts?.liveness_used ?? null,
         scansAllowed: doc?.attempts?.liveness_allowed ?? null,
         build: doc?.build ?? null,
+        testMode,
       }
 
       if (r.status === 'pending' || r.status === 'processing') {
@@ -279,6 +286,7 @@ export function createPrismProvider(options: PrismProviderOptions = {}): Biometr
         return { status: 'failed', reason: 'vendor_failed', raw: { ...raw, note: 'the Prism session does not belong to this attempt', userRefMatches: doc?.user_ref === expectedRef, mode: mode ?? null } }
       }
 
+      if (testMode) return { status: 'failed', reason: 'vendor_failed', raw: { ...raw, note: 'a session of a Prism credential in test mode is never a customer’s verification' } }
       if (r.status !== 'passed' || r.decision !== 'pass') return { status: 'failed', reason: 'vendor_failed', raw }
       if (typeof r.score !== 'number') return { status: 'failed', reason: 'vendor_failed', raw: { ...raw, note: 'a pass without a score' } }
 

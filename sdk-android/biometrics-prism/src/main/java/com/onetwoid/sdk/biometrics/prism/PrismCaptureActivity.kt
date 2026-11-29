@@ -11,9 +11,10 @@ import com.prismid.sdk.PrismIdSession
 import com.onetwoid.sdk.OneTwoIdException
 
 /**
- * A screenless trampoline for one [PrismFaceCapture.capture] call: asks for the camera (Prism's SDK
- * needs it granted before launch), starts Prism's scan with the session token, and completes the
- * caller's deferred with the outcome. Not exported.
+ * A screenless trampoline for one [PrismFaceCapture.capture] call: asks for the camera, starts Prism's
+ * scan with the session token, and completes the caller's deferred with the outcome. Not exported.
+ * Prism 0.8.0 would ask for the camera itself; asking first keeps a refusal a plain cancel, as with the
+ * AWS add-on, and Prism then goes straight to the camera.
  */
 internal class PrismCaptureActivity : ComponentActivity() {
     private var pending: PrismFaceCapture.Pending? = null
@@ -49,11 +50,13 @@ internal class PrismCaptureActivity : ComponentActivity() {
     }
 
     private fun launchScan() {
-        val request = pending!!.request
+        val pending = pending!!
+        val request = pending.request
         launched = true
         // Prism's own intent carries the session token to Prism's activity, inside this app's process.
         // The token opens this one scan only and expires with the session (30 minutes).
-        scan.launch(PrismIdSDK.createIntent(this, PrismIdSession(request.sessionToken, request.baseUrl, request.locale ?: "en", false)))
+        val session = PrismIdSession(request.sessionToken, request.baseUrl, request.locale ?: "en", false, theme = pending.theme?.toPrism())
+        scan.launch(PrismIdSDK.createIntent(this, session))
     }
 
     private fun complete() {

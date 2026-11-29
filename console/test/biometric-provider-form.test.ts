@@ -24,7 +24,7 @@ const prism = providerForm({
   displayName: 'Prism face verification',
   configSchema: prismSchema,
   captureModule: { provider: 'prism', minVersion: 1 },
-  recommendedThresholds: { minLivenessScore: 75, minMatchScore: 60 },
+  recommendedThresholds: { minLivenessScore: 75, minMatchScore: 70 },
 })
 
 const aws = providerForm({
@@ -49,7 +49,7 @@ describe('providerForm', () => {
   })
 
   it('passes the recommended thresholds through, null when the provider has none', () => {
-    expect(prism.recommendedThresholds).toEqual({ minLivenessScore: 75, minMatchScore: 60 })
+    expect(prism.recommendedThresholds).toEqual({ minLivenessScore: 75, minMatchScore: 70 })
     expect(aws.recommendedThresholds).toBeNull()
   })
 })

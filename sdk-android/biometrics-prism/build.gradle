@@ -9,9 +9,9 @@ plugins {
     id 'maven-publish'
 }
 
-/** Prism 1.6.0 (PrismID 3D eKYC), build 4af5f57; the SHA-256 from Prism's own SHA256SUMS (third_party/prism). */
-def prismSdkVersion = '1.6.0-4af5f57'
-def prismAarSha256 = '440d58081a9b35fdefd158b62585ff60894627b465ec1650e642c5528b359bc2'
+/** Prism 0.8.0 (PrismID 3D eKYC; the release after 1.7.0), build c400cc3; the SHA-256 from Prism's own SHA256SUMS (third_party/prism). */
+def prismSdkVersion = '0.8.0-c400cc3'
+def prismAarSha256 = '3a8e19686fdcd93d58498d0769353965bb5cd33eeed66c06a367a880fb5c2d66'
 
 android {
     namespace 'com.onetwoid.sdk.biometrics.prism'
