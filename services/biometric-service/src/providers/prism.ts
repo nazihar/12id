@@ -7,9 +7,10 @@
  * and check that it is the session we opened (`user_ref`, mode).
  *
  * Prism's own decision must be `pass`; the check's thresholds then apply on top (owner decision 1).
- * `review` is not a pass: a scan Prism holds for a person fails the attempt. Neither is a session opened by a
- * credential Prism has put in test mode (`test_mode`, since 21 November 2026): Prism says it is never a real
- * customer's verification.
+ * `review` is not a pass: a scan Prism holds for a person fails the attempt. A session of a credential Prism
+ * has put in test mode (`test_mode`, since 21 November 2026) is decided as any other and recorded as such
+ * (`testMode` in the result): Prism offers test mode only for closed tests, never where real customers are
+ * verified, and staging's client is in it (owner, 2026-11-29).
  */
 import { createHash, randomUUID } from 'node:crypto'
 import { isIP } from 'node:net'
@@ -286,7 +287,6 @@ export function createPrismProvider(options: PrismProviderOptions = {}): Biometr
         return { status: 'failed', reason: 'vendor_failed', raw: { ...raw, note: 'the Prism session does not belong to this attempt', userRefMatches: doc?.user_ref === expectedRef, mode: mode ?? null } }
       }
 
-      if (testMode) return { status: 'failed', reason: 'vendor_failed', raw: { ...raw, note: 'a session of a Prism credential in test mode is never a customer’s verification' } }
       if (r.status !== 'passed' || r.decision !== 'pass') return { status: 'failed', reason: 'vendor_failed', raw }
       if (typeof r.score !== 'number') return { status: 'failed', reason: 'vendor_failed', raw: { ...raw, note: 'a pass without a score' } }
 

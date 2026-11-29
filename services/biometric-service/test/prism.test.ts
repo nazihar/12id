@@ -261,21 +261,17 @@ describe('prism provider', () => {
       assert.ok(!JSON.stringify(outcome.raw).includes(ref), 'raw does not repeat user_ref')
     })
 
-    it('a session of a credential in Prism’s test mode never passes, wherever the flag is', async () => {
+    it('a session of a credential in Prism’s test mode is decided as any other and recorded, wherever the flag is', async () => {
       const inResult = passed(ref)
       ;(inResult.result as Record<string, unknown>).test_mode = true
       for (const answer of [inResult, { ...passed(ref), test_mode: true }]) {
         const outcome = await complete(answer)
-        assert.equal(outcome.status, 'failed')
-        if (outcome.status === 'failed') {
-          assert.equal(outcome.reason, 'vendor_failed')
-          assert.equal(outcome.raw.testMode, true)
-          assert.equal(outcome.raw.decision, 'pass')
-        }
+        assert.equal(outcome.status, 'ready')
+        if (outcome.status === 'ready') assert.equal(outcome.raw.testMode, true)
       }
-      const off = { ...passed(ref), test_mode: false }
-      ;(off.result as Record<string, unknown>).test_mode = false
-      assert.equal((await complete(off)).status, 'ready')
+      const failed = await complete({ ...passed(ref, { status: 'rejected', decision: 'reject' }), test_mode: true })
+      assert.equal(failed.status, 'failed')
+      if (failed.status === 'failed') assert.equal(failed.raw.testMode, true)
     })
 
     it('pending and processing are not finished', async () => {
