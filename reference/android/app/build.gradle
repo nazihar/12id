@@ -13,7 +13,7 @@ android {
         minSdk 24
         targetSdk 36
         versionCode((project.findProperty('appVersionCode') ?: '1') as int)
-        versionName project.findProperty('appVersionName') ?: '6'
+        versionName project.findProperty('appVersionName') ?: '7'
 
         // The 12id platform the SDK talks to, and this app's own backend (reference/backend).
         buildConfigField 'String', 'PLATFORM_API_URL', "\"${project.findProperty('platformApiUrl') ?: 'https://api.12id.naziharitsolution.com'}\""

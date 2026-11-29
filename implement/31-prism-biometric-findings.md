@@ -323,3 +323,61 @@ the phone:** the same person passes, another person fails the match, a photo fai
 
   No crash on v6. The three liveness failures were Prism's own decisions on a real face (one flagged as a spoof):
   worth a line to Prism's team if it recurs.
+
+## Prism 0.8.0 (build `c400cc3`): platform 0.14.1, SDK 0.6.0 (2026-11-28/29)
+**Prism's release** (downloads page, 28 Nov; copies with checksums verified in `prism/portal-c400cc3/`):
+1.7.0 sends the frames during the scan (same endpoints; falls back to the end upload); 0.8.0, the release after
+1.7.0 (Prism restarted its numbering), has unbranded screens with `PrismIdTheme`, live hints, a light meter, the
+camera permission asked by the SDK, Bangla for `bn` and `bn-BD`. Server: the face-match pass line moved to
+**0.70** (0.30–0.70 is review) on 28 Nov, and results carry `test_mode` (a credential in Prism's test mode).
+
+**Checked against our build before changing anything:** manifest and `proguard.txt` unchanged; no library the
+POM lacks (material and vectordrawable come through it); `PrismIdSession` and `PrismIdConfig` gained two
+constructor parameters, so source compiles unchanged but a 0.5.x add-on cannot run the new AAR (rebuild
+required); our result parser ignores unknown fields.
+
+**Changes** (`f957ebf`, `dcae9ba`):
+- `com.12id:prism-sdk-android:0.8.0-c400cc3`, byte-identical (`3a8e1968…c2d66`). Gradle ranks it below
+  `1.6.0-4af5f57`; the add-on pins it exactly, and the guide says not to declare it directly.
+- Add-on: `PrismFaceTheme` (Prism's nine colours, corner radius, font) as `PrismFaceCapture(theme)` or the
+  `theme` property, read when each scan starts. SDK **0.6.0**.
+- `release-sdk-android`: the "never replace a published Prism version" guard now lets `maven-metadata.xml`
+  change (proved on a throwaway repository: a metadata change passes, a replaced AAR is refused).
+- biometric-service: recommended match **70**. rc.1 refused `test_mode` sessions; the first phone scan showed
+  **staging's client `12iD-v2` is in Prism's test mode** (a Prism pass, match 0.81, refused only for it), so the
+  owner chose record only: rc.2 keeps `testMode` in the attempt's raw result and decides as before.
+- Tests: biometric-service 68/68 (with the database), console form test, add-on 7/7, sample debug and minified
+  release with the new AAR, reference app release against the local 0.6.0 (resolved `0.8.0-c400cc3`).
+
+**Staging:** backup `20261129T054410Z`; `0.14.1-rc.1` then `0.14.1-rc.2` installed (rollback trees
+`infra.prev-20261129-v0141rc1`/`rc2`), all healthy, `check-inspect-clean` 0/33. Stored thresholds of 60 raised
+to 70 through the console scope: prism-check default; MTB default, card definition `f903e10d…`, `transaction`
+template (all 200, nothing held). Console `e2e:staging` **5/5** including `staging-prism.spec` (recommended 70).
+The Credo smokes were not run: the only server change is in the Prism adapter.
+
+**Phone** (Xiaomi 2109119DI, sample debug with SDK 0.6.0, uploads as `android-sdk/0.8.0`; Prism server build
+`4c5b557`; every session `testMode: true`; reference `prism/selfie.jpeg`):
+
+| UTC | Who | Prism | score | match | passive | 12iD |
+|---|---|---|---|---|---|---|
+| 06:10 | owner | pass | 0.892 | 0.810 | 0.81 | refused for test mode (rc.1) |
+| 06:40 | owner | **review** `score_not_cleared` | 0.804 | 0.778 | 0.58 | failed (run stopped) |
+| 06:42 | owner | pass | 0.923 | 0.787 | 0.89 | passed, credential issued |
+| 06:44 | other person | liveness failed (pending) | | not measured | 0.95 | failed, 2 left |
+| 06:45 | owner | pass | 0.891 | 0.767 | 0.80 | passed, proof verified |
+| 06:47 | owner | **review** `score_not_cleared` | 0.793 | 0.806 | 0.55 | failed (run stopped) |
+| 06:49 | owner | pass | 0.960 | 0.783 | 0.98 | passed, credential issued |
+| 06:50 | **photo on a screen** | liveness failed: `spoof_detected`, `depth_flat` | | not measured | 0.05 | failed, 2 left |
+| 06:51 | owner | pass | 0.930 | 0.757 | 0.91 | passed, proof verified |
+
+- `smoke:sdk-biometric-android` (prism) **PASSED 12/12** (06:42–06:45) and with `ATTACK=1` **PASSED 12/12**
+  (06:49–06:51). The other person failed on liveness this time, not the match (21 Nov: `different_people` 0.03).
+- Prism's own "Let's try that again" screen held the other person's scan until it was closed (F1).
+- **Demo app with the MTB Neo skin** (debug, id suffix `.themetest`, beside the owner's v6): Prism's screens carry
+  MTB's teal and the Outfit font, no Prism name; the capture and processing screens stay dark with light text
+  (Prism's capture look). The card's check: review 0.847 (match 0.944, passive 0.69), review 0.753 (match 0.952,
+  passive 0.45), then pass 0.871 (match 0.942, passive 0.75): card issued on the third and last attempt.
+- **Finding for Prism (F10):** 4 of the owner's 10 genuine scans were held for review, each on the composite
+  score with passive liveness 0.45–0.69 while the face matched (0.78–0.95); the line lies between 0.85 and 0.87.
+  With no step-up (we send no contact) a held scan fails the attempt; with 3 attempts a genuine customer can be
+  locked. Every genuine scan was also flagged `illumination_weak`. Message: `prism/message-to-prism-2026-11-29.md`.

@@ -166,7 +166,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      */
     private suspend fun faceCheck(activity: ComponentActivity, exchangeId: String): Boolean {
         val outcome = try {
-            wallet.verifyFace(activity, exchangeId)
+            wallet.verifyFace(activity, exchangeId, skin)
         } catch (e: OneTwoIdException.BiometricCancelled) {
             _ui.update { it.copy(error = "The face check was not finished.") }
             return false

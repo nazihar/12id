@@ -1,6 +1,7 @@
 package com.onetwoid.reference
 
 import android.content.Context
+import androidx.annotation.FontRes
 import androidx.compose.ui.graphics.Color
 import java.text.NumberFormat
 import java.util.Locale
@@ -19,6 +20,10 @@ data class Skin(
     val tagline: String,
     val primary: Color,
     val onPrimary: Color,
+    /** Body text; with [primary], [onPrimary] and [font] it also colours the face-check screens (Wallet.verifyFace). */
+    val ink: Color,
+    /** The skin's own font, if it has one. */
+    @FontRes val font: Int? = null,
     /** What the credential is called in this app. */
     val cardTitle: String,
     /** Credential attribute → the label shown on the card, in this order. Attributes not listed are not shown. */
@@ -59,6 +64,7 @@ object Skins {
         tagline = "Approve with your phone, not with a code",
         primary = Color(0xFF1F3A5F),
         onPrimary = Color.White,
+        ink = Color(0xFF1B1B1F),
         cardTitle = "Verified customer",
         attributeLabels = linkedMapOf("fullName" to "Name", "memberId" to "Customer ID", "level" to "KYC level"),
         action = ActionSkin(
@@ -80,6 +86,8 @@ object Skins {
         tagline = "MTB Neo",
         primary = Color(0xFF0A8A78),
         onPrimary = Color.White,
+        ink = Color(0xFF2E2E2E),
+        font = R.font.outfit_regular,
         cardTitle = "MTB Neo verified customer",
         attributeLabels = linkedMapOf("fullName" to "Name", "memberId" to "Customer ID", "level" to "KYC level"),
         action = ActionSkin(
@@ -101,6 +109,8 @@ object Skins {
         tagline = "Digital Banking For Janata",
         primary = Color(0xFF0099CC),
         onPrimary = Color.White,
+        ink = Color(0xFF1C1C1C),
+        font = R.font.roboto_regular,
         cardTitle = "eJanata verified customer",
         attributeLabels = linkedMapOf("fullName" to "Name", "memberId" to "Customer ID", "level" to "KYC level"),
         action = ActionSkin(

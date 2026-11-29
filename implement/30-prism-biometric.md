@@ -1,5 +1,12 @@
 # Prism as a face-check provider (MTB theme D): plan
 
+**Update (2026-11-29): Prism 0.8.0** (build `c400cc3`; Prism restarted its numbering after 1.7.0): platform **`v0.14.1`**
+(recommended match 70, Prism's own line since 28 November; `test_mode` recorded, not refused, owner) and Android SDK
+**`0.6.0`** (`com.12id:prism-sdk-android:0.8.0-c400cc3`, `PrismFaceTheme` for the app's colours), after both phone
+smokes passed 12/12 on staging `0.14.1-rc.2` (findings 31, "Prism 0.8.0"). Staging tenants prism-check and MTB at
+70/75. Reference app v7 passes each skin's colours and font to Prism. New for F10: 4 of the owner's 10 genuine scans
+on 2026-11-29 were held for review on Prism's passive liveness.
+
 **Status (2026-11-21):** **released** as platform `v0.14.0` (the rc.4 commit `32d9dcb`, rc.4's digests) and Android SDK
 **`0.5.1`** (`holder-sdk-android-biometrics-prism`, with `com.12id:prism-sdk-android:1.6.0-4af5f57`), after staging ran
 `0.14.0-rc.4` and the phone checks passed with Prism 1.6.0 (findings 31). SDK `0.5.0` (released the same day) crashed
