@@ -5,7 +5,10 @@ Prism's capture SDK, PrismID 3D eKYC (`com.prismid.sdk`; `com.bankvision.sdk` be
 build cannot put a local `.aar` inside a library, and a raw AAR carries no dependency list; the POM here
 lists the 16 runtime dependencies from Prism's `INTEGRATION.md` §1 (view binding since 1.6.0).
 
-- Version `0.8.0-c400cc3` (SDK 0.6.0 onward): Prism 0.8.0, build `c400cc3` (Prism's downloads page, 2026-11-28).
+- Version `0.8.2-34ccec0` (SDK 0.6.1 onward): Prism 0.8.2, build `34ccec0` (Prism's downloads page, 2026-12-08),
+  checked against `SHA256SUMS.prism-0.8.2` (`0b2c6b05…f72c38`). Public API identical to 0.8.0 (javap); manifest
+  and dependencies unchanged.
+- Version `0.8.0-c400cc3` (SDK 0.6.0): Prism 0.8.0, build `c400cc3` (Prism's downloads page, 2026-11-28).
   Prism restarted its numbering after 1.7.0, so 0.8.0 is newer than 1.6.0 although Gradle ranks it lower;
   the add-on pins it exactly. `SHA256SUMS.prism-0.8.0` is Prism's own checksum list; the AAR here is
   byte-identical (`3a8e1968…c2d66`). `biometrics-prism` checks it before every build (`verifyPrismAar`).

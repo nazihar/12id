@@ -381,3 +381,44 @@ The Credo smokes were not run: the only server change is in the Prism adapter.
   score with passive liveness 0.45–0.69 while the face matched (0.78–0.95); the line lies between 0.85 and 0.87.
   With no step-up (we send no contact) a held scan fails the attempt; with 3 attempts a genuine customer can be
   locked. Every genuine scan was also flagged `illumination_weak`. Message: `prism/message-to-prism-2026-11-29.md`.
+
+## Prism 0.8.2 (build `34ccec0`): SDK 0.6.1 (2026-12-08)
+**Prism's release** (downloads page, 8 Dec; Prism's team asked us to move from 0.8.0; copies with checksums verified
+in `prism/portal-34ccec0/`): 0.8.1 makes each head move a requirement (a position not reached within 4 s ends the
+step; reason `moves_not_followed_on_device`, another scan asked for, never a pass), holds the scan while sunglasses or
+a hat are seen (continuing anyway goes to review, `face_covered_on_device`) and plays the moves in the session's order;
+on 29 Nov sessions were cut to **3** liveness scans for 12iD (was 10); 0.8.2 reads the blink against the customer's own
+eye and coaches a shallow one. Only the AAR and `CHANGES-1.5.md` changed; `INTEGRATION.md` and the server documents
+are identical.
+
+**Checked against our build before changing anything:** public API identical to 0.8.0 (`javap -public` of every
+`com.prismid.sdk` class, no difference); manifest unchanged; only internal classes and strings added; string
+`bv_move_blink` removed (we never overrode it). The adapter keeps unknown reasons and flags as data and decides on
+`status`/`decision`, and one Prism session is one 12iD attempt, so the server needs no change.
+
+**Changes:** `com.12id:prism-sdk-android:0.8.2-34ccec0`, byte-identical (`0b2c6b05…f72c38`; 0.8.0 kept); the add-on
+pins it with that SHA-256; SDK **0.6.1**; guide "Upgrading from 0.6.0". Add-on tests 7/7; sample debug and minified
+release build against it.
+
+**Phone** (Xiaomi 2109119DI, sample debug with SDK 0.6.1, staging `0.14.1-rc.2`, tenant prism-check, reference
+`prism/selfie.jpeg`, Prism server build `f033d58`, every session `testMode: true`):
+
+| Run | # | Who | Prism | scans | match | passive | 12iD |
+|---|---|---|---|---|---|---|---|
+| smoke | 1 | owner | pass 0.962 | 1 | 0.734 | 0.99 | passed, credential issued |
+| smoke | 2 | other person | liveness failed (pending): `moves_not_followed_on_device`/`_on_server`, `depth_flat` | 1 | not measured | 1.00 | failed, 2 left |
+| smoke | 3 | owner | pass 0.962 | 2 | 0.717 | 0.99 | passed, proof verified |
+| attack, try 2 | 1 | owner | **rejected**: `moves_not_followed_on_device`/`_on_server` | 3 of 3 | not measured | 1.00 | failed (run stopped) |
+| attack, try 3 | 1 | owner | pass 0.908 | 2 | 0.785 | 0.85 | finished after the smoke's 3-min wait |
+| attack | 1 | owner | pass | 1 | 0.804 | 0.87 | passed, credential issued |
+| attack | 2 | **photo on another screen** | liveness failed: `spoof_detected`, `depth_flat` (+ moves flags) | 1 | not measured | 0.15 | failed, 2 left |
+| attack | 3 | owner | pass | 2 | 0.798 | 0.97 | passed, proof verified |
+
+- `smoke:sdk-biometric-android` (prism) **PASSED 12/12** (09:24–09:28 UTC) and with `ATTACK=1` **PASSED 12/12**
+  (09:54–09:56). The first attack try lost the phone's USB connection; the third switched the test phone to another
+  app during the scan. With Prism ≥ 0.8.1 run the smoke with `FACE_TIMEOUT_MS=360000`: retries inside Prism's
+  session outlast the 3-minute default.
+- **Finding for Prism (F11):** of the owner's 6 genuine attempts, 3 needed a second scan inside Prism's session and 1
+  was rejected after all 3 scans for `moves_not_followed`. Prism counts its 3 scans inside one 12iD attempt, so this
+  does not use 12iD attempts by itself, but a rejected session fails the attempt. `illumination_weak` no longer on
+  every genuine scan (3 of 5 passes).

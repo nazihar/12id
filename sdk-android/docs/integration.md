@@ -34,7 +34,7 @@ dependencyResolutionManagement {
 
 // app/build.gradle.kts
 dependencies {
-    implementation("com.12id:holder-sdk-android:0.6.0")
+    implementation("com.12id:holder-sdk-android:0.6.1")
 }
 android {
     splits { abi { isEnable = true; reset(); include("arm64-v8a", "armeabi-v7a", "x86_64"); isUniversalApk = false } }  // or an App Bundle
@@ -127,6 +127,20 @@ connection succeeds. Add it to your app's network security config, scoped to tho
 
 The SDK's connections (platform API, genesis, mediator, organisations' agents) use the app's
 configuration.
+
+## Upgrading from 0.6.0
+
+0.6.1 moves the Prism add-on to Prism's SDK 0.8.2 (`com.12id:prism-sdk-android:0.8.2-34ccec0`). The add-on's
+code and Prism's API are unchanged; only the scan behaves differently:
+
+- The customer must make each head move the arrows ask for; a scan that does not follow them is asked again,
+  never passed.
+- Sunglasses or a hat hold the scan before it starts. After 10 seconds the customer may continue anyway, and
+  that scan is held for review (it fails the attempt, as any held scan does).
+- The blink is read against the customer's own eye, and a shallow blink is coached ("Close your eyes fully").
+- Prism's string `bv_move_blink` is gone. If your app overrode it, drop the override.
+
+Nothing to change in an app that does not use Prism.
 
 ## Upgrading from 0.5.x
 
@@ -379,8 +393,8 @@ requests need it; the camera screen comes from a **capture add-on** for the orga
 
 ```groovy
 dependencies {
-    implementation "com.12id:holder-sdk-android:0.6.0"
-    implementation "com.12id:holder-sdk-android-biometrics-aws:0.6.0"   // AWS Rekognition Face Liveness
+    implementation "com.12id:holder-sdk-android:0.6.1"
+    implementation "com.12id:holder-sdk-android-biometrics-aws:0.6.1"   // AWS Rekognition Face Liveness
 }
 
 android {
@@ -413,7 +427,7 @@ For organisations on Prism face verification (often run on the organisation's ow
 
 ```groovy
 dependencies {
-    implementation "com.12id:holder-sdk-android-biometrics-prism:0.6.0"   // brings com.12id:prism-sdk-android
+    implementation "com.12id:holder-sdk-android-biometrics-prism:0.6.1"   // brings com.12id:prism-sdk-android
 }
 ```
 

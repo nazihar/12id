@@ -1,5 +1,11 @@
 # Prism as a face-check provider (MTB theme D): plan
 
+**Update (2026-12-08): Prism 0.8.2** (build `34ccec0`, at Prism's request): Android SDK **`0.6.1`**
+(`com.12id:prism-sdk-android:0.8.2-34ccec0`), no code change and no platform change (Prism's public API is identical;
+its new reasons and the 3 scans per session need nothing from the adapter). Both phone smokes passed 12/12 on staging
+`0.14.1-rc.2` (findings 31, "Prism 0.8.2"). New for Prism: its 0.8.1 "follow the moves" rule refused or retried
+genuine scans (F11).
+
 **Update (2026-11-29): Prism 0.8.0** (build `c400cc3`; Prism restarted its numbering after 1.7.0): platform **`v0.14.1`**
 (recommended match 70, Prism's own line since 28 November; `test_mode` recorded, not refused, owner) and Android SDK
 **`0.6.0`** (`com.12id:prism-sdk-android:0.8.0-c400cc3`, `PrismFaceTheme` for the app's colours), after both phone
@@ -259,6 +265,10 @@ platform-api ─▶ biometric-service ── token (client id + secret) ──�
   (the session list is in `prism/message-to-prism-2026-11-18.md`), and (b) for a session option that decides pass or reject without a step-up.
   Also to F9: the AAR needs `androidx.databinding:viewbinding`, missing from INTEGRATION.md, and flags arrive as
   `{type, detail}`, not the strings the documents show.
+- **F11. Prism's "follow the moves" rule on genuine scans** (Prism 0.8.1, staging, 2026-12-08). Of the owner's 6
+  genuine attempts on the Xiaomi, 3 needed a second scan inside Prism's session and 1 was rejected after all 3
+  scans for `moves_not_followed_on_device` (implement/31, "Prism 0.8.2"). Ask Prism's team to look at those
+  sessions and whether the 4 s per position suits customers who turn slowly.
 
 ## Size
 About 1.5 weeks for one engineer: P1 2 d, P2 1 d, P3 2–3 d, P4 ½ d, staging, phone and release 2 d.
