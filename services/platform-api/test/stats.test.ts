@@ -102,7 +102,7 @@ describe('dashboard stats', { skip: db ? false : 'no test database' }, () => {
     assert.ok(stats.webhook.lastDeliveredAt)
     assert.ok(stats.webhook.lastFailureAt)
     // k5 is stuck (offer-sent, 2 days old); k6 is fresh. p3 is fresh; Globex's p4 is another tenant's.
-    assert.deepEqual(stats.attention, { stuckCredentials: 1, stuckProofs: 0, deadDeliveries: 1, expiringCredentials: 1, expiredCredentials: 1, revokedCredentials: 0, suspendedCredentials: 0, walletsNeverConnected: 1 })
+    assert.deepEqual(stats.attention, { stuckCredentials: 1, stuckProofs: 0, deadDeliveries: 1, expiringCredentials: 1, expiredCredentials: 1, revokedCredentials: 0, suspendedCredentials: 0, walletsNeverConnected: 1, pendingIssuance: 0 })
   })
 
   it('returns exactly `days` series points, oldest first, with zero days present', async () => {

@@ -52,6 +52,8 @@ interface ApprovalsBodyProps {
   actions: ApprovalsActions
   /** Everything this page shows is refreshed after an action. */
   invalidateKey: QueryKey
+  /** The organization's Credentials tab (implement/36): offers that wait before they are sent. Absent: no such tab. */
+  credentials?: React.ReactNode
 }
 
 const WHO: Record<ApprovalsScope, { title: string; description: string; people: string }> = {
@@ -79,11 +81,11 @@ const SECRET_TEXT = {
 
 const column = createColumnHelper<DataTableFeatures, ChangeRequestRow>()
 
-export function ApprovalsBody({ scope, overview, data, search, onSearch, fetching, actions, invalidateKey }: ApprovalsBodyProps) {
+export function ApprovalsBody({ scope, overview, data, search, onSearch, fetching, actions, invalidateKey, credentials }: ApprovalsBodyProps) {
   const queryClient = useQueryClient()
   const [viewing, setViewing] = useState<ChangeRequestRow | null>(null)
   const [secret, setSecret] = useState<AppliedResult['secret']>(null)
-  const tab: ApprovalTab = search.tab ?? 'waiting'
+  const tab: ApprovalTab = search.tab === 'credentials' && !credentials ? 'waiting' : (search.tab ?? 'waiting')
   // A decided or applied request changes what other pages show (a webhook, a period, the members), and
   // those pages cache what they read: everything is read again, not only this page's lists.
   const refresh = async () => {
@@ -202,20 +204,25 @@ export function ApprovalsBody({ scope, overview, data, search, onSearch, fetchin
       <RequirementCard scope={scope} overview={overview} setRequired={actions.setRequired} onChanged={refresh} />
 
       <section className="space-y-3">
-        <Tabs value={tab} onValueChange={(next) => onSearch({ tab: next === 'waiting' ? undefined : 'history', page: undefined })}>
+        <Tabs value={tab} onValueChange={(next) => onSearch({ tab: next === 'waiting' ? undefined : (next as ApprovalTab), page: undefined, q: undefined, status: undefined, definition: undefined })}>
           <TabsList>
             <TabsTrigger value="waiting">Waiting</TabsTrigger>
             <TabsTrigger value="history">History</TabsTrigger>
+            {credentials && <TabsTrigger value="credentials">Credentials</TabsTrigger>}
           </TabsList>
         </Tabs>
-        <DataTable
-          columns={columns}
-          data={data.items}
-          paging={{ page: data.page, pageSize: data.pageSize, total: data.total, onChange: (next) => onSearch({ page: next.page && next.page > 1 ? next.page : undefined, pageSize: next.pageSize }) }}
-          emptyMessage={tab === 'waiting' ? 'Nothing is waiting for a second person.' : 'No request has been decided yet.'}
-          testId="change-requests"
-          fetching={fetching}
-        />
+        {tab === 'credentials' ? (
+          credentials
+        ) : (
+          <DataTable
+            columns={columns}
+            data={data.items}
+            paging={{ page: data.page, pageSize: data.pageSize, total: data.total, onChange: (next) => onSearch({ page: next.page && next.page > 1 ? next.page : undefined, pageSize: next.pageSize }) }}
+            emptyMessage={tab === 'waiting' ? 'Nothing is waiting for a second person.' : 'No request has been decided yet.'}
+            testId="change-requests"
+            fetching={fetching}
+          />
+        )}
       </section>
 
       <RequestDialog request={viewing} onClose={() => setViewing(null)} />

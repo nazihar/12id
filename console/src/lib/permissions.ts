@@ -40,6 +40,8 @@ export const tenantStatements = {
   export: ['run'],
   // implement/22 C19: decide a change another person asked for, and switch the requirement on or off.
   approval: ['decide', 'configure'],
+  // implement/36: approve or reject a credential offer that waits before it is sent, and read its values.
+  credentialIssue: ['decide'],
 } as const
 
 export const tenantAc = createAccessControl(tenantStatements)
@@ -61,6 +63,8 @@ const consoleResources = {
   export: ['run'],
   // implement/22 C19: decide a change another person asked for, and switch the requirement on or off.
   approval: ['decide', 'configure'],
+  // implement/36: approve or reject a credential offer that waits before it is sent, and read its values.
+  credentialIssue: ['decide'],
 } as const
 
 export const tenantRoles = {
@@ -126,11 +130,12 @@ export const VIEW_PERMISSIONS = { ac: ['read'] } as const satisfies Permissions
 export const PORTAL_ACTIONS = [
   { key: 'people', label: 'Manage people', help: 'Invite, change roles, disable, remove and unlock members; manage roles.', statements: { member: ['create', 'update', 'delete'], invitation: ['create', 'cancel'], ac: ['create', 'update', 'delete'] } },
   { key: 'integration', label: 'Manage integration', help: 'API keys, the webhook and connection invitations.', statements: { apiKey: ['create', 'revoke'], webhook: ['update', 'rotate', 'retry'], exchange: ['create'] } },
-  { key: 'setup', label: 'Manage setup', help: 'Catalogue, proof templates, face checks, data periods and the approvals switch.', statements: { organization: ['update'], catalogue: ['publish', 'deprecate'], template: ['create', 'update', 'delete'], biometrics: ['update'], retention: ['update'], approval: ['configure'] } },
+  { key: 'setup', label: 'Manage setup', help: 'Catalogue (with approval before issuing), proof templates, face checks, data periods and the approvals switch.', statements: { organization: ['update'], catalogue: ['publish', 'deprecate'], template: ['create', 'update', 'delete'], biometrics: ['update'], retention: ['update'], approval: ['configure'] } },
   { key: 'erase', label: 'Erase personal data', help: "Erase an exchange's or a connection's personal data.", statements: { exchange: ['erase'] } },
   { key: 'revoke', label: 'Revoke and suspend credentials', help: 'Revoke, suspend and reinstate issued credentials. Reinstating waits for a second person when approvals are on.', statements: { credential: ['revoke'] } },
   { key: 'export', label: 'Export', help: 'Take lists out of the console as Excel or CSV.', statements: { export: ['run'] } },
   { key: 'approve', label: 'Approve changes', help: 'Decide a change another person asked for.', statements: { approval: ['decide'] } },
+  { key: 'approveCredentials', label: 'Approve credentials', help: 'See the values of a credential that waits before it is sent, and approve or reject it.', statements: { credentialIssue: ['decide'] } },
 ] as const satisfies readonly { key: string; label: string; help: string; statements: Permissions }[]
 
 export type PortalAction = (typeof PORTAL_ACTIONS)[number]['key']

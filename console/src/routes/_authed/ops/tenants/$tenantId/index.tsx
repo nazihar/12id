@@ -54,6 +54,8 @@ function TenantOverviewPage() {
     wallets: { to: '/ops/tenants/$tenantId/wallets', params },
     webhooks: { to: '/ops/tenants/$tenantId/webhooks', params },
     verification: { to: '/ops/tenants/$tenantId/verification', params },
+    // The operator's tenant view has no Credentials tab: the count links to its approvals.
+    approvals: { to: '/ops/tenants/$tenantId/approvals', params },
   }
 
   return (

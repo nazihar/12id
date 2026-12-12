@@ -21,6 +21,8 @@ export interface TenantDashboardLinks {
   wallets: Pick<LinkProps, 'to' | 'params'>
   webhooks: Pick<LinkProps, 'to' | 'params'>
   verification: Pick<LinkProps, 'to' | 'params'>
+  /** The Approvals page's Credentials tab (implement/36). */
+  approvals: Pick<LinkProps, 'to' | 'params' | 'search'>
 }
 
 /** platform-api's exchange states grouped for the outcome bar. Connections complete; the other two finish in `done`. */
@@ -30,6 +32,7 @@ export const EXCHANGE_OUTCOMES = { done: ['done'], abandoned: ['abandoned', 'dec
 export function tenantAttentionItems(stats: TenantDashboard, links: TenantDashboardLinks): AttentionItem[] {
   const a = stats.attention
   return [
+    { key: 'pending-issuance', label: 'Credentials waiting for approval', detail: 'Offers held before they are sent; approve or reject them before they expire after 7 days.', count: a.pendingIssuance, level: 'warning', ...links.approvals },
     { key: 'dead-deliveries', label: 'Dead webhook deliveries', detail: 'Gave up after every retry; retry them once the endpoint is fixed.', count: a.deadDeliveries, level: 'critical', ...links.webhooks },
     { key: 'stuck-credentials', label: 'Credential exchanges stuck for over a day', detail: 'The holder never answered; re-offer on a new exchange.', count: a.stuckCredentials, level: 'warning', ...links.exchanges },
     { key: 'stuck-proofs', label: 'Proof exchanges stuck for over a day', detail: 'No presentation arrived; request again.', count: a.stuckProofs, level: 'warning', ...links.exchanges },

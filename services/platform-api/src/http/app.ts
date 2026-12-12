@@ -43,7 +43,9 @@ import { biometricRoutes, walletBiometricRoutes } from './routes/biometrics.ts'
 import { catalogueRoutes } from './routes/catalogue.ts'
 import { dataProtectionRoutes } from './routes/data-protection.ts'
 import { CONSOLE_ONLY_TAG, consoleRoutes } from './routes/console.ts'
-import { exchangeRoutes } from './routes/exchanges.ts'
+import { exchangeRoutes, sendOffer } from './routes/exchanges.ts'
+import { issuanceRoutes } from './routes/issuance.ts'
+import { ISSUE_TYPE, createIssuance } from '../issuance.ts'
 import { healthRoutes } from './routes/health.ts'
 import { internalRoutes } from './routes/internal.ts'
 import { proofTemplateRoutes } from './routes/proof-templates.ts'
@@ -149,8 +151,11 @@ export function buildApp(deps: AppDeps, options: BuildOptions = {}) {
   const gate = createApprovalGate({ db: deps.db, consoleToken: deps.config.CONSOLE_TOKEN })
   // A biometric provider that waited for approval is kept in biometric-service; a request that is
   // rejected, cancelled or expires lets go of it.
+  // An offer that waited for approval (implement/36) drops its values and photo when it closes, and the backend is told.
+  const issuance = createIssuance({ db: deps.db, agent: deps.agent, biometric: deps.biometric?.client, endpoints: endpointLookup(deps.db), send: (t, credDef, input) => sendOffer({ db: deps.db, agent: deps.agent, biometric: deps.biometric?.client }, t, credDef, input), logger: deps.logger })
   const onDiscard = async (row: ChangeRequest) => {
     if (row.type === 'biometrics.provider.set' && row.tenantId && deps.biometric) await deps.biometric.client.deletePendingProvider(row.tenantId)
+    if (row.type === ISSUE_TYPE && row.tenantId) await issuance.settle(row.tenantId)
   }
 
   // Per-principal limits (review M4), one in-process store for the whole app.
@@ -164,8 +169,9 @@ export function buildApp(deps: AppDeps, options: BuildOptions = {}) {
     scope.addHook('preHandler', gate.preHandler)
     useIdempotency(scope, deps.db)
     await scope.register(catalogueRoutes({ agent: deps.agent }))
-    const erasure = { db: deps.db, agent: deps.agent, biometric: deps.biometric?.client, endpoints: endpointLookup(deps.db), logger: deps.logger }
-    await scope.register(exchangeRoutes({ db: deps.db, agent: deps.agent, biometric: deps.biometric?.client, gates: deps.biometric?.gates, erasure }))
+    const erasure = { db: deps.db, agent: deps.agent, biometric: deps.biometric?.client, endpoints: endpointLookup(deps.db), logger: deps.logger, issuance }
+    await scope.register(exchangeRoutes({ db: deps.db, agent: deps.agent, biometric: deps.biometric?.client, gates: deps.biometric?.gates, erasure, issuance }))
+    await scope.register(issuanceRoutes({ db: deps.db, agent: deps.agent, issuance }))
     await scope.register(dataProtectionRoutes({ db: deps.db, defaultRetentionDays: deps.config.RETENTION_DAYS, defaultAuditRetentionDays: deps.config.AUDIT_RETENTION_DAYS }))
     if (deps.biometric) await scope.register(biometricRoutes({ db: deps.db, agent: deps.agent, biometric: deps.biometric.client }))
     await scope.register(proofTemplateRoutes({ db: deps.db }))
@@ -175,7 +181,7 @@ export function buildApp(deps: AppDeps, options: BuildOptions = {}) {
     await scope.register(tenantStatsRoutes({ db: deps.db }))
     await scope.register(verificationRoutes({ db: deps.db }))
     await scope.register(activityRoutes({ db: deps.db }))
-    await scope.register(tenantApprovalRoutes({ db: deps.db, gate, onDiscard }))
+    await scope.register(tenantApprovalRoutes({ db: deps.db, gate, onDiscard, issuance }))
   })
 
   // SDK scope: wallet token.

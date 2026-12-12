@@ -6,10 +6,13 @@ import { z } from 'zod'
 
 import { listSearch } from '@/lib/list-search'
 
-export const APPROVAL_TABS = ['waiting', 'history'] as const
+import { issuanceFilters } from './issuance.schemas'
+
+// `credentials`: offers that wait for approval before they are sent (implement/36), with their own filters.
+export const APPROVAL_TABS = ['waiting', 'history', 'credentials'] as const
 export type ApprovalTab = (typeof APPROVAL_TABS)[number]
 
-export const approvalSearch = listSearch.pick({ page: true, pageSize: true }).extend({ tab: z.enum(APPROVAL_TABS).optional() })
+export const approvalSearch = listSearch.extend({ tab: z.enum(APPROVAL_TABS).optional(), ...issuanceFilters.shape })
 export type ApprovalSearch = z.infer<typeof approvalSearch>
 
 export const decisionInput = z.object({ id: z.uuid(), action: z.enum(['approve', 'reject']), reason: z.string().trim().min(3).max(500).optional() })

@@ -9,7 +9,7 @@
  * console posts one for an action it performs itself (members, operators), which platform-api cannot
  * hold because it never sees it.
  */
-import { type SQL, and, eq, inArray } from 'drizzle-orm'
+import { type SQL, and, eq, inArray, ne } from 'drizzle-orm'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import { z } from 'zod'
@@ -20,8 +20,9 @@ import { APPROVAL_TYPES, type ApprovalTypeId, OPERATOR_CONSOLE_TYPE_IDS, TENANT_
 import type { Database } from '../../db/client.ts'
 import { CHANGE_REQUEST_STATUSES, changeRequests, tenants } from '../../db/schema.ts'
 import { type TenantContext, requireConsolePrincipal } from '../auth.ts'
-import { PlatformError } from '../errors.ts'
+import { PlatformError, notFound } from '../errors.ts'
 import { listPage, many, newestFirst, oneOrMany, pageOf, pageQuery } from '../list.ts'
+import { ISSUE_TYPE, type IssuanceService } from '../../issuance.ts'
 import { CONSOLE_ONLY_TAG } from './console.ts'
 
 const errorBody = z.object({ error: z.string(), reason: z.string() })
@@ -35,8 +36,22 @@ const settingView = z.object({
 const types = (keep: (id: ApprovalTypeId) => boolean) =>
   (Object.keys(APPROVAL_TYPES) as ApprovalTypeId[]).filter(keep).map((id) => ({ id, label: APPROVAL_TYPES[id].label, apply: APPROVAL_TYPES[id].apply, executor: APPROVAL_TYPES[id].executor }))
 const isOperatorType = (id: ApprovalTypeId) => (OPERATOR_CONSOLE_TYPE_IDS as readonly string[]).includes(id)
+// Offers that wait for approval follow their definition's setting, not the switch (implement/36).
+const isSwitchType = (id: ApprovalTypeId) => id !== ISSUE_TYPE
 
-const listQuery = pageQuery.extend({ status: oneOrMany(z.string().max(20)).describe('One or more of: pending, approved, applied, rejected, cancelled, expired, failed.') })
+const listQuery = pageQuery.extend({
+  status: oneOrMany(z.string().max(20)).describe('One or more of: pending, approved, applied, rejected, cancelled, expired, failed.'),
+  type: oneOrMany(z.string().max(60)).describe(`One or more kinds of change. Without it, every kind except \`${ISSUE_TYPE}\` (offers that wait for approval, implement/36, listed on their own).`),
+})
+const decideMany = z.object({
+  ids: z.array(z.uuid()).min(1).max(100),
+  decision: z.enum(['approve', 'reject']),
+  reason: z.string().trim().min(3).max(500).optional().describe('Required to reject.'),
+  type: z.string().min(1).max(100).optional().describe('Decide only requests of this type; any other id answers as not found. The console names the kind of request its person may decide.'),
+})
+const decideManyView = z.object({
+  results: z.array(z.object({ id: z.string(), ok: z.boolean(), request: changeRequestView.nullable(), error: z.string().nullable() })),
+})
 const idParams = z.object({ id: z.uuid() })
 const applyView = z.object({
   request: changeRequestView,
@@ -62,6 +77,8 @@ export interface ApprovalRouteDeps {
   gate: ApprovalGate
   /** A request was rejected, cancelled or expired: release what it held outside this database. */
   onDiscard?: (row: ChangeRequest) => Promise<void>
+  /** implement/36: approving a `credential.issue` request sends its offer. */
+  issuance?: IssuanceService
 }
 
 function requestRoutes(zapp: Parameters<FastifyPluginAsyncZod>[0], deps: ApprovalRouteDeps, scope: Scope) {
@@ -71,6 +88,16 @@ function requestRoutes(zapp: Parameters<FastifyPluginAsyncZod>[0], deps: Approva
   const discard = async (row: ChangeRequest) => {
     await deps.onDiscard?.(row).catch((error: unknown) => app.log.error({ err: error, changeRequest: row.id }, 'releasing a discarded change request failed'))
     return row
+  }
+  /** Approves, and makes the change where it takes effect on approval. */
+  const approve = async (row: ChangeRequest, actor: Actor): Promise<ChangeRequest> => {
+    const approved = await decide(deps.db, row, actor, 'approved')
+    if (approved.type === ISSUE_TYPE) {
+      if (!deps.issuance) throw new Error('approval before issuing is not wired')
+      return deps.issuance.apply(approved)
+    }
+    if (approved.executor !== 'platform' || approved.apply !== 'on_approval') return approved
+    return (await deps.gate.apply(app, approved)).request
   }
   const load = async (request: FastifyRequest, id: string) => {
     const { tenantId, actor } = scope.resolve(request)
@@ -89,6 +116,8 @@ function requestRoutes(zapp: Parameters<FastifyPluginAsyncZod>[0], deps: Approva
       const statuses = CHANGE_REQUEST_STATUSES.filter((status) => asked.includes(status))
       if (asked.length > 0 && statuses.length !== asked.length) throw new PlatformError(400, 'bad_request', `status must be one of ${CHANGE_REQUEST_STATUSES.join(', ')}`)
       if (statuses.length > 0) filters.push(inArray(changeRequests.status, statuses))
+      const kinds = many(request.query.type)
+      filters.push(kinds.length > 0 ? inArray(changeRequests.type, kinds) : ne(changeRequests.type, ISSUE_TYPE))
       const page = await listPage(deps.db, { table: changeRequests, where: filters, ...request.query }, (where, limit, offset) =>
         deps.db.select().from(changeRequests).where(where).orderBy(...newestFirst(changeRequests.requestedAt, changeRequests.id)).limit(limit).offset(offset)
       )
@@ -119,6 +148,36 @@ function requestRoutes(zapp: Parameters<FastifyPluginAsyncZod>[0], deps: Approva
   )
 
   zapp.post(
+    `${path}/decide`,
+    {
+      schema: {
+        tags: scope.tags,
+        summary: 'Approve or reject several change requests',
+        description: 'Up to 100. Each is decided on its own, with the same rules as one at a time; the answer lists each outcome, so one that was decided a moment ago does not stop the rest. A reason is required to reject.',
+        body: decideMany,
+        response: { 200: decideManyView, 400: errorBody, 403: errorBody },
+      },
+    },
+    async (request) => {
+      const { decision, reason } = request.body
+      if (decision === 'reject' && !reason) throw new PlatformError(400, 'bad_request', 'a reason is required to reject')
+      const results = []
+      for (const id of [...new Set(request.body.ids)]) {
+        try {
+          const { row, actor } = await load(request, id)
+          if (request.body.type && row.type !== request.body.type) throw notFound('change request')
+          const done = decision === 'approve' ? await approve(row, actor) : await discard(await decide(deps.db, row, actor, 'rejected', reason))
+          results.push({ id, ok: true, request: toChangeRequestView(done), error: null })
+        } catch (error) {
+          if (!(error instanceof PlatformError)) throw error
+          results.push({ id, ok: false, request: null, error: error.message })
+        }
+      }
+      return { results }
+    }
+  )
+
+  zapp.post(
     `${path}/:id/approve`,
     {
       schema: {
@@ -131,9 +190,7 @@ function requestRoutes(zapp: Parameters<FastifyPluginAsyncZod>[0], deps: Approva
     },
     async (request) => {
       const { row, actor } = await load(request, request.params.id)
-      const approved = await decide(deps.db, row, actor, 'approved')
-      if (approved.executor !== 'platform' || approved.apply !== 'on_approval') return toChangeRequestView(approved)
-      return toChangeRequestView((await deps.gate.apply(app, approved)).request)
+      return toChangeRequestView(await approve(row, actor))
     }
   )
 
@@ -206,7 +263,7 @@ export const tenantApprovalRoutes = (deps: ApprovalRouteDeps): FastifyPluginAsyn
     if (tenant.principal.kind !== 'console') throw new PlatformError(403, 'forbidden', 'approvals are managed from the console')
     return { id: tenant.principal.actor, label: tenant.principal.actorLabel, role: tenant.principal.role }
   }
-  const view = (required: boolean) => ({ required, types: types((id) => !isOperatorType(id)) })
+  const view = (required: boolean) => ({ required, types: types((id) => !isOperatorType(id) && isSwitchType(id)) })
 
   app.get('/v1/approvals', { schema: { tags, summary: 'Whether sensitive changes need a second person, and which', response: { 200: settingView, 403: errorBody } } }, async (request) => view(consoleTenant(request).approvalsRequired === true))
 

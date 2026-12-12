@@ -22,8 +22,14 @@ class Backend(context: Context, private val baseUrl: String) {
 
     class Refused(val status: Int, val code: String) : IOException("backend answered $status $code")
 
-    /** `photoRequired`: the organisation uses face checks and has no photo of this user yet. */
-    data class User(val name: String, val memberId: String, val photoRequired: Boolean)
+    /**
+     * `photoRequired`: the organisation uses face checks and has no photo of this user yet.
+     * `credentialState`: where the card is; `awaiting-approval` while a person at the organisation approves it, `rejected` when they did not.
+     */
+    data class User(val name: String, val memberId: String, val photoRequired: Boolean, val credentialState: String? = null) {
+        val cardAwaitsApproval: Boolean get() = credentialState == "awaiting-approval"
+        val cardRejected: Boolean get() = credentialState == "rejected"
+    }
     data class Enrolment(val connected: Boolean, val invitationUrl: String?)
     data class ActionResult(val id: String, val state: String, val disclosed: Map<String, String>)
 
@@ -47,7 +53,8 @@ class Backend(context: Context, private val baseUrl: String) {
     suspend fun uploadPhoto(jpeg: ByteArray): User =
         user(post("/photo", JSONObject().put("image", Base64.encodeToString(jpeg, Base64.NO_WRAP))))
 
-    private fun user(json: JSONObject) = User(json.getString("name"), json.getString("memberId"), json.optBoolean("photoRequired", false))
+    private fun user(json: JSONObject) =
+        User(json.getString("name"), json.getString("memberId"), json.optBoolean("photoRequired", false), if (json.isNull("credentialState")) null else json.getString("credentialState"))
 
     /** `refresh` when the SDK says the previous token was rejected. */
     suspend fun walletToken(refresh: Boolean): String =

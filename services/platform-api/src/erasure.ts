@@ -41,6 +41,8 @@ export interface ErasureDeps {
   biometric?: Pick<BiometricClient, 'eraseCheck'>
   endpoints: EndpointLookup
   logger: PinoLogger
+  /** implement/36: offers on a connection that still wait for approval are withdrawn when it is erased. */
+  issuance?: { cancelForConnection: (tenantId: string, connectionId: string) => Promise<number> }
 }
 
 /** Who asked. `reason` is required from operators (checked by the route), optional otherwise. */
@@ -173,6 +175,9 @@ export async function eraseConnection(deps: ErasureDeps, tenant: ErasureTenant, 
   const finished = (s: string) => (FINISHED_EXCHANGE_STATES as readonly string[]).includes(s)
   const running = [...creds, ...prfs].filter((r) => !finished(r.state))
   if (running.length > 0) throw new PlatformError(409, 'exchange_in_progress', `${running.length} exchange(s) on this connection are still running; abandon them or wait until they finish`)
+
+  // Offers that still wait for approval have no exchange yet: withdrawn, with their values (implement/36).
+  await deps.issuance?.cancelForConnection(tenant.id, connectionId)
 
   const by = requesterLabel(who)
   const erasedCredentials = await scrubExchanges(deps, tenant, 'credential', creds.map((r) => r.recordId), by, now)

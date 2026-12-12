@@ -1,0 +1,86 @@
+# 37 — Approval before issuing: findings
+
+Plan: `36-issuance-approval.md` (MTB row 6.100). Built 2026-12-12 on the owner's go. **State:** local only: not committed, not on staging, not released.
+
+## What was built
+
+**platform-api**
+- `src/issuance.ts`: holds an offer as a `credential.issue` change request. It checks the offer first (the same 400/404/409/422 answers as a direct offer), and needs a reference photo when a face-check policy applies. `body` holds the values and the photo and is dropped when the request closes. `payload` holds only non-personal metadata. `apply` sends through the unchanged `sendOffer`, so the face check starts at approval. `settle` drops bodies of closed requests and sends the event. `cancelForConnection` is called on erasure.
+- `POST /v1/credentials/offer` answers `202 { status: "awaiting-approval", issuanceRequest }` when the definition requires approval. Otherwise the answer is unchanged.
+- Routes:
+  - `GET /v1/issuance-requests` (filters: status, credentialDefinitionId, connectionId, externalId), `GET /v1/issuance-requests/:id` and `POST /v1/issuance-requests/:id/cancel`;
+  - console only: `GET /v1/issuance-requests/:id/details` and `GET /v1/issuance-requests/:id/photo` (audited reads, masked for operators without a reason);
+  - `GET /v1/issuance-approval` and `GET|PUT /v1/credential-definitions/:id/issuance-approval`.
+- Change-request types:
+  - `credential.issue`;
+  - `catalogue.issuance_approval`: switching off is held when approvals are required; switching on never is.
+- The general change-request list leaves `credential.issue` out unless `?type=` asks for it.
+- Bulk `POST /v1/change-requests/decide { ids ≤ 100, decision, reason, type? }`. With `type`, other kinds answer "not found", so the console's "Approve credentials" can decide credentials only.
+- Event `credential.issuance_request_changed`, with deterministic ids per request and status.
+- Expiry: the sweep calls `issuance.settle()`.
+- `/v1/stats` `attention.pendingIssuance`.
+- Migration `0018_issuance_approval`: table `credential_definition_issuance` and index `change_requests_tenant_type_idx`.
+
+**console**
+- Approvals → **Credentials** tab:
+  - server-paged table with shadcn row selection (TanStack `rowSelectionFeature` added to the shared `DataTable`), a reference search, and State and Credential filters;
+  - bulk approve and reject (a reason is required to reject), each outcome reported;
+  - a request view with the holder's label, the values and the reference photo.
+- New portal action **Approve credentials** (`credentialIssue: ['decide']`). Owner and admin hold it.
+  - "Approve changes" refuses a `credential.issue` request.
+  - "Approve credentials" decides through the typed bulk route only.
+- Catalogue → Credential definitions: an "Issuing" column, and a row action to switch approval on or off ("Manage setup", `catalogue: ['publish']`).
+- The webhook form offers the new event, and the overview's attention list has "Credentials waiting for approval".
+
+**reference integration**
+- Backend: handles the `awaiting-approval` answer and the new event.
+  - approved: `offer-sent`;
+  - rejected: `rejected`, never offered again;
+  - expired, cancelled or failed: `abandoned`, offered again on the next enrol.
+- Android app:
+  - while it waits, Home says "Your … card is waiting for … to approve it" with "Check again";
+  - a rejected card says to contact the organisation;
+  - the 60-second card wait asks the backend every 5 s and stops early when the card is held.
+- Compiles. Not built as a release, not on the phone.
+
+**docs:** `services/platform-api/docs/api.md` gained the section "Approval before issuing". The OpenAPI files are regenerated: 43 public paths, 91 console paths.
+
+## Deviations from the plan
+1. **Bulk route:** it is `POST /v1/change-requests/decide`, not `/v1/approvals/decide`, and it takes an optional `type`.
+2. **Setting:** a table `credential_definition_issuance`, not `issuance_approval`. The route is `/v1/credential-definitions/:id/issuance-approval`, with no `/catalogue/` prefix. Added `GET /v1/issuance-approval`, which lists every definition with approval on.
+3. **Event:** not strictly opt-in. An endpoint with no event filter (`events = null`, "all events") receives it, as it receives every event type. An endpoint with a filter gets it only when the filter includes it.
+4. **List columns:** the list views carry `requestedByLabel` (for example `API key "core-banking"`). The holder's label (`connectionLabel`) is only in the details view, because it is personal data. So the tab's table shows the reference, not the holder's name; the request view shows the name.
+5. **Operators:** platform-api lets an operator decide, but the operator's console has no Credentials tab yet. The operator's tenant overview links the count to the tenant's Approvals page.
+6. **Console guide:** no separate console guide exists. The pages explain themselves, and api.md's section covers the console side.
+7. **Agent-service down:** the Approvals page must open while agent-service is unreachable (found by `second-person.spec`). The definition names for the filter come from the catalogue and are optional; without them the filter is hidden.
+
+## Evidence (local, 2026-12-12)
+- **platform-api:**
+  - `npm test`: 183 of 183 pass, including 14 in `test/issuance.test.ts`. `stats.test` was updated for `pendingIssuance`.
+  - `tsc --noEmit` clean.
+- **console:**
+  - `tsc` clean;
+  - vitest 20 files, 121 tests, including the new `test/issuance.test.ts` and the permissions case;
+  - `vite build` passes, and `check:client` is clean.
+- **console e2e,** against a local platform-api on 3510 whose agent-service is a stub in the spec:
+  - `issuance-approval.spec` passes. It covers:
+    - off by default, the offer is sent at once;
+    - switching on in the Catalogue;
+    - three offers held, nothing sent;
+    - the overview counts 3 and links to the tab;
+    - open one: values and holder shown; approve: the stub receives the offer;
+    - select all and reject the other two with a reason;
+    - the State filter shows "Rejected";
+    - the backend reads `approved` (with `credentialId`) and `rejected` (with the reason).
+  - Regression specs pass: `auth`, `second-person`, `roles`, `portal`, `lists`.
+- **reference backend:** `npm test` 19 of 19, with two new flow tests. The Android app compiles (`:app:compileDebugKotlin`).
+
+## Still to do (plan "Verification" and "Afterwards")
+- Commit, and tag `v0.15.0-rc.1` for staging. Deploying needs the owner's "deploy".
+- New `infra/smoke/issuance-approval-check.ts`.
+- On staging: `e2e:staging`, `console-feedback-check`, `approvals-check`, and both Credo smokes.
+- Reference app v10, then the phone check on MTB: enrol, the card waits, approve it in the console, and the card arrives with the face check.
+- After release:
+  - MTB gap analysis: row 6.100 → Have;
+  - remarks "during implementation" → "released in v0.15.0";
+  - memory.

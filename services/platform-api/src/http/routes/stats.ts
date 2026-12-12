@@ -64,6 +64,8 @@ export const tenantStatsView = z.object({
     revokedCredentials: z.number().int(),
     suspendedCredentials: z.number().int(),
     walletsNeverConnected: z.number().int(),
+    /** Offers that wait for a person to approve them before they are sent (implement/36, MTB row 6.100). */
+    pendingIssuance: z.number().int(),
   }),
   series: z.array(seriesPoint),
   /** Proof and face-check outcomes of the window (implement/22 C10); the Verification page has the detail. */
@@ -179,6 +181,10 @@ const stuckCount = (db: Database, table: 'credentials' | 'proofs', tenantId?: st
 const walletsNeverConnectedCount = (db: Database, tenantId?: string) =>
   scalar(db, sql`select count(*)::int as n from wallets where connected_at is null and revoked_at is null and created_at < now() - ${STUCK_AFTER} ${tenantId ? sql`and tenant_id = ${tenantId}` : sql``}`)
 
+/** Offers held for approval before issuing (implement/36) that nobody has decided yet. */
+const pendingIssuanceCount = (db: Database, tenantId: string) =>
+  scalar(db, sql`select count(*)::int as n from change_requests where tenant_id = ${tenantId} and type = 'credential.issue' and status = 'pending' and expires_at > now()`)
+
 /**
  * Issued credentials by their `expiresOn` attribute, read from `expires_at` (the end of that day, set when
  * it is a valid date, §5.2), which survives the erasure of the attributes (Phase 7 H1).
@@ -225,7 +231,7 @@ export const tenantStatsRoutes = (deps: { db: Database }): FastifyPluginAsyncZod
     async (request) => {
       const t = tenant(request)
       const { days } = request.query
-      const [tenantRow, activity, wallets, keys, dead, endpoint, deliveries, stuckCredentials, stuckProofs, walletsNeverConnected, expiry, series, verification, revocation] = await Promise.all([
+      const [tenantRow, activity, wallets, keys, dead, endpoint, deliveries, stuckCredentials, stuckProofs, walletsNeverConnected, expiry, series, verification, revocation, pendingIssuance] = await Promise.all([
         deps.db.select().from(tenants).where(eq(tenants.id, t.id)).then((rows) => rows[0]),
         exchangeActivityByTenant(deps.db, t.id),
         activeRevokedByTenant(deps.db, 'wallets', t.id),
@@ -242,6 +248,7 @@ export const tenantStatsRoutes = (deps: { db: Database }): FastifyPluginAsyncZod
         activitySeries(deps.db, days, t.id),
         verificationTotals(deps.db, days, t.id),
         revocationCounts(deps.db, t.id),
+        pendingIssuanceCount(deps.db, t.id),
       ])
       if (!tenantRow) throw notFound('tenant')
       const exchanges = activity.get(t.id) ?? emptyActivity()
@@ -267,7 +274,7 @@ export const tenantStatsRoutes = (deps: { db: Database }): FastifyPluginAsyncZod
           apiKeys: keys.get(t.id) ?? { active: 0, revoked: 0 },
         },
         webhook: { configured: endpoint !== null, url: endpoint?.url ?? null, deliveries: byStatus, lastDeliveredAt: lastDeliveredAt?.toISOString() ?? null, lastFailureAt: lastFailureAt?.toISOString() ?? null },
-        attention: { stuckCredentials, stuckProofs, deadDeliveries: dead.get(t.id) ?? 0, expiringCredentials: expiry.expiring, expiredCredentials: expiry.expired, revokedCredentials: revocation.revoked, suspendedCredentials: revocation.suspended, walletsNeverConnected },
+        attention: { stuckCredentials, stuckProofs, deadDeliveries: dead.get(t.id) ?? 0, expiringCredentials: expiry.expiring, expiredCredentials: expiry.expired, revokedCredentials: revocation.revoked, suspendedCredentials: revocation.suspended, walletsNeverConnected, pendingIssuance },
         series,
         verification,
       }

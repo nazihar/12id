@@ -18,6 +18,8 @@ import { createMediatorClient } from './mediator-client.ts'
 import { createOutboxConsumer } from './outbox-consumer.ts'
 import { handleMediatorWebhook } from './wake.ts'
 import { expireDue } from './approvals/requests.ts'
+import { createIssuance } from './issuance.ts'
+import { sendOffer } from './http/routes/exchanges.ts'
 import { startRetention } from './retention.ts'
 import { startSweep } from './sweep.ts'
 import { createDispatcher } from './webhooks/dispatcher.ts'
@@ -75,10 +77,13 @@ const stopRetention = config.SWEEP_INTERVAL_MS > 0
 // Change requests nobody decided in time (implement/22 C17) are closed, and a biometric provider
 // that waited with one is dropped from biometric-service. Reading a request closes it too; this
 // catches the ones nobody opens.
+// Offers that waited for approval (implement/36) drop their values and photo, and the backend hears `expired`.
+const issuance = createIssuance({ db, agent, biometric: biometricClient, endpoints, send: (t, credDef, input) => sendOffer({ db, agent, biometric: biometricClient }, t, credDef, input), logger })
 const approvalExpiry = setInterval(
   () =>
     void expireDue(db)
       .then((expired) => Promise.all(expired.filter((row) => row.type === 'biometrics.provider.set' && row.tenantId).map((row) => biometricClient?.deletePendingProvider(row.tenantId as string))))
+      .then(() => issuance.settle())
       .catch((error: unknown) => logger.warn({ err: error }, 'change request expiry failed')),
   10 * 60 * 1000
 )

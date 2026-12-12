@@ -26,6 +26,7 @@ import { type Principal, operatorMiddleware, operatorReadMiddleware, tenantMiddl
 import { platformFor, unwrapHeld } from '@/server/platform.server'
 
 import { type ApprovalSearch, approvalSearch, decisionInput, requestInput } from './approvals.schemas'
+import { ISSUE_TYPE } from './issuance.schemas'
 
 /** Approving needs someone other than the asker, so the requirement makes sense from two people up. */
 const MIN_APPROVERS = 2
@@ -72,6 +73,8 @@ async function openOf(principal: Principal, tenantId: string | null) {
 
 async function decide(principal: Principal, tenantId: string | null, input: z.infer<typeof decisionInput>) {
   const approvals = approvalsFor(principal, tenantId)
+  // A credential that waits is decided under "Approve credentials", on its own tab (implement/36), never as a change.
+  if ((await approvals.get(input.id)).type === ISSUE_TYPE) throw new Error('This is a credential that waits for approval: decide it on the Credentials tab.')
   if (input.action === 'approve') return approvals.approve(input.id)
   if (!input.reason) throw new Error('Say why you reject it: the person who asked will read it.')
   return approvals.reject(input.id, input.reason)

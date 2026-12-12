@@ -59,9 +59,14 @@ export function faceReference(store: Store, user: User): { biometric?: { referen
 export async function offerCredential(deps: Pick<WebhookDeps, 'platform' | 'store' | 'tenant'>, user: User, connectionId: string): Promise<void> {
   const offer = { connectionId, credentialDefinitionId: deps.tenant.credentialDefinitionId, attributes: credentialAttributes(deps.tenant, user), externalId: user.id, ...faceReference(deps.store, user) }
   const key = `offer:${user.id}:${user.offerAttempt ?? 0}:${createHash('sha256').update(JSON.stringify(offer)).digest('hex').slice(0, 24)}`
-  const { state } = await deps.platform.offerCredential(offer, key)
-  deps.store.saveUser({ ...deps.store.user(user.id)!, credentialState: state })
+  const answer = await deps.platform.offerCredential(offer, key)
+  // Held for approval in the console (implement/36): nothing reaches the phone until a person approves it.
+  deps.store.saveUser({ ...deps.store.user(user.id)!, credentialState: 'state' in answer ? answer.state : AWAITING_APPROVAL })
 }
+
+/** `credentialState` while the organisation has not yet approved the offer; `rejected` when it did not. */
+export const AWAITING_APPROVAL = 'awaiting-approval'
+export const REJECTED = 'rejected'
 
 export interface WebhookDeps {
   platform: Platform
@@ -98,6 +103,21 @@ export async function handleEvent(deps: WebhookDeps, event: WebhookEvent): Promi
       if (!user) return
       const ended = state === 'abandoned' && user.credentialState !== 'abandoned'
       store.saveUser({ ...user, credentialState: state, offerAttempt: (user.offerAttempt ?? 0) + (ended ? 1 : 0) })
+      return
+    }
+
+    // An offer held for approval was decided (implement/36). Approved: the offer is on its way, and
+    // credential.state_changed follows. Rejected: we leave it, a person decided. Expired, withdrawn or not
+    // sendable: the next app start offers again.
+    case 'credential.issuance_request_changed': {
+      const user = externalId ? store.user(externalId) : undefined
+      if (!user || user.credentialState !== AWAITING_APPROVAL) return
+      const status = String(event.data.status ?? '')
+      if (status === 'pending') return
+      if (status === 'approved') store.saveUser({ ...user, credentialState: 'offer-sent' })
+      else if (status === 'rejected') store.saveUser({ ...user, credentialState: REJECTED })
+      else store.saveUser({ ...user, credentialState: 'abandoned', offerAttempt: (user.offerAttempt ?? 0) + 1 })
+      log(`user ${user.id}: card ${status}${event.data.reason ? ` (${String(event.data.reason)})` : ''}`)
       return
     }
 

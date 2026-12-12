@@ -88,6 +88,33 @@ Every credential definition published since platform 0.12 is revocable (`revocab
 
 The model behind it, and how to move credentials issued under an older, non-revocable definition: [`credential-model.md`](credential-model.md), "Revoking and suspending".
 
+## Approval before issuing
+
+Your organisation can have a person approve each credential of a definition before it reaches the holder. It is off for every definition until someone switches it on in the console (Catalogue → credential definition → "Approve each credential before it is sent"); with it off, nothing below applies. `GET /v1/issuance-approval` lists the definitions it is on for, and `GET /v1/credential-definitions/{id}/issuance-approval` answers for one. **Make your backend handle the second answer below before the switch goes on.**
+
+With it on, `POST /v1/credentials/offer` checks the offer exactly as before (the same `400`, `404`, `409` and `422` answers), stores it, and sends nothing. It answers `202` with no exchange:
+
+```json
+{ "status": "awaiting-approval", "issuanceRequest": { "id": "…", "status": "pending", "connectionId": "…", "credentialDefinitionId": "…", "schemaName": "account-card", "schemaVersion": "1.0", "externalId": "cust-4711", "credentialId": null, "reason": null, "requestedByLabel": "API key \"core-banking\"", "requestedAt": "…", "decidedAt": null, "expiresAt": "…" } }
+```
+
+Tell the two answers apart by `status: "awaiting-approval"`. A person with the console action "Approve credentials" sees the values and the reference photo, then:
+
+| `issuanceRequest.status` | What happened | What follows |
+|---|---|---|
+| `approved` | Approved, and the offer was sent exactly as an unheld one; `credentialId` names the exchange | `credential.state_changed` for that exchange, as usual |
+| `rejected` | A person rejected it; `reason` says why | Nothing is sent |
+| `expired` | Nobody decided within 7 days (`expiresAt`) | Nothing is sent; offer again if still wanted |
+| `cancelled` | You withdrew it, or the connection was erased | Nothing is sent |
+| `failed` | Approved, but the offer could not be sent any more (the connection or the definition changed); `reason` says why | Nothing is sent |
+
+- Each change arrives as **`credential.issuance_request_changed`**, with the request as `data` (the shape above). It carries no attribute values. An endpoint that receives all events gets it; one with an event filter gets it once the filter includes it. The event and the exchange's own `credential.state_changed` can arrive in either order.
+- `GET /v1/issuance-requests` lists the requests (filters: `status`, `credentialDefinitionId` (catalogue or ledger id), `connectionId`, `externalId`), and `GET /v1/issuance-requests/{id}` reads one.
+- `POST /v1/issuance-requests/{id}/cancel` withdraws a `pending` request, for example when the customer closes the account first. Any API key of your organisation may.
+- The values and the photo are kept only while the request is pending; they are dropped when it closes, whatever the outcome. A face check on the definition starts when the offer is sent, after the approval.
+- Your app shows something like "Waiting for the bank to approve your card" while it waits; the SDK does not change, the phone only ever sees a normal offer, later.
+- Switching it off again waits for a second person when your organisation requires approvals. Requests already waiting stay and are decided as before.
+
 ## Webhooks
 
 Set the endpoint in the console (https only). The signing secret is shown once, when the endpoint is created or the secret is rotated. `GET /v1/webhook` returns the current URL and event filter. Each event is POSTed as:

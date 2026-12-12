@@ -12,7 +12,7 @@ import { z } from 'zod'
 
 import { credentialValuesSchema } from '@12id/credo-base/credential-values.ts'
 
-import { type AgentClient, AgentError, type RevocationOp } from '../../agent-client.ts'
+import { type AgentClient, AgentError, type AgentLedgerObject, type RevocationOp } from '../../agent-client.ts'
 import type { BiometricClient } from '../../biometric-client.ts'
 import { type GateEngine, biometricLogView, gateLog, gatesFor } from '../../biometric/gate.ts'
 import { effectivePolicy, runGated } from '../../biometric/gating.ts'
@@ -21,7 +21,8 @@ import type { Database } from '../../db/client.ts'
 import { connections, credentials, proofTemplates, proofs } from '../../db/schema.ts'
 import { type ErasureDeps, type Requester, eraseConnection, eraseExchange } from '../../erasure.ts'
 import { expandTemplate, templateDefinition } from '../../templates.ts'
-import { connectionView, credentialView, expiryOf, proofView, toConnectionView, toCredentialView, toProofView } from '../../views.ts'
+import { type CredentialView, connectionView, credentialView, expiryOf, proofView, toConnectionView, toCredentialView, toProofView } from '../../views.ts'
+import { type IssuanceRequester, type IssuanceService, heldOfferView } from '../../issuance.ts'
 import { heldView } from '../../approvals/requests.ts'
 import { assertTenantReady, type TenantContext } from '../auth.ts'
 import { cleanReason, maskConnection, maskCredential, maskProof, masked } from '../personal-data.ts'
@@ -37,6 +38,8 @@ export interface ExchangeDeps {
   gates?: GateEngine
   /** Phase 7 H1: agent, biometric-service and the webhook queue, for erasure. */
   erasure: ErasureDeps
+  /** implement/36: offers of a definition that needs approval wait as `credential.issue` requests. */
+  issuance?: IssuanceService
 }
 
 const errorBody = z.object({ error: z.string(), reason: z.string() })
@@ -103,6 +106,50 @@ function requesterOf(request: { tenant?: TenantContext; body?: unknown; auditRea
   return { via: 'console', actor: principal.actor, role: principal.role, reason }
 }
 
+/** An offer as the API takes it (`POST /v1/credentials/offer`), also as an approval request stores it (implement/36). */
+export interface OfferInput {
+  connectionId: string
+  credentialDefinitionId: string
+  attributes: Record<string, string>
+  externalId?: string
+  biometric?: { referenceImage: string }
+}
+
+/**
+ * Sends a credential offer to the holder and writes the mirror row: the route's own work, and what an
+ * approved `credential.issue` request does (implement/36). `credDef` is resolved by the caller.
+ */
+export async function sendOffer(deps: Pick<ExchangeDeps, 'db' | 'agent' | 'biometric'>, t: { id: string; agentTenantId: string }, credDef: AgentLedgerObject, input: OfferInput): Promise<CredentialView> {
+  const policy = deps.biometric ? (await effectivePolicy(deps.db, t.id, { kind: 'credentialDefinition', id: credDef.id })).policy : null
+  const result = await runGated(deps, { tenantId: t.id, recordType: 'credential', policy, referenceImage: input.biometric?.referenceImage }, {
+    send: (hold) =>
+      deps.agent.offerCredential(t.agentTenantId, {
+        connectionId: input.connectionId,
+        credentialDefinitionObjectId: credDef.id,
+        values: input.attributes,
+        correlationId: input.externalId,
+        ...(hold ? { hold } : {}),
+      }),
+    recordOf: (r) => ({ recordId: r.credentialExchangeId, threadId: r.threadId }),
+    mirror: async (tx, r) => {
+      await tx
+        .insert(credentials)
+        .values({ tenantId: t.id, recordId: r.credentialExchangeId, connectionId: input.connectionId, state: r.state, threadId: r.threadId, externalId: input.externalId ?? null, credentialDefinitionId: credDef.unqualifiedId, attributes: input.attributes, expiresAt: expiryOf(input.attributes) })
+        .onConflictDoUpdate({ target: [credentials.tenantId, credentials.recordId], set: { credentialDefinitionId: credDef.unqualifiedId, attributes: input.attributes, expiresAt: expiryOf(input.attributes) } })
+    },
+  })
+  const [row] = await deps.db.select().from(credentials).where(and(eq(credentials.tenantId, t.id), eq(credentials.recordId, result.credentialExchangeId)))
+  const gates = await gatesFor(deps.db, t.id, 'credential', [row!.recordId])
+  return toCredentialView(row!, gates.get(row!.recordId))
+}
+
+/** Who asked for an offer that waits for approval: the API key, or the console person (implement/36). */
+function requesterOfOffer(t: TenantContext): IssuanceRequester {
+  const principal = t.principal
+  if (principal.kind === 'apiKey') return { id: `api_key:${principal.apiKeyId}`, role: 'api_key' }
+  return { id: principal.actor, label: principal.actorLabel, role: principal.role }
+}
+
 export const exchangeRoutes = (deps: ExchangeDeps): FastifyPluginAsyncZod => async (app) => {
   const tenant = (request: { tenant?: TenantContext }) => {
     const t = request.tenant as TenantContext
@@ -166,36 +213,21 @@ export const exchangeRoutes = (deps: ExchangeDeps): FastifyPluginAsyncZod => asy
       schema: {
         tags: ['credentials'],
         summary: 'Offer a credential',
-        description: 'Asynchronous. Returns the exchange immediately in state `offer-sent`; `credential-issued` means the holder received it, `done` that it acknowledged. Attribute values are strings; `expiresOn` is the expiry date as `YYYYMMDD` (UTC), today or later: the credential is accepted through the end of that day. At most 125 attributes, names up to 100 characters, values up to 4 KB, and 64 KB in all. `credentialDefinitionId` accepts the catalogue id or the ledger id.',
+        description: 'Asynchronous. Returns the exchange immediately in state `offer-sent`; `credential-issued` means the holder received it, `done` that it acknowledged. When the credential definition needs approval before issuing, nothing is sent yet: the answer is `{ status: "awaiting-approval", issuanceRequest }` with no exchange id, and `credential.issuance_request_changed` reports the decision (see `/v1/issuance-requests`). Attribute values are strings; `expiresOn` is the expiry date as `YYYYMMDD` (UTC), today or later: the credential is accepted through the end of that day. At most 125 attributes, names up to 100 characters, values up to 4 KB, and 64 KB in all. `credentialDefinitionId` accepts the catalogue id or the ledger id.',
         body: z.object({ connectionId: recordId, credentialDefinitionId: z.string().min(1).max(300), attributes: credentialValuesSchema, externalId, biometric: biometricInput }),
-        response: { 202: credentialView, 400: errorBody, 404: errorBody, 409: errorBody, 422: errorBody },
+        response: { 202: z.union([credentialView, heldOfferView]), 400: errorBody, 404: errorBody, 409: errorBody, 422: errorBody },
       },
       bodyLimit: GATED_BODY_LIMIT,
     },
     async (request, reply) => {
       const t = tenant(request)
       const credDef = await resolveCredentialDefinition(deps.agent, t, request.body.credentialDefinitionId)
-      const policy = deps.biometric ? (await effectivePolicy(deps.db, t.id, { kind: 'credentialDefinition', id: credDef.id })).policy : null
-      const result = await runGated(deps, { tenantId: t.id, recordType: 'credential', policy, referenceImage: request.body.biometric?.referenceImage }, {
-        send: (hold) =>
-          deps.agent.offerCredential(t.agentTenantId, {
-            connectionId: request.body.connectionId,
-            credentialDefinitionObjectId: credDef.id,
-            values: request.body.attributes,
-            correlationId: request.body.externalId,
-            ...(hold ? { hold } : {}),
-          }),
-        recordOf: (r) => ({ recordId: r.credentialExchangeId, threadId: r.threadId }),
-        mirror: async (tx, r) => {
-          await tx
-            .insert(credentials)
-            .values({ tenantId: t.id, recordId: r.credentialExchangeId, connectionId: request.body.connectionId, state: r.state, threadId: r.threadId, externalId: request.body.externalId ?? null, credentialDefinitionId: credDef.unqualifiedId, attributes: request.body.attributes, expiresAt: expiryOf(request.body.attributes) })
-            .onConflictDoUpdate({ target: [credentials.tenantId, credentials.recordId], set: { credentialDefinitionId: credDef.unqualifiedId, attributes: request.body.attributes, expiresAt: expiryOf(request.body.attributes) } })
-        },
-      })
-      const [row] = await deps.db.select().from(credentials).where(and(eq(credentials.tenantId, t.id), eq(credentials.recordId, result.credentialExchangeId)))
-      const gates = await gatesFor(deps.db, t.id, 'credential', [row!.recordId])
-      return reply.code(202).send(toCredentialView(row!, gates.get(row!.recordId)))
+      // implement/36: a definition that needs approval stores the offer; nothing reaches the phone yet.
+      if (deps.issuance && (await deps.issuance.required(t.id, credDef.id))) {
+        const held = await deps.issuance.hold(t, credDef, request.body, requesterOfOffer(t))
+        return reply.code(202).send(held)
+      }
+      return reply.code(202).send(await sendOffer(deps, t, credDef, request.body))
     }
   )
 

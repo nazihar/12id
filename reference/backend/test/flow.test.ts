@@ -34,7 +34,7 @@ const config: Config = {
 function fakePlatform() {
   const calls: { call: string; input: unknown; key?: string }[] = []
   const revoked = new Set<string>()
-  const state = { refuseOffers: false }
+  const state = { refuseOffers: false, holdOffers: false }
   let n = 0
   const platform: Platform = {
     async createWallet(externalId, key) {
@@ -56,6 +56,7 @@ function fakePlatform() {
     async offerCredential(input, key) {
       calls.push({ call: 'offerCredential', input, key })
       if (state.refuseOffers) throw new PlatformError('POST', '/v1/credentials/offer', 400, { error: 'bad_request', reason: 'missing attributes: memberId' })
+      if (state.holdOffers) return { status: 'awaiting-approval' as const, issuanceRequest: { id: `issuance-${calls.length}`, status: 'pending' } }
       return { id: 'credential-1', state: 'offer-sent' }
     },
     async requestProof(input, key) {
@@ -287,6 +288,57 @@ test('an offer the platform refused is sent again by the next enrol, and each at
   const second = fake.of('offerCredential').at(-1)!.key!
   assert.match(second, new RegExp(`^offer:${userId}:1:`))
   assert.notEqual(second, first)
+})
+
+test('an offer held for approval waits; expired it is offered again, rejected it is not', async () => {
+  const session = await call('POST', '/session', { name: 'Hedy', accessCode: 'open-sesame', installationId: '33333333-3333-4333-8444-555555555555' })
+  const token = session.json.sessionToken as string
+  const userId = session.json.user.id as string
+  await call('POST', '/enrol', {}, token)
+  fake.state.holdOffers = true
+  try {
+    assert.equal(await webhook('connection.state_changed', { id: 'connection-3', state: 'completed', externalId: userId }), 200)
+    assert.equal((await call('GET', '/me', undefined, token)).json.credentialState, 'awaiting-approval')
+    // While it waits, enrol sends nothing new.
+    const count = fake.of('offerCredential').length
+    await call('POST', '/enrol', {}, token)
+    assert.equal(fake.of('offerCredential').length, count)
+
+    // Expired: the next enrol is a new attempt.
+    await webhook('credential.issuance_request_changed', { id: 'issuance-1', status: 'expired', externalId: userId })
+    assert.equal((await call('GET', '/me', undefined, token)).json.credentialState, 'abandoned')
+    await call('POST', '/enrol', {}, token)
+    assert.equal(fake.of('offerCredential').length, count + 1)
+    assert.match(fake.of('offerCredential').at(-1)!.key!, new RegExp(`^offer:${userId}:1:`))
+
+    // Rejected: a person decided; nothing is offered again.
+    await webhook('credential.issuance_request_changed', { id: 'issuance-2', status: 'rejected', reason: 'not yet opened', externalId: userId })
+    assert.equal((await call('GET', '/me', undefined, token)).json.credentialState, 'rejected')
+    await call('POST', '/enrol', {}, token)
+    assert.equal(fake.of('offerCredential').length, count + 1)
+    assert.ok(logs.some((line) => line.includes('card rejected (not yet opened)')))
+  } finally {
+    fake.state.holdOffers = false
+  }
+})
+
+test('an approved offer goes on as an unheld one', async () => {
+  const session = await call('POST', '/session', { name: 'Lise', accessCode: 'open-sesame', installationId: '44444444-4444-4333-8444-555555555555' })
+  const token = session.json.sessionToken as string
+  const userId = session.json.user.id as string
+  await call('POST', '/enrol', {}, token)
+  fake.state.holdOffers = true
+  try {
+    await webhook('connection.state_changed', { id: 'connection-4', state: 'completed', externalId: userId })
+    await webhook('credential.issuance_request_changed', { id: 'issuance-9', status: 'approved', credentialId: 'credential-9', externalId: userId })
+    assert.equal((await call('GET', '/me', undefined, token)).json.credentialState, 'offer-sent')
+    await webhook('credential.state_changed', { id: 'credential-9', state: 'done', externalId: userId })
+    // Out of order: the approval's event arriving after the exchange's changes nothing.
+    await webhook('credential.issuance_request_changed', { id: 'issuance-9', status: 'approved', credentialId: 'credential-9', externalId: userId })
+    assert.equal((await call('GET', '/me', undefined, token)).json.credentialState, 'done')
+  } finally {
+    fake.state.holdOffers = false
+  }
 })
 
 test('tenant.json is compared with the catalogue', () => {

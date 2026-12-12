@@ -372,6 +372,8 @@ export const changeRequests = pgTable('change_requests', {
 }, (table) => [
   index('change_requests_tenant_idx').on(table.tenantId, table.requestedAt.desc(), table.id.desc()),
   index('change_requests_tenant_status_idx').on(table.tenantId, table.status, table.requestedAt.desc(), table.id.desc()),
+  // implement/36: the console's Credentials tab and `/v1/issuance-requests` list one type.
+  index('change_requests_tenant_type_idx').on(table.tenantId, table.type, table.status, table.requestedAt.desc(), table.id.desc()),
   uniqueIndex('change_requests_open_subject_unique').on(table.tenantId, table.subject).where(sql`${table.status} in ('pending', 'approved') and ${table.subject} is not null and ${table.tenantId} is not null`),
   uniqueIndex('change_requests_open_operator_subject_unique').on(table.subject).where(sql`${table.status} in ('pending', 'approved') and ${table.subject} is not null and ${table.tenantId} is null`),
 ])
@@ -410,6 +412,18 @@ export const biometricSettings = pgTable('biometric_settings', {
   defaultPolicy: jsonb('default_policy').$type<Record<string, unknown>>().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 })
+
+/**
+ * Approval before issuing (implement/36): a credential definition listed here with `required` holds every
+ * offer of it as a `credential.issue` change request until a person approves it. Keyed by the catalogue id;
+ * no row means off.
+ */
+export const credentialDefinitionIssuance = pgTable('credential_definition_issuance', {
+  tenantId: uuid('tenant_id').notNull().references(() => tenants.id),
+  credentialDefinitionId: text('credential_definition_id').notNull(),
+  required: boolean('required').notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [primaryKey({ columns: [table.tenantId, table.credentialDefinitionId] })])
 
 /** Per credential definition override (`BiometricOverride`), keyed by the catalogue id. */
 export const credentialDefinitionPolicies = pgTable('credential_definition_policies', {

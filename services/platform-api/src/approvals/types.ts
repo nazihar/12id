@@ -316,6 +316,30 @@ export const APPROVAL_TYPES = {
     },
   },
 
+  // implement/36: an offer of a credential definition that needs approval waits here. Not governed by the
+  // organisation's approvals switch but by the definition's own setting, and stored by `issuance.ts` (the
+  // backend's API key asks, so it never goes through the gate). Who may decide is the console's "Approve
+  // credentials" action, which any member role may hold, like reinstating.
+  'credential.issue': {
+    label: 'Issue a credential',
+    executor: 'platform',
+    apply: 'on_approval',
+    roles: ['owner', 'admin', 'member', 'operator'],
+    subject: () => null,
+    summary: () => 'Issue a credential',
+    custom: true,
+  },
+  // Switching approval off for a definition weakens a check, so it waits for a second person when approvals are on.
+  'catalogue.issuance_approval': {
+    label: 'Stop approving each credential of a definition',
+    executor: 'platform',
+    apply: 'on_approval',
+    roles: CONFIG,
+    subject: (call) => `issuance_approval:${call.params.id}`,
+    summary: (call) => `Send credentials of definition ${call.params.id} without approval`,
+    holds: (call) => body<{ required: boolean }>(call).required === false,
+  },
+
   // --- console actions: operator accounts (no tenant) ----------------------------------------------
   'operator.invite': {
     label: 'Add an operator account',

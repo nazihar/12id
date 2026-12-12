@@ -1,5 +1,5 @@
 import { useHydrated } from '@tanstack/react-router'
-import { type ColumnDef, type RowData, useTable } from '@tanstack/react-table'
+import { type ColumnDef, type RowData, type RowSelectionState, useTable } from '@tanstack/react-table'
 import { ChevronLeftIcon, ChevronRightIcon, ChevronsLeftIcon, ChevronsRightIcon, XIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
 
@@ -36,12 +36,34 @@ interface DataTableProps<TData extends RowData> {
   actions?: ReactNode
   /** A newer page is loading; the current rows stay visible, dimmed. */
   fetching?: boolean
+  /** Rows that can be selected (with a select column from the caller), by `getRowId`; the caller keeps the state. */
+  selection?: DataTableSelection<TData>
+}
+
+export interface DataTableSelection<TData> {
+  value: RowSelectionState
+  onChange: (next: RowSelectionState) => void
+  getRowId: (row: TData) => string
+  /** Absent: every row. */
+  canSelect?: (row: TData) => boolean
 }
 
 // shadcn's TanStack Table v9 data-table recipe, driven by the server since Phase 4 C9: the page,
 // search and filters live in the URL and platform-api answers one page at a time. No sort controls.
-export function DataTable<TData extends RowData>({ columns, data, paging, search, emptyMessage = 'Nothing here yet.', testId, toolbar, onReset, actions, fetching }: DataTableProps<TData>) {
-  const table = useTable({ features, columns, data })
+export function DataTable<TData extends RowData>({ columns, data, paging, search, emptyMessage = 'Nothing here yet.', testId, toolbar, onReset, actions, fetching, selection }: DataTableProps<TData>) {
+  const table = useTable({
+    features,
+    columns,
+    data,
+    ...(selection
+      ? {
+          getRowId: (row: TData) => selection.getRowId(row),
+          enableRowSelection: (row: { original: TData }) => selection.canSelect?.(row.original) ?? true,
+          state: { rowSelection: selection.value },
+          onRowSelectionChange: (updater: RowSelectionState | ((old: RowSelectionState) => RowSelectionState)) => selection.onChange(typeof updater === 'function' ? updater(selection.value) : updater),
+        }
+      : { enableRowSelection: false }),
+  })
   const rows = table.getRowModel().rows
 
   return (
@@ -74,7 +96,7 @@ export function DataTable<TData extends RowData>({ columns, data, paging, search
           <TableBody>
             {rows.length > 0 ? (
               rows.map((row) => (
-                <TableRow key={row.id}>
+                <TableRow key={row.id} data-state={row.getIsSelected() ? 'selected' : undefined}>
                   {row.getAllCells().map((cell) => (
                     <TableCell key={cell.id}>
                       <table.FlexRender cell={cell} />

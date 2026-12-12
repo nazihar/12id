@@ -39,7 +39,7 @@ export async function testDatabase(): Promise<{ db: Database; close: () => Promi
     }
   }
   if (!shared) return null
-  const tables = [schema.changeRequests, schema.platformAlerts, schema.erasures, schema.exchangeGateEvents, schema.exchangeGates, schema.credentialDefinitionPolicies, schema.biometricSettings, schema.consoleAudit, schema.webhookDeliveries, schema.webhookEndpoints, schema.idempotencyKeys, schema.proofTemplates, schema.proofs, schema.credentials, schema.connections, schema.wallets, schema.apiKeys, schema.outboxCursor, schema.tenants]
+  const tables = [schema.changeRequests, schema.platformAlerts, schema.erasures, schema.exchangeGateEvents, schema.exchangeGates, schema.credentialDefinitionIssuance, schema.credentialDefinitionPolicies, schema.biometricSettings, schema.consoleAudit, schema.webhookDeliveries, schema.webhookEndpoints, schema.idempotencyKeys, schema.proofTemplates, schema.proofs, schema.credentials, schema.connections, schema.wallets, schema.apiKeys, schema.outboxCursor, schema.tenants]
   // The audit and the erasure log refuse DELETE (migration 0012); only this cleanup switches that off.
   const appendOnly = ['console_audit', 'erasures']
   for (const name of appendOnly) await shared.db.execute(sql.raw(`alter table ${name} disable trigger user`))

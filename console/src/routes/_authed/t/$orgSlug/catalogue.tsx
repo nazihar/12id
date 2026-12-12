@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
 import { createColumnHelper } from '@tanstack/react-table'
 import { ArchiveIcon, ArchiveRestoreIcon, FileBadgeIcon } from 'lucide-react'
@@ -26,6 +26,8 @@ import { isFiltered, pagingFor, resetFor, parseListSearch, searchPatcher } from 
 import { canDo } from '@/lib/permissions'
 import { announceHeld } from '@/lib/held'
 import { PortalPendingChanges } from '@/features/approvals/pending-changes'
+import { portalIssuanceApprovalQuery } from '@/features/approvals/approvals.queries'
+import { IssuanceApprovalAction, IssuanceApprovalBadge } from '@/features/approvals/issuance-approval-switch'
 
 export const Route = createFileRoute('/_authed/t/$orgSlug/catalogue')({
   validateSearch: parseListSearch(catalogueSearch),
@@ -56,21 +58,33 @@ function PortalCataloguePage() {
   const canPublish = canDo(organization.permissions, { catalogue: ['publish'] })
   const canDeprecate = canDo(organization.permissions, { catalogue: ['deprecate'] })
   const canBiometrics = canDo(organization.permissions, { biometrics: ['update'] })
-  // Phase 6: a face-check policy per credential definition (owners and admins).
-  const definitionColumnsWithPolicy = canBiometrics
-    ? [
-        ...definitionColumns,
-        definitionColumn.display({
-          id: 'biometric',
-          header: '',
-          cell: ({ row }) => (
-            <RowActions>
-              <CredentialDefinitionPolicyAction credentialDefinitionId={row.original.id} label={`${row.original.schemaName} ${row.original.schemaVersion}`} organizationId={organization.id} orgSlug={orgSlug} />
-            </RowActions>
-          ),
-        }),
-      ]
-    : definitionColumns
+  // implement/36: which definitions' offers wait for approval before they are sent.
+  const { data: issuanceApproval } = useQuery({ ...portalIssuanceApprovalQuery(orgSlug), enabled: tab === 'definitions' })
+  const approvalRequired = new Set(issuanceApproval?.credentialDefinitionIds ?? [])
+  const definitionColumnsWithPolicy = [
+    ...definitionColumns,
+    definitionColumn.display({ id: 'issuing', header: 'Issuing', cell: ({ row }) => (issuanceApproval ? <IssuanceApprovalBadge required={approvalRequired.has(row.original.id)} /> : null) }),
+    ...(canBiometrics || canPublish
+      ? [
+          definitionColumn.display({
+            id: 'actions',
+            header: '',
+            cell: ({ row }) => {
+              const label = `${row.original.schemaName} ${row.original.schemaVersion}`
+              return (
+                <RowActions>
+                  {/* Phase 6: a face-check policy per credential definition. */}
+                  {canBiometrics && <CredentialDefinitionPolicyAction credentialDefinitionId={row.original.id} label={label} organizationId={organization.id} orgSlug={orgSlug} />}
+                  {canPublish && issuanceApproval && row.original.status === 'published' && (
+                    <IssuanceApprovalAction credentialDefinitionId={row.original.id} label={label} required={approvalRequired.has(row.original.id)} organizationId={organization.id} orgSlug={orgSlug} />
+                  )}
+                </RowActions>
+              )
+            },
+          }),
+        ]
+      : []),
+  ]
   const withDefinition = new Set(data.tab === 'schemas' ? data.withDefinition : [])
   const withRevocable = new Set(data.tab === 'schemas' ? data.withRevocableDefinition : [])
   // A schema with no definition gets its first ('default'); one whose definitions all predate revocation gets a

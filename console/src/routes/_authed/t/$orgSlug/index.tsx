@@ -36,6 +36,7 @@ function PortalOverviewPage() {
     wallets: { to: '/t/$orgSlug/wallets', params },
     webhooks: { to: '/t/$orgSlug/webhooks', params },
     verification: { to: '/t/$orgSlug/verification', params },
+    approvals: { to: '/t/$orgSlug/approvals', params, search: { tab: 'credentials' } },
   }
   const steps = gettingStartedSteps({
     schemas: catalogue.data ? catalogue.data.schemas.length : null,

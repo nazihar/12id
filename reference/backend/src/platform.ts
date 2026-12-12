@@ -34,11 +34,18 @@ export interface ProofFaceCheck {
   params?: Record<string, number>
 }
 
+/**
+ * The answer to an offer: the credential exchange, or, when the organisation approves each credential of
+ * this definition in the console first, the request that waits (`credential.issuance_request_changed`
+ * webhooks follow; once approved, the exchange's own `credential.state_changed` webhooks).
+ */
+export type OfferAnswer = { id: string; state: string } | { status: 'awaiting-approval'; issuanceRequest: { id: string; status: string } }
+
 export interface Platform {
   createWallet(externalId: string, idempotencyKey: string): Promise<{ id: string; walletToken: string }>
   reissueWalletToken(walletId: string): Promise<{ id: string; walletToken: string }>
   createInvitation(externalId: string): Promise<{ invitationId: string; invitationUrl: string }>
-  offerCredential(input: { connectionId: string; credentialDefinitionId: string; attributes: Record<string, string>; externalId: string; biometric?: FaceReference }, idempotencyKey: string): Promise<{ id: string; state: string }>
+  offerCredential(input: { connectionId: string; credentialDefinitionId: string; attributes: Record<string, string>; externalId: string; biometric?: FaceReference }, idempotencyKey: string): Promise<OfferAnswer>
   requestProof(input: { connectionId: string; templateId: string; externalId: string; biometric?: ProofFaceCheck }, idempotencyKey: string): Promise<{ id: string; state: string }>
 }
 
@@ -67,7 +74,7 @@ export function platformClient(baseUrl: string, apiKey: string): Platform {
     reissueWalletToken: (walletId) => post(`/v1/wallets/${encodeURIComponent(walletId)}/token`, {}),
     // The invitation the app passes to the SDK's connect(). `externalId` comes back on the connection's webhooks.
     createInvitation: (externalId) => post('/v1/connections/invitations', { externalId }),
-    // Asynchronous: the answer is the exchange record; progress arrives as credential.state_changed webhooks.
+    // Asynchronous: the answer is the exchange record, or the approval request it waits on; progress arrives as webhooks.
     offerCredential: (input, idempotencyKey) => post('/v1/credentials/offer', input, idempotencyKey),
     // Asynchronous: the result arrives as proof.state_changed with `verified` and `disclosed`.
     requestProof: (input, idempotencyKey) => post('/v1/proofs/request', input, idempotencyKey),

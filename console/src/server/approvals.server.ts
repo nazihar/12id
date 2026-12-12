@@ -84,6 +84,9 @@ export function approvalsFor(principal: Principal, tenantId: string | null) {
       const page = unwrap(scope === 'admin' ? await platform.GET('/admin/change-requests', params) : await platform.GET('/v1/change-requests', params))
       return { ...page, items: (page.items as ApiChangeRequest[]).map((item) => toRow(item, principal)) }
     },
+    async get(id: string) {
+      return toRow(unwrap(scope === 'admin' ? await platform.GET('/admin/change-requests/{id}', at(id)) : await platform.GET('/v1/change-requests/{id}', at(id))) as ApiChangeRequest, principal)
+    },
     async ask(type: string, payload: Record<string, unknown>): Promise<Held> {
       const body = { type, payload } as never
       const created = unwrap(scope === 'admin' ? await platform.POST('/admin/change-requests', { body }) : await platform.POST('/v1/change-requests', { body })) as ApiChangeRequest

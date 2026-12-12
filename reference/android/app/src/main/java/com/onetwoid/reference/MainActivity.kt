@@ -288,6 +288,11 @@ private fun Home(skin: Skin, ui: Ui, viewModel: MainViewModel) {
     if (card != null) {
         CardView(skin, card)
         Button(enabled = !ui.busy, onClick = viewModel::openActionForm, modifier = Modifier.fillMaxWidth()) { Text(skin.action.button) }
+    } else if (ui.user?.cardAwaitsApproval == true) {
+        Text("Your ${skin.cardTitle} card is waiting for ${skin.organisation} to approve it. This can take a while; check again later.")
+        Button(enabled = !ui.busy, onClick = { viewModel.setUp() }, modifier = Modifier.fillMaxWidth()) { Text("Check again") }
+    } else if (ui.user?.cardRejected == true) {
+        Text("${skin.organisation} did not approve your ${skin.cardTitle} card. Please contact them.")
     } else {
         Text("You do not have your ${skin.cardTitle} card yet.")
         Button(enabled = !ui.busy, onClick = { viewModel.setUp() }, modifier = Modifier.fillMaxWidth()) { Text("Get my card") }

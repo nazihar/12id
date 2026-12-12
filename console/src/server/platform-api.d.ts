@@ -803,7 +803,7 @@ export interface paths {
         put?: never;
         /**
          * Offer a credential
-         * @description Asynchronous. Returns the exchange immediately in state `offer-sent`; `credential-issued` means the holder received it, `done` that it acknowledged. Attribute values are strings; `expiresOn` is the expiry date as `YYYYMMDD` (UTC), today or later: the credential is accepted through the end of that day. At most 125 attributes, names up to 100 characters, values up to 4 KB, and 64 KB in all. `credentialDefinitionId` accepts the catalogue id or the ledger id.
+         * @description Asynchronous. Returns the exchange immediately in state `offer-sent`; `credential-issued` means the holder received it, `done` that it acknowledged. When the credential definition needs approval before issuing, nothing is sent yet: the answer is `{ status: "awaiting-approval", issuanceRequest }` with no exchange id, and `credential.issuance_request_changed` reports the decision (see `/v1/issuance-requests`). Attribute values are strings; `expiresOn` is the expiry date as `YYYYMMDD` (UTC), today or later: the credential is accepted through the end of that day. At most 125 attributes, names up to 100 characters, values up to 4 KB, and 64 KB in all. `credentialDefinitionId` accepts the catalogue id or the ledger id.
          */
         post: {
             parameters: {
@@ -872,6 +872,28 @@ export interface paths {
                             createdAt: string;
                             /** Format: date-time */
                             updatedAt: string;
+                        } | {
+                            /** @enum {string} */
+                            status: "awaiting-approval";
+                            issuanceRequest: {
+                                /** Format: uuid */
+                                id: string;
+                                /** @enum {string} */
+                                status: "pending" | "approved" | "rejected" | "cancelled" | "expired" | "failed";
+                                connectionId: string;
+                                credentialDefinitionId: string | null;
+                                schemaName: string;
+                                schemaVersion: string;
+                                externalId: string | null;
+                                credentialId: string | null;
+                                reason: string | null;
+                                requestedByLabel: string | null;
+                                /** Format: date-time */
+                                requestedAt: string;
+                                decidedAt: string | null;
+                                /** Format: date-time */
+                                expiresAt: string;
+                            };
                         };
                     };
                 };
@@ -2433,6 +2455,603 @@ export interface paths {
             };
         };
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/issuance-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List offers that wait for approval, and their outcomes
+         * @description Newest first, paged. An offer of a credential definition that needs approval before issuing waits here until a person approves it in the console (it is then sent, and `credentialId` names the exchange), rejects it, or 7 days pass. The views carry no attribute values.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    page?: number;
+                    /** @description 25, 50 or 100. */
+                    pageSize?: number;
+                    /** @description One or more of: pending, approved, rejected, cancelled, expired, failed. */
+                    status?: string | string[];
+                    /** @description The catalogue id or the ledger id. */
+                    credentialDefinitionId?: string;
+                    connectionId?: string;
+                    /** @description Case-insensitive contains match. */
+                    externalId?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: {
+                                /** Format: uuid */
+                                id: string;
+                                /** @enum {string} */
+                                status: "pending" | "approved" | "rejected" | "cancelled" | "expired" | "failed";
+                                connectionId: string;
+                                credentialDefinitionId: string | null;
+                                schemaName: string;
+                                schemaVersion: string;
+                                externalId: string | null;
+                                credentialId: string | null;
+                                reason: string | null;
+                                requestedByLabel: string | null;
+                                /** Format: date-time */
+                                requestedAt: string;
+                                decidedAt: string | null;
+                                /** Format: date-time */
+                                expiresAt: string;
+                            }[];
+                            total: number;
+                            page: number;
+                            pageSize: number;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                            reason: string;
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/issuance-requests/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get an offer that waits for approval */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            status: "pending" | "approved" | "rejected" | "cancelled" | "expired" | "failed";
+                            connectionId: string;
+                            credentialDefinitionId: string | null;
+                            schemaName: string;
+                            schemaVersion: string;
+                            externalId: string | null;
+                            credentialId: string | null;
+                            reason: string | null;
+                            requestedByLabel: string | null;
+                            /** Format: date-time */
+                            requestedAt: string;
+                            decidedAt: string | null;
+                            /** Format: date-time */
+                            expiresAt: string;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                            reason: string;
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/issuance-requests/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Withdraw an offer that waits for approval
+         * @description Only while it is `pending`. Any API key of the organisation may withdraw it; in the console, only the person who made the offer. `credential.issuance_request_changed` follows with `cancelled`.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            status: "pending" | "approved" | "rejected" | "cancelled" | "expired" | "failed";
+                            connectionId: string;
+                            credentialDefinitionId: string | null;
+                            schemaName: string;
+                            schemaVersion: string;
+                            externalId: string | null;
+                            credentialId: string | null;
+                            reason: string | null;
+                            requestedByLabel: string | null;
+                            /** Format: date-time */
+                            requestedAt: string;
+                            decidedAt: string | null;
+                            /** Format: date-time */
+                            expiresAt: string;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                            reason: string;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                            reason: string;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                            reason: string;
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/issuance-requests/{id}/details": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The values of an offer that waits for approval
+         * @description For the person who decides. The values are there while the request is open; they are dropped when it closes. Masked for operators unless a reason is given (`x-console-reveal-reason`), and always for auditors.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            status: "pending" | "approved" | "rejected" | "cancelled" | "expired" | "failed";
+                            connectionId: string;
+                            credentialDefinitionId: string | null;
+                            schemaName: string;
+                            schemaVersion: string;
+                            externalId: string | null;
+                            credentialId: string | null;
+                            reason: string | null;
+                            requestedByLabel: string | null;
+                            /** Format: date-time */
+                            requestedAt: string;
+                            decidedAt: string | null;
+                            /** Format: date-time */
+                            expiresAt: string;
+                            attributes: {
+                                [key: string]: string;
+                            } | null;
+                            referenceImage: boolean;
+                            connectionLabel: string | null;
+                            requestedBy: string;
+                            decidedByLabel: string | null;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                            reason: string;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                            reason: string;
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/issuance-requests/{id}/photo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The reference photo of an offer that waits for approval
+         * @description While the request is open. Not for auditors, and for operators only with a reason (`x-console-reveal-reason`).
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            referenceImage: string;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                            reason: string;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                            reason: string;
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/issuance-approval": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Credential definitions whose offers wait for approval
+         * @description Catalogue ids. Offers of these definitions are not sent until a person approves each one.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            credentialDefinitionIds: string[];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/credential-definitions/{id}/issuance-approval": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether offers of a credential definition wait for approval */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            credentialDefinitionId: string;
+                            required: boolean;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                            reason: string;
+                        };
+                    };
+                };
+            };
+        };
+        /**
+         * Approve each credential of a definition before it is sent, or stop
+         * @description On: every later offer of this definition waits for a person to approve it (`/v1/issuance-requests`); the backend gets `{ status: "awaiting-approval" }` instead of an exchange, so make sure it handles that first. Off: offers are sent at once again; requests already waiting stay and are decided as before. Switching off waits for a second person when the organisation requires approvals.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        required: boolean;
+                    };
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            credentialDefinitionId: string;
+                            required: boolean;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                202: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            approval: {
+                                id: string;
+                                tenantId: string | null;
+                                type: string;
+                                label: string;
+                                /** @enum {string} */
+                                executor: "platform" | "console";
+                                /** @enum {string} */
+                                apply: "on_approval" | "by_requester";
+                                roles: string[];
+                                summary: string;
+                                change: unknown | null;
+                                before: unknown | null;
+                                /** @enum {string} */
+                                status: "pending" | "approved" | "applied" | "rejected" | "cancelled" | "expired" | "failed";
+                                requestedBy: string;
+                                requestedByLabel: string | null;
+                                requestedByRole: string;
+                                /** Format: date-time */
+                                requestedAt: string;
+                                decidedBy: string | null;
+                                decidedByLabel: string | null;
+                                decidedByRole: string | null;
+                                decidedAt: string | null;
+                                decisionReason: string | null;
+                                appliedAt: string | null;
+                                applyError: string | null;
+                                /** Format: date-time */
+                                expiresAt: string;
+                            };
+                        };
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                            reason: string;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                            reason: string;
+                        };
+                    };
+                };
+            };
+        };
         post?: never;
         delete?: never;
         options?: never;
@@ -4910,7 +5529,7 @@ export interface paths {
                     content: {
                         "application/json": {
                             url: string;
-                            events: ("connection.state_changed" | "credential.state_changed" | "proof.state_changed" | "credential.revocation_changed" | "wallet.sync_requested" | "biometric.check_completed" | "record.erased")[] | null;
+                            events: ("connection.state_changed" | "credential.state_changed" | "proof.state_changed" | "credential.revocation_changed" | "wallet.sync_requested" | "biometric.check_completed" | "record.erased" | "credential.issuance_request_changed")[] | null;
                             /** Format: date-time */
                             createdAt: string;
                             /** Format: date-time */
@@ -4948,7 +5567,7 @@ export interface paths {
                     "application/json": {
                         /** Format: uri */
                         url: string;
-                        events?: ("connection.state_changed" | "credential.state_changed" | "proof.state_changed" | "credential.revocation_changed" | "wallet.sync_requested" | "biometric.check_completed" | "record.erased")[];
+                        events?: ("connection.state_changed" | "credential.state_changed" | "proof.state_changed" | "credential.revocation_changed" | "wallet.sync_requested" | "biometric.check_completed" | "record.erased" | "credential.issuance_request_changed")[];
                     };
                 };
             };
@@ -4961,7 +5580,7 @@ export interface paths {
                     content: {
                         "application/json": {
                             url: string;
-                            events: ("connection.state_changed" | "credential.state_changed" | "proof.state_changed" | "credential.revocation_changed" | "wallet.sync_requested" | "biometric.check_completed" | "record.erased")[] | null;
+                            events: ("connection.state_changed" | "credential.state_changed" | "proof.state_changed" | "credential.revocation_changed" | "wallet.sync_requested" | "biometric.check_completed" | "record.erased" | "credential.issuance_request_changed")[] | null;
                             /** Format: date-time */
                             createdAt: string;
                             /** Format: date-time */
@@ -5244,7 +5863,7 @@ export interface paths {
                     /** @description Created before this instant (ISO 8601). */
                     to?: string;
                     status?: "pending" | "sending" | "delivered" | "dead";
-                    eventType?: "connection.state_changed" | "credential.state_changed" | "proof.state_changed" | "credential.revocation_changed" | "wallet.sync_requested" | "biometric.check_completed" | "record.erased";
+                    eventType?: "connection.state_changed" | "credential.state_changed" | "proof.state_changed" | "credential.revocation_changed" | "wallet.sync_requested" | "biometric.check_completed" | "record.erased" | "credential.issuance_request_changed";
                 };
                 header?: never;
                 path?: never;
@@ -5768,6 +6387,7 @@ export interface paths {
                                 revokedCredentials: number;
                                 suspendedCredentials: number;
                                 walletsNeverConnected: number;
+                                pendingIssuance: number;
                             };
                             series: {
                                 day: string;
@@ -6322,6 +6942,8 @@ export interface paths {
                     pageSize?: number;
                     /** @description One or more of: pending, approved, applied, rejected, cancelled, expired, failed. */
                     status?: string | string[];
+                    /** @description One or more kinds of change. Without it, every kind except `credential.issue` (offers that wait for approval, implement/36, listed on their own). */
+                    type?: string | string[];
                 };
                 header?: never;
                 path?: never;
@@ -6565,6 +7187,117 @@ export interface paths {
         };
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/change-requests/decide": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve or reject several change requests
+         * @description Up to 100. Each is decided on its own, with the same rules as one at a time; the answer lists each outcome, so one that was decided a moment ago does not stop the rest. A reason is required to reject.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        ids: string[];
+                        /** @enum {string} */
+                        decision: "approve" | "reject";
+                        /** @description Required to reject. */
+                        reason?: string;
+                        /** @description Decide only requests of this type; any other id answers as not found. The console names the kind of request its person may decide. */
+                        type?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            results: {
+                                id: string;
+                                ok: boolean;
+                                request: {
+                                    id: string;
+                                    tenantId: string | null;
+                                    type: string;
+                                    label: string;
+                                    /** @enum {string} */
+                                    executor: "platform" | "console";
+                                    /** @enum {string} */
+                                    apply: "on_approval" | "by_requester";
+                                    roles: string[];
+                                    summary: string;
+                                    change: unknown | null;
+                                    before: unknown | null;
+                                    /** @enum {string} */
+                                    status: "pending" | "approved" | "applied" | "rejected" | "cancelled" | "expired" | "failed";
+                                    requestedBy: string;
+                                    requestedByLabel: string | null;
+                                    requestedByRole: string;
+                                    /** Format: date-time */
+                                    requestedAt: string;
+                                    decidedBy: string | null;
+                                    decidedByLabel: string | null;
+                                    decidedByRole: string | null;
+                                    decidedAt: string | null;
+                                    decisionReason: string | null;
+                                    appliedAt: string | null;
+                                    applyError: string | null;
+                                    /** Format: date-time */
+                                    expiresAt: string;
+                                } | null;
+                                error: string | null;
+                            }[];
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                            reason: string;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                            reason: string;
+                        };
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -7952,7 +8685,7 @@ export interface paths {
                     /** @description Created before this instant (ISO 8601). */
                     to?: string;
                     status?: "pending" | "sending" | "delivered" | "dead";
-                    eventType?: "connection.state_changed" | "credential.state_changed" | "proof.state_changed" | "credential.revocation_changed" | "wallet.sync_requested" | "biometric.check_completed" | "record.erased";
+                    eventType?: "connection.state_changed" | "credential.state_changed" | "proof.state_changed" | "credential.revocation_changed" | "wallet.sync_requested" | "biometric.check_completed" | "record.erased" | "credential.issuance_request_changed";
                     tenantId?: string;
                 };
                 header?: never;
@@ -8345,6 +9078,8 @@ export interface paths {
                     pageSize?: number;
                     /** @description One or more of: pending, approved, applied, rejected, cancelled, expired, failed. */
                     status?: string | string[];
+                    /** @description One or more kinds of change. Without it, every kind except `credential.issue` (offers that wait for approval, implement/36, listed on their own). */
+                    type?: string | string[];
                 };
                 header?: never;
                 path?: never;
@@ -8588,6 +9323,117 @@ export interface paths {
         };
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/change-requests/decide": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve or reject several change requests
+         * @description Up to 100. Each is decided on its own, with the same rules as one at a time; the answer lists each outcome, so one that was decided a moment ago does not stop the rest. A reason is required to reject.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        ids: string[];
+                        /** @enum {string} */
+                        decision: "approve" | "reject";
+                        /** @description Required to reject. */
+                        reason?: string;
+                        /** @description Decide only requests of this type; any other id answers as not found. The console names the kind of request its person may decide. */
+                        type?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            results: {
+                                id: string;
+                                ok: boolean;
+                                request: {
+                                    id: string;
+                                    tenantId: string | null;
+                                    type: string;
+                                    label: string;
+                                    /** @enum {string} */
+                                    executor: "platform" | "console";
+                                    /** @enum {string} */
+                                    apply: "on_approval" | "by_requester";
+                                    roles: string[];
+                                    summary: string;
+                                    change: unknown | null;
+                                    before: unknown | null;
+                                    /** @enum {string} */
+                                    status: "pending" | "approved" | "applied" | "rejected" | "cancelled" | "expired" | "failed";
+                                    requestedBy: string;
+                                    requestedByLabel: string | null;
+                                    requestedByRole: string;
+                                    /** Format: date-time */
+                                    requestedAt: string;
+                                    decidedBy: string | null;
+                                    decidedByLabel: string | null;
+                                    decidedByRole: string | null;
+                                    decidedAt: string | null;
+                                    decisionReason: string | null;
+                                    appliedAt: string | null;
+                                    applyError: string | null;
+                                    /** Format: date-time */
+                                    expiresAt: string;
+                                } | null;
+                                error: string | null;
+                            }[];
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                            reason: string;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                            reason: string;
+                        };
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;

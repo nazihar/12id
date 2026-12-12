@@ -23,6 +23,16 @@ describe('tenant roles', () => {
     expect(canDo(permissionsForActions(['erase']), { credential: ['revoke'] })).toBe(false)
   })
 
+  it('separates approving credentials from approving changes (implement/36)', () => {
+    for (const role of ['owner', 'admin'] as const) expect(tenantRoles[role].authorize({ credentialIssue: ['decide'] }).success).toBe(true)
+    expect(tenantRoles.member.authorize({ credentialIssue: ['decide'] }).success).toBe(false)
+    const kyc = permissionsForActions(['approveCredentials'])
+    expect(canDo(kyc, { credentialIssue: ['decide'] })).toBe(true)
+    expect(canDo(kyc, { approval: ['decide'] })).toBe(false)
+    expect(canDo(permissionsForActions(['approve']), { credentialIssue: ['decide'] })).toBe(false)
+    expect(actionsOf(kyc)).toEqual(['approveCredentials'])
+  })
+
   it('keeps members read-only', () => {
     const requests: TenantRequest[] = [{ apiKey: ['create'] }, { webhook: ['update'] }, { catalogue: ['publish'] }, { template: ['create'] }, { exchange: ['create'] }, { exchange: ['erase'] }, { retention: ['update'] }, { member: ['delete'] }, { invitation: ['create'] }]
     for (const request of requests) expect(tenantRoles.member.authorize(request).success).toBe(false)

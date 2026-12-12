@@ -82,6 +82,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (_ui.value.card != null) return@task show(Screen.Home)
         // First sign-in at an organisation that uses face checks: it needs the user's photo before it issues.
         if (user.photoRequired) return@task show(Screen.Photo)
+        // The organisation approves each card before it is sent (12id approval before issuing): Home says so.
+        if (user.cardAwaitsApproval || user.cardRejected) return@task show(Screen.Home)
 
         show(Screen.Working("Connecting to ${skin.organisation}…"))
         val enrolment = backend.enrol()
@@ -89,7 +91,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (enrolment.invitationUrl != null) wallet.connect(enrolment.invitationUrl) else wallet.expect(60)
         show(Screen.Working("Waiting for your ${skin.cardTitle} card…"))
         refresh()
-        giveUpAfter(60, "Your card did not arrive. Try again.")
+        waitForCard()
     }
 
     /** The photo the user just took becomes their photo on file at the backend; then enrolment goes on. */
@@ -236,6 +238,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private fun fail(message: String) {
         waiting?.cancel()
         _ui.update { it.copy(error = message, screen = if (backend.signedIn) Screen.Home else Screen.SignIn) }
+    }
+
+    /**
+     * Waits a minute for the card, asking the backend every 5 seconds whether the organisation holds it for
+     * approval; if so, Home says the card is waiting instead of "did not arrive".
+     */
+    private fun waitForCard() {
+        waiting?.cancel()
+        waiting = viewModelScope.launch {
+            repeat(12) {
+                delay(5_000)
+                if (_ui.value.offer != null || _ui.value.screen !is Screen.Working) return@launch
+                val user = runCatching { backend.me() }.getOrNull() ?: return@repeat
+                if (user.cardAwaitsApproval || user.cardRejected) {
+                    _ui.update { it.copy(user = user, screen = Screen.Home) }
+                    return@launch
+                }
+            }
+            if (_ui.value.screen is Screen.Working && _ui.value.offer == null) fail("Your card did not arrive. Try again.")
+        }
     }
 
     /** Nothing in 12id is instant, and nothing is guaranteed to arrive: every wait has an end. */

@@ -127,6 +127,13 @@
       "when": 1793621202110,
       "tag": "0017_revocation",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1797062479062,
+      "tag": "0018_issuance_approval",
+      "breakpoints": true
     }
   ]
 }
