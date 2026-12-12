@@ -269,6 +269,8 @@ platform-api ─▶ biometric-service ── token (client id + secret) ──�
   genuine attempts on the Xiaomi, 3 needed a second scan inside Prism's session and 1 was rejected after all 3
   scans for `moves_not_followed_on_device` (implement/31, "Prism 0.8.2"). Ask Prism's team to look at those
   sessions and whether the 4 s per position suits customers who turn slowly.
+- **Asked 2026-12-12.** F1, F2, F3, F9 and F11 went to Prism in one message (findings 31, "Release and reference app
+  v9 on the phone"); waiting for the answer.
 
 ## Size
 About 1.5 weeks for one engineer: P1 2 d, P2 1 d, P3 2–3 d, P4 ½ d, staging, phone and release 2 d.

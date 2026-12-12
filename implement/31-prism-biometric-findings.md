@@ -422,3 +422,31 @@ release build against it.
   was rejected after all 3 scans for `moves_not_followed`. Prism counts its 3 scans inside one 12iD attempt, so this
   does not use 12iD attempts by itself, but a rejected session fails the attempt. `illumination_weak` no longer on
   every genuine scan (3 of 5 passes).
+
+### Release and reference app v9 on the phone (2026-12-08, checked 2026-12-12)
+**Released 2026-12-08:** Android SDK `0.6.1` (tag `sdk-android-v0.6.1` on `598504e`; maven.12id.com has
+`holder-sdk-android:0.6.1`, the add-on on `prism-sdk-android:0.8.2-34ccec0`) and reference app v9 (tag
+`reference-app-v9` on `8c88f5e`; `12id-demo.apk` and `12id-demo-armv7.apk` on the nazihar/12id-maven release). No
+platform change; staging stays on `0.14.1-rc.2`.
+
+**Reference app v9 on the owner's phone (2026-12-12),** Xiaomi 2109119DI, Android 14:
+- The installed app is the released one: the APK pulled from the phone and `12id-demo.apk` have the same SHA-256
+  (`260f4c29…d962fc0`). Installed over v8 on 8 December; the Jubilee Islami card from v8 is still there (valid until
+  29 Nov 2027). No crash since (crash buffer empty).
+- Jubilee Islami, Send money, BDT 5,000 to a recent recipient: the transfer template asks for a face check from 5,000
+  (MTB tenant on Prism). "Check my face and approve" opened Prism's screens in the minified release app (where SDK
+  0.5.0 crashed, see "SDK 0.5.1"); the owner passed and the transfer was approved.
+- Prism session `57cc5225-9081-41c9-b86e-9479498bbb12` (server build `f033d58`): `pass`, score 0.92, liveness passed
+  (active 1.0, passive 0.89), match 0.766, **2 of 3 scans**, flag `illumination_weak`. The reference backend logged the
+  proof's face check as passed (liveness 92.22, match 76.6) and the action approved (07:05–07:06 UTC). One more genuine
+  attempt that needed a second scan (F11).
+- **`testMode` is now `false`** for client `12iD-v2` (it was `true` on 8 December; Prism's test mode lasts up to 30
+  days). Prism's counts of repeated sessions now apply to our test scans; if staging smokes get held for repeats, ask
+  Prism to start test mode again for this client.
+- The release app keeps the skin chosen at first launch (`Skins.chosen`); trying another skin on the same install
+  means clearing the app's data, which loses the card.
+
+**Message to Prism sent 2026-12-12** (`prism/message-to-prism-2026-12-12.md`): F11 with the session ids above and of
+8 December, F2 (install package for a host without internet, hardware, upgrades, the first OAuth client at install),
+F3 (delete per session, retention), F1 (`liveness_allowed` chosen per session), F9 (release AAR), the missing
+`SDK-API.md`. Waiting for Prism's answer.
