@@ -1,6 +1,6 @@
 # Approval before a credential is issued: plan
 
-**Status:** built locally 2026-12-12 on the owner's go ("ok go ahead, build it"); not committed, not on staging. Evidence and the deviations from this plan: `37-issuance-approval-findings.md`. Release: platform `v0.15.0`, with no SDK release.
+**Status:** built 2026-12-12 on the owner's go ("ok go ahead, build it"). **Released 2026-12-12 as platform `v0.15.0`** (staging on `0.15.0-rc.1`, every check passed, phone check passed); reference app v11. Evidence and the deviations from this plan: `37-issuance-approval-findings.md`. Release: platform `v0.15.0`, with no SDK release.
 
 ## Context
 - **MTB row 6.100, "Credential Approval Queue: review and approve credential issuance requests"**, answered Comply. The remark says routing issuance to a review and approval queue is delivered during implementation. Rows 2.14, 2.37 (item 8) and 6.80 now point to it (remarks corrected 2026-12-12). The gap analysis has it as Missing, theme H.

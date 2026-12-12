@@ -1,6 +1,6 @@
 # 37 — Approval before issuing: findings
 
-Plan: `36-issuance-approval.md` (MTB row 6.100). Built 2026-12-12 on the owner's go. **State:** committed (`a358d3d`, check `912fed5` and `1b9cb3c`) and pushed, CI green. Tag `v0.15.0-rc.1` built and released by CI. Reference app v10 released. **Staging runs `0.15.0-rc.1`** since 2026-12-12 (see "Staging, 2026-12-12").
+Plan: `36-issuance-approval.md` (MTB row 6.100). Built 2026-12-12 on the owner's go. **State:** committed (`a358d3d`, check `912fed5` and `1b9cb3c`) and pushed, CI green. Tag `v0.15.0-rc.1` built and released by CI. Reference app v10 released, then v11 (bank skins show a held card). **Staging runs `0.15.0-rc.1`** since 2026-12-12 (see "Staging, 2026-12-12"). Phone check passed 2026-12-12. **Released as platform `v0.15.0`** (tag on `1b9cb3c`, the rc.1 digests).
 
 ## What was built
 
@@ -89,9 +89,14 @@ Plan: `36-issuance-approval.md` (MTB row 6.100). Built 2026-12-12 on the owner's
   - `e2e:staging`: 4 passed, 1 skipped (Prism, as usual).
 - Demo backend updated on the owner's go (runbook `reference-demo.md`, "Updating the backend"): healthy, and the `tenant.json` check passed. The MTB tenant's endpoint `demo.…/webhooks/12id` receives every event (`events: null`), so it gets the new one. The backend issues credential definition `f903e10d…`. Next: the phone check.
 
-## Still to do (plan "Verification" and "Afterwards")
-- The phone check with reference app v10 (released) on MTB: enrol, the card waits, approve it in the console, and the card arrives with the face check.
-- After release:
-  - MTB gap analysis: row 6.100 → Have;
-  - remarks "during implementation" → "released in v0.15.0";
-  - memory.
+## Phone check, 2026-12-12 (reference app v10, MTB Neo skin)
+- Claude switched approval on for the MTB card definition `f903e10d…` as operator (actor `claude-phone-check`).
+- The owner signed in on the phone. The demo backend's offer was held (`credential.issue` request `f2906dea…`), and the backend logged "connected, credential offered" with nothing sent.
+- **Defect in app v10:** the bank skins (MTB Neo, Janata, Jubilee) draw their own home screens and still showed "This phone is not verified yet / Verify this phone". Only the Standard home screen had the waiting and rejected texts. Fixed in **app v11**: `cardBanner` in `Skin.kt` gives every skin's banner "Waiting for approval … Check again" or "Card not approved … contact them" (no button). Jubilee's "Check again" skips its explaining sheet.
+- The owner approved the request in the console (Approvals → Credentials) at 09:41:28 UTC. The backend got `credential.issuance_request_changed` (approved) at 09:41:29 and logged "card approved".
+- The owner tapped "Verify this phone". The card arrived; the face check passed (liveness 94.63, match 83.27); credential `7512a09c…` is `done` at 09:42:20.
+- Approval was switched off again afterwards (`required: false`).
+- An earlier sign-in on the same phone left request `9983fa82…` pending. It is harmless and closes when it expires, or when someone rejects it in the console.
+
+## Afterwards
+- Done after release: MTB gap analysis row 6.100 → Have; the remarks "during implementation" → "released in v0.15.0"; memory.

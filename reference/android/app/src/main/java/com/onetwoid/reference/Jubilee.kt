@@ -702,13 +702,15 @@ private fun Home(skin: Skin, ui: Ui, viewModel: MainViewModel, notInDemo: () -> 
     var verifySheet by rememberSaveable { mutableStateOf(false) }
     val verified = ui.card != null
     // Sending money and paying bills need the card; without it they open the verification sheet.
-    val needsCard: (() -> Unit) -> () -> Unit = { action -> { if (verified) action() else { verifySheet = true } } }
+    // A card held for approval needs no explaining sheet: the banner's "Check again" asks the backend straight away.
+    val onVerify: () -> Unit = { if (ui.user?.cardAwaitsApproval == true) viewModel.setUp() else verifySheet = true }
+    val needsCard: (() -> Unit) -> () -> Unit = { action -> { if (verified) action() else onVerify() } }
 
     Column(Modifier.fillMaxSize().background(Jb.page)) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (tab) {
-                0 -> HomeTab(ui, verified, onSend = needsCard(viewModel::openActionForm), onPayBills = needsCard(notInDemo), onVerify = { verifySheet = true }, notInDemo = notInDemo)
-                else -> ProfileTab(skin, ui, viewModel, onVerify = { verifySheet = true })
+                0 -> HomeTab(skin, ui, verified, onSend = needsCard(viewModel::openActionForm), onPayBills = needsCard(notInDemo), onVerify = onVerify, notInDemo = notInDemo)
+                else -> ProfileTab(skin, ui, viewModel, onVerify = onVerify)
             }
         }
         BottomNav(tab, onHome = { tab = 0 }, onProfile = { tab = 3 }, notInDemo)
@@ -763,7 +765,7 @@ private fun SheetStep(number: Int, title: String, sub: String) {
 }
 
 @Composable
-private fun HomeTab(ui: Ui, verified: Boolean, onSend: () -> Unit, onPayBills: () -> Unit, onVerify: () -> Unit, notInDemo: () -> Unit) {
+private fun HomeTab(skin: Skin, ui: Ui, verified: Boolean, onSend: () -> Unit, onPayBills: () -> Unit, onVerify: () -> Unit, notInDemo: () -> Unit) {
     var hidden by rememberSaveable { mutableStateOf(false) }
     Column(
         Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 24.dp),
@@ -815,7 +817,7 @@ private fun HomeTab(ui: Ui, verified: Boolean, onSend: () -> Unit, onPayBills: (
             QuickAction("Statement", Icons.Outlined.Description, onClick = notInDemo)
         }
 
-        if (!verified) VerifyBanner(ui.busy, onVerify)
+        if (!verified) VerifyBanner(skin, ui, onVerify)
 
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -854,19 +856,22 @@ private fun RowScope.QuickAction(label: String, icon: ImageVector, primary: Bool
 }
 
 @Composable
-private fun VerifyBanner(busy: Boolean, onVerify: () -> Unit) {
+private fun VerifyBanner(skin: Skin, ui: Ui, onVerify: () -> Unit) {
+    val text = cardBanner(skin, ui.user, "Verify your identity", "Needed to send money", "Verify")
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Jb.tint).padding(horizontal = 16.dp, vertical = 18.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(Color.White), contentAlignment = Alignment.Center) {
             Icon(Icons.Outlined.VerifiedUser, null, tint = Jb.accent, modifier = Modifier.size(22.dp))
         }
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text("Verify your identity", color = Jb.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-            Text("Needed to send money", color = Jb.body, fontSize = 12.5.sp)
+            Text(text.title, color = Jb.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Text(text.body, color = Jb.body, fontSize = 12.5.sp)
         }
-        Spacer(Modifier.width(8.dp))
-        Box(Modifier.height(44.dp).clip(CircleShape).background(Jb.accent).clickable(enabled = !busy, onClick = onVerify).padding(horizontal = 20.dp), contentAlignment = Alignment.Center) {
-            Text("Verify", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        text.button?.let { button ->
+            Spacer(Modifier.width(8.dp))
+            Box(Modifier.height(44.dp).clip(CircleShape).background(Jb.accent).clickable(enabled = !ui.busy, onClick = onVerify).padding(horizontal = 20.dp), contentAlignment = Alignment.Center) {
+                Text(button, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            }
         }
     }
 }
@@ -913,7 +918,7 @@ private fun ProfileTab(skin: Skin, ui: Ui, viewModel: MainViewModel, onVerify: (
                 validity = card.expiresAtEpochSeconds?.let { if (card.isExpired()) "Expired" else formatDate(it) },
             )
         } else {
-            VerifyBanner(ui.busy, onVerify)
+            VerifyBanner(skin, ui, onVerify)
         }
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             SecondaryButton("Log out", onClick = viewModel::signOut)

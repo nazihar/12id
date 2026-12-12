@@ -173,6 +173,23 @@ object Skins {
 /** The result icon of a transfer that was not approved, in the copied skins (MtbNeo.kt, Janata.kt). */
 internal val DECLINED_GREY = Color(0xFF6B7280)
 
+/**
+ * What the bank skins' "verify this phone" banner says (MtbNeo.kt, Janata.kt, Jubilee.kt): the skin's own
+ * offer, or where a card held for approval stands (Backend.User.credentialState). [button] is null when
+ * there is nothing to tap: a rejected card needs the organisation, not the app.
+ */
+internal class CardBanner(val title: String, val body: String, val button: String?)
+
+internal fun cardBanner(skin: Skin, user: Backend.User?, title: String, body: String, button: String): CardBanner = when {
+    user?.cardAwaitsApproval == true -> CardBanner(
+        "Waiting for approval",
+        "Your ${skin.cardTitle} card is waiting for ${skin.organisation} to approve it. This can take a while; check again later.",
+        "Check again",
+    )
+    user?.cardRejected == true -> CardBanner("Card not approved", "${skin.organisation} did not approve your ${skin.cardTitle} card. Please contact them.", null)
+    else -> CardBanner(title, body, button)
+}
+
 /** Shown on every skin's photo screen: a usable photo on file makes the later face checks pass. */
 internal val photoTips = listOf("Look straight at the camera", "Stand in good light", "Take off sunglasses or a cap")
 

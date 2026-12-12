@@ -514,7 +514,7 @@ private fun AccountsTab(skin: Skin, ui: Ui, viewModel: MainViewModel, notInDemo:
         AccountRow(ui.user, notInDemo)
         HorizontalDivider(thickness = 1.dp, color = Ej.rule)
         ui.error?.let { ErrorNote(it, Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp)) }
-        if (ui.card == null) VerifyBanner(skin, ui.busy, viewModel::setUp, Modifier.padding(16.dp))
+        if (ui.card == null) VerifyBanner(skin, ui, viewModel::setUp, Modifier.padding(16.dp))
     }
 }
 
@@ -560,11 +560,12 @@ private fun TapHere(onClick: () -> Unit, modifier: Modifier = Modifier) {
 private fun accountNumber(memberId: String?): String = "01000" + memberId.orEmpty().padStart(8, '0')
 
 @Composable
-private fun VerifyBanner(skin: Skin, busy: Boolean, onVerify: () -> Unit, modifier: Modifier = Modifier) {
+private fun VerifyBanner(skin: Skin, ui: Ui, onVerify: () -> Unit, modifier: Modifier = Modifier) {
+    val text = cardBanner(skin, ui.user, "This phone is not verified yet", "Get your ${skin.cardTitle} card to approve transfers on this phone.", "Verify this phone")
     Column(modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Ej.tint).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("This phone is not verified yet", color = Ej.ink, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-        Text("Get your ${skin.cardTitle} card to approve transfers on this phone.", color = Ej.ink, fontSize = 14.sp)
-        BlueButton("Verify this phone", enabled = !busy, onClick = onVerify, modifier = Modifier.fillMaxWidth(), busy = busy)
+        Text(text.title, color = Ej.ink, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+        Text(text.body, color = Ej.ink, fontSize = 14.sp)
+        text.button?.let { BlueButton(it, enabled = !ui.busy, onClick = onVerify, modifier = Modifier.fillMaxWidth(), busy = ui.busy) }
     }
 }
 
@@ -623,7 +624,7 @@ private fun MoreTab(skin: Skin, ui: Ui, viewModel: MainViewModel) {
         GreyBar("This phone")
         Column(Modifier.padding(16.dp)) {
             val card = ui.card
-            if (card != null) VerifiedCard(skin, card) else VerifyBanner(skin, ui.busy, viewModel::setUp)
+            if (card != null) VerifiedCard(skin, card) else VerifyBanner(skin, ui, viewModel::setUp)
             Spacer(Modifier.height(24.dp))
             BlueButton("Log out", enabled = true, onClick = viewModel::signOut, modifier = Modifier.fillMaxWidth())
             Spacer(Modifier.height(8.dp))

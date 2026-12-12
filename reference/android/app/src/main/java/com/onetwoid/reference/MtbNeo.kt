@@ -515,7 +515,7 @@ private fun HomeTab(skin: Skin, ui: Ui, viewModel: MainViewModel, onTransfer: (T
             ui.error?.let { Spacer(Modifier.height(16.dp)); ErrorNote(it) }
             if (ui.card == null) {
                 Spacer(Modifier.height(16.dp))
-                VerifyBanner(skin, ui.busy, viewModel::setUp)
+                VerifyBanner(skin, ui, viewModel::setUp)
             }
             Spacer(Modifier.height(26.dp))
             SectionTitle("Accounts", Neo.section, 13.sp, Neo.sectionRule)
@@ -659,11 +659,12 @@ private fun DrawScope.flower(center: Offset, radius: Float) {
 }
 
 @Composable
-private fun VerifyBanner(skin: Skin, busy: Boolean, onVerify: () -> Unit) {
+private fun VerifyBanner(skin: Skin, ui: Ui, onVerify: () -> Unit) {
+    val text = cardBanner(skin, ui.user, "This phone is not verified yet", "Get your ${skin.cardTitle} card to approve transfers on this phone.", "Verify this phone")
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(0xFFEAF5F3)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("This phone is not verified yet", color = Neo.section, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-        Text("Get your ${skin.cardTitle} card to approve transfers on this phone.", color = Neo.ink, fontSize = 13.sp)
-        ActionButton("Verify this phone", enabled = !busy, onClick = onVerify, modifier = Modifier.fillMaxWidth(), busy = busy)
+        Text(text.title, color = Neo.section, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+        Text(text.body, color = Neo.ink, fontSize = 13.sp)
+        text.button?.let { ActionButton(it, enabled = !ui.busy, onClick = onVerify, modifier = Modifier.fillMaxWidth(), busy = ui.busy) }
     }
 }
 
@@ -735,7 +736,7 @@ private fun ProfileTab(skin: Skin, ui: Ui, viewModel: MainViewModel) {
         SectionTitle("This phone", Neo.section, 13.sp, Neo.sectionRule)
         Spacer(Modifier.height(16.dp))
         val card = ui.card
-        if (card != null) VerifiedCard(skin, card) else VerifyBanner(skin, ui.busy, viewModel::setUp)
+        if (card != null) VerifiedCard(skin, card) else VerifyBanner(skin, ui, viewModel::setUp)
         Spacer(Modifier.height(24.dp))
         ActionButton("Log out", enabled = true, onClick = viewModel::signOut, modifier = Modifier.fillMaxWidth())
         Spacer(Modifier.height(8.dp))
