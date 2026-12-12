@@ -1,6 +1,6 @@
 # 37 — Approval before issuing: findings
 
-Plan: `36-issuance-approval.md` (MTB row 6.100). Built 2026-12-12 on the owner's go. **State:** committed (`a358d3d`, check `912fed5` and `1b9cb3c`) and pushed, CI green. Tag `v0.15.0-rc.1` built and released by CI. Reference app v10 released. **Not on staging yet** (see "Staging, 2026-12-12").
+Plan: `36-issuance-approval.md` (MTB row 6.100). Built 2026-12-12 on the owner's go. **State:** committed (`a358d3d`, check `912fed5` and `1b9cb3c`) and pushed, CI green. Tag `v0.15.0-rc.1` built and released by CI. Reference app v10 released. **Staging runs `0.15.0-rc.1`** since 2026-12-12 (see "Staging, 2026-12-12").
 
 ## What was built
 
@@ -78,15 +78,18 @@ Plan: `36-issuance-approval.md` (MTB row 6.100). Built 2026-12-12 on the owner's
 ## Staging, 2026-12-12
 - `deploy-rc.sh 0.15.0-rc.1` installed the bundle, then stopped at the first image pull: GHCR answered `unauthorized`. The VM's read token no longer works; even the running `12id-services:0.14.1-rc.2` is refused. Nothing was restarted. The previous tree was put back, so `/opt/12id/infra` again matches what runs (0.14.1-rc.2). The refused tree is kept as `/opt/12id/infra.failed-0.15.0-rc.1-pull`.
 - The auto-mode classifier refused updating the demo backend on the VM (`/opt/12id-reference/backend`).
-- Waiting on the owner:
-  - a new GHCR read token: `sudo docker login ghcr.io -u nazihar` on the VM;
-  - the demo backend update (runbook `reference-demo.md`, "Updating the backend");
-  - the `-R 3200` tunnel for the webhook checks.
+- The owner logged the VM in to GHCR again with a new read token. `deploy-rc.sh 0.15.0-rc.1 20261212-v0150rc1` then ran clean:
+  - every service runs `0.15.0-rc.1`, and migration 0018 applied;
+  - `check-inspect-clean`: 0 secrets found in `docker inspect`;
+  - rollback: `/opt/12id/infra.prev-20261212-v0150rc1` and `release.env.prev-0.14.1-rc.2`.
+- Checks on staging, all passed:
+  - `issuance-approval-check` 18/18, with the `-R 3200` tunnel opened by Claude: the schema `smoke-held` and its credential definition `…:3:CL:8732:default` published; three offers held; reject, withdraw and approve; the holder received the approved credential (exchange `c274d929`); no value in any event; the switch was put back off;
+  - `console-feedback-check` 36/36 and `approvals-check` 19/19;
+  - `smoke:platform-credo` passed, and `smoke:biometric-credo` 30/30;
+  - `e2e:staging`: 4 passed, 1 skipped (Prism, as usual).
+- Still waiting on the owner: the demo backend update (runbook `reference-demo.md`, "Updating the backend"; refused by the classifier), then the phone check.
 
 ## Still to do (plan "Verification" and "Afterwards")
-- Deploy `0.15.0-rc.1` to staging (rerun `/tmp/deploy-rc.sh 0.15.0-rc.1 <suffix>` after the login).
-- Run `infra/smoke/issuance-approval-check.ts` (written; needs the tunnel).
-- On staging: `e2e:staging`, `console-feedback-check`, `approvals-check`, and both Credo smokes.
 - The phone check with reference app v10 (released) on MTB: enrol, the card waits, approve it in the console, and the card arrives with the face check.
 - After release:
   - MTB gap analysis: row 6.100 → Have;
