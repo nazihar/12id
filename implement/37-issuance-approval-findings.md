@@ -1,6 +1,6 @@
 # 37 — Approval before issuing: findings
 
-Plan: `36-issuance-approval.md` (MTB row 6.100). Built 2026-12-12 on the owner's go. **State:** local only: not committed, not on staging, not released.
+Plan: `36-issuance-approval.md` (MTB row 6.100). Built 2026-12-12 on the owner's go. **State:** committed (`a358d3d`, check `912fed5` and `1b9cb3c`) and pushed, CI green. Tag `v0.15.0-rc.1` built and released by CI. Reference app v10 released. **Not on staging yet** (see "Staging, 2026-12-12").
 
 ## What was built
 
@@ -75,11 +75,19 @@ Plan: `36-issuance-approval.md` (MTB row 6.100). Built 2026-12-12 on the owner's
   - Regression specs pass: `auth`, `second-person`, `roles`, `portal`, `lists`.
 - **reference backend:** `npm test` 19 of 19, with two new flow tests. The Android app compiles (`:app:compileDebugKotlin`).
 
+## Staging, 2026-12-12
+- `deploy-rc.sh 0.15.0-rc.1` installed the bundle, then stopped at the first image pull: GHCR answered `unauthorized`. The VM's read token no longer works; even the running `12id-services:0.14.1-rc.2` is refused. Nothing was restarted. The previous tree was put back, so `/opt/12id/infra` again matches what runs (0.14.1-rc.2). The refused tree is kept as `/opt/12id/infra.failed-0.15.0-rc.1-pull`.
+- The auto-mode classifier refused updating the demo backend on the VM (`/opt/12id-reference/backend`).
+- Waiting on the owner:
+  - a new GHCR read token: `sudo docker login ghcr.io -u nazihar` on the VM;
+  - the demo backend update (runbook `reference-demo.md`, "Updating the backend");
+  - the `-R 3200` tunnel for the webhook checks.
+
 ## Still to do (plan "Verification" and "Afterwards")
-- Commit, and tag `v0.15.0-rc.1` for staging. Deploying needs the owner's "deploy".
-- New `infra/smoke/issuance-approval-check.ts`.
+- Deploy `0.15.0-rc.1` to staging (rerun `/tmp/deploy-rc.sh 0.15.0-rc.1 <suffix>` after the login).
+- Run `infra/smoke/issuance-approval-check.ts` (written; needs the tunnel).
 - On staging: `e2e:staging`, `console-feedback-check`, `approvals-check`, and both Credo smokes.
-- Reference app v10, then the phone check on MTB: enrol, the card waits, approve it in the console, and the card arrives with the face check.
+- The phone check with reference app v10 (released) on MTB: enrol, the card waits, approve it in the console, and the card arrives with the face check.
 - After release:
   - MTB gap analysis: row 6.100 → Have;
   - remarks "during implementation" → "released in v0.15.0";
