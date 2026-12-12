@@ -87,7 +87,7 @@ Plan: `36-issuance-approval.md` (MTB row 6.100). Built 2026-12-12 on the owner's
   - `console-feedback-check` 36/36 and `approvals-check` 19/19;
   - `smoke:platform-credo` passed, and `smoke:biometric-credo` 30/30;
   - `e2e:staging`: 4 passed, 1 skipped (Prism, as usual).
-- Still waiting on the owner: the demo backend update (runbook `reference-demo.md`, "Updating the backend"; refused by the classifier), then the phone check.
+- Demo backend updated on the owner's go (runbook `reference-demo.md`, "Updating the backend"): healthy, and the `tenant.json` check passed. The MTB tenant's endpoint `demo.…/webhooks/12id` receives every event (`events: null`), so it gets the new one. The backend issues credential definition `f903e10d…`. Next: the phone check.
 
 ## Still to do (plan "Verification" and "Afterwards")
 - The phone check with reference app v10 (released) on MTB: enrol, the card waits, approve it in the console, and the card arrives with the face check.
