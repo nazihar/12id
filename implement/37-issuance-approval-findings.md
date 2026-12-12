@@ -96,7 +96,8 @@ Plan: `36-issuance-approval.md` (MTB row 6.100). Built 2026-12-12 on the owner's
 - The owner approved the request in the console (Approvals → Credentials) at 09:41:28 UTC. The backend got `credential.issuance_request_changed` (approved) at 09:41:29 and logged "card approved".
 - The owner tapped "Verify this phone". The card arrived; the face check passed (liveness 94.63, match 83.27); credential `7512a09c…` is `done` at 09:42:20.
 - Approval was switched off again afterwards (`required: false`).
-- An earlier sign-in on the same phone left request `9983fa82…` pending. It is harmless and closes when it expires, or when someone rejects it in the console.
+- An earlier sign-in on the same phone left request `9983fa82…` pending. The owner rejected it in the console later (09:53, with a reason); the backend logged "card rejected".
+- **App v11 on the phone (MTB Neo), 2026-12-12:** approval switched on again, the app reset, a new sign-in. The owner saw "Waiting for approval" with "Check again" in place of "not verified yet". Request `f9bb8117…` was held at 09:57:18 and approved in the console at 09:57:43. The card arrived and the face check passed (liveness 95.45, match 82.36); credential `63b43871…` is `done`. Approval was switched off again afterwards.
 
 ## Afterwards
 - Done after release: MTB gap analysis row 6.100 → Have; the remarks "during implementation" → "released in v0.15.0"; memory.
