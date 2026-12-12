@@ -65,6 +65,11 @@ try {
   secret = endpoint.secret ?? (await setup.must<{ secret: string }>('POST', '/v1/webhook/rotate-secret')).secret
   const catalogue = await publishCatalogue(setup, 'smoke-held')
   credDefId = catalogue.credentialDefinitionId
+  // The smoke tenant may require a face check by default; a Credo holder cannot do one, and the face
+  // check after approval is covered by the phone check. Off on this run's own definition only (held and
+  // approved by a second person when the tenant requires approvals).
+  const policy = await ada<{ approval?: { id: string } }>('PUT', `/v1/credential-definitions/${credDefId}/biometric-policy`, { mode: 'off' })
+  if (policy.status === 202 && policy.json.approval) await bob('POST', `/v1/change-requests/${policy.json.approval.id}/approve`)
 
   // --- the switch: console only, on at once --------------------------------------------------------
   const byKey = await api.call('PUT', `/v1/credential-definitions/${credDefId}/issuance-approval`, { required: true })
