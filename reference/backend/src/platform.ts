@@ -47,12 +47,14 @@ export interface Platform {
   createInvitation(externalId: string): Promise<{ invitationId: string; invitationUrl: string }>
   offerCredential(input: { connectionId: string; credentialDefinitionId: string; attributes: Record<string, string>; externalId: string; biometric?: FaceReference }, idempotencyKey: string): Promise<OfferAnswer>
   requestProof(input: { connectionId: string; templateId: string; externalId: string; biometric?: ProofFaceCheck }, idempotencyKey: string): Promise<{ id: string; state: string }>
+  revokeWallet(walletId: string): Promise<void>
+  eraseConnection(connectionId: string): Promise<void>
 }
 
 export function platformClient(baseUrl: string, apiKey: string): Platform {
-  async function post<T>(path: string, body: unknown, idempotencyKey?: string): Promise<T> {
+  async function post<T>(path: string, body: unknown, idempotencyKey?: string, method = 'POST'): Promise<T> {
     const response = await fetch(`${baseUrl}${path}`, {
-      method: 'POST',
+      method,
       headers: {
         authorization: `Bearer ${apiKey}`,
         'content-type': 'application/json',
@@ -63,7 +65,7 @@ export function platformClient(baseUrl: string, apiKey: string): Platform {
       signal: AbortSignal.timeout(30_000),
     })
     const json = (await response.json().catch(() => ({}))) as T
-    if (!response.ok) throw new PlatformError('POST', path, response.status, json)
+    if (!response.ok) throw new PlatformError(method, path, response.status, json)
     return json
   }
 
@@ -78,5 +80,13 @@ export function platformClient(baseUrl: string, apiKey: string): Platform {
     offerCredential: (input, idempotencyKey) => post('/v1/credentials/offer', input, idempotencyKey),
     // Asynchronous: the result arrives as proof.state_changed with `verified` and `disclosed`.
     requestProof: (input, idempotencyKey) => post('/v1/proofs/request', input, idempotencyKey),
+    // The wallet's token stops working at once; 12id removes its mediator connection 30 days later.
+    revokeWallet: async (walletId) => {
+      await post(`/v1/wallets/${encodeURIComponent(walletId)}`, undefined, undefined, 'DELETE')
+    },
+    // The person's whole relationship with the organisation: the connection and every exchange on it. 409 while an exchange still runs.
+    eraseConnection: async (connectionId) => {
+      await post(`/v1/connections/${encodeURIComponent(connectionId)}/erase`, {})
+    },
   }
 }

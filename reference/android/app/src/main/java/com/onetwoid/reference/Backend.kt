@@ -74,6 +74,11 @@ class Backend(context: Context, private val baseUrl: String) {
         ActionResult(json.getString("id"), json.getString("state"), disclosed)
     }
 
+    /** Deletes the user's account at the backend, which also asks 12id to revoke the wallet and erase the connection. */
+    suspend fun deleteAccount() {
+        call(Request.Builder().url("$baseUrl/me").delete(), authenticated = true)
+    }
+
     /** Ends the session only. The installation stays, so the next sign-in is the same user, whose wallet already holds the card. */
     fun signOut() {
         prefs.edit().remove("sessionToken").apply()

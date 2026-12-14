@@ -197,3 +197,9 @@ Xiaomi 2109119DI, Android 14, on mobile data; the released `reference-app-v1` AP
 - The release workflow attaches `12id-demo.apk` (one APK for ARM phones) and `12id-demo.aab` (the Play upload; the reference keystore is the upload key).
 
 **Still open for Play:** account deletion in the app and at a web link (Reset clears only the phone; the backend keeps the user and the photo), a privacy policy page, the Jubilee tenant on AWS, the Play Console forms.
+
+**Account deletion and the privacy pages (2026-12-14):**
+- Backend `DELETE /me` (`account.ts`): `DELETE /v1/wallets/{id}`, `POST /v1/connections/{id}/erase`, then the user's record, actions and photo. A refusal at 12id (409 while an exchange runs, or the platform unreachable) is logged and does not stop it; the tenant's retention period erases the rest. `delete-user.ts` does the same for a request by email (with the backend stopped: the store lives in memory).
+- `GET /privacy` and `GET /delete-account` (`pages.ts`), with `CONTACT_EMAIL` from `.env`.
+- App: Profile's "Reset this app" became "Delete my account" (backend first, then the SDK's `reset()`; nothing is deleted when the backend cannot be reached; `not_signed_in` counts as already deleted).
+- Checked: backend typecheck, tests 21/21 (deletion with a refused erasure, late webhooks after it, both pages, the client's DELETE); app debug and release build. Not deployed, not phone-tested.

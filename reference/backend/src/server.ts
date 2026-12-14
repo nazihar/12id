@@ -8,12 +8,16 @@
  *   app  POST /enrol         an invitation to connect; the credential offer follows by webhook
  *   app  POST /actions       something that needs the user's proof (e.g. a transfer)
  *   app  GET  /actions/:id   the result
+ *   app  DELETE /me          delete the account (account.ts)
  *   12id POST /webhooks/12id signed events: connection, credential, proof, wallet
+ *   web  GET  /privacy, /delete-account   the pages an app store asks for (pages.ts)
  */
 import { createHash, randomBytes, randomInt, randomUUID, timingSafeEqual } from 'node:crypto'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 
+import { deleteAccount } from './account.ts'
 import type { Config } from './config.ts'
+import { deletionPage, privacyPage } from './pages.ts'
 import { type Platform, PlatformError } from './platform.ts'
 import type { Action, Store, User } from './store.ts'
 import { faceReference, handleEvent, offerCredential, verifySignature, type WebhookEvent } from './webhooks.ts'
@@ -180,6 +184,11 @@ export function createApp(deps: AppDeps): Server {
     const is = (method: string, path: string) => request.method === method && pathname === path
 
     if (is('GET', '/healthz')) return { ok: true }
+    if (is('GET', '/privacy') || is('GET', '/delete-account')) {
+      const html = pathname === '/privacy' ? privacyPage(config.contactEmail) : deletionPage(config.contactEmail)
+      response.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=300' }).end(html)
+      return undefined
+    }
     if (is('GET', '/app') && config.appDownloadUrl) {
       response.writeHead(302, { location: config.appDownloadUrl }).end()
       return undefined
@@ -188,6 +197,10 @@ export function createApp(deps: AppDeps): Server {
     if (is('POST', '/session')) return signIn(await readJson(request))
 
     if (is('GET', '/me')) return publicUser(authenticated(request))
+    if (is('DELETE', '/me')) {
+      await deleteAccount({ platform, store, log }, authenticated(request))
+      return { deleted: true }
+    }
     if (is('POST', '/wallet-token')) {
       const user = authenticated(request)
       return { walletToken: await walletToken(user, (await readJson(request)).refresh === true) }

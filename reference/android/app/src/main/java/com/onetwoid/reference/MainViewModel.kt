@@ -187,9 +187,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /** Deletes the wallet and signs out; the next sign-in is a new user with a new card. */
-    fun reset() = task("Could not reset") {
+    /**
+     * Deletes the account: first at the backend (the user's data there and at 12id), then the wallet on this
+     * phone, then signs out. The next sign-in is a new customer with a new card. If the backend cannot be
+     * reached nothing is deleted, and the user can try again.
+     */
+    fun deleteAccount() = task("Could not delete your account. Check your connection and try again.") {
         waiting?.cancel()
+        try {
+            backend.deleteAccount()
+        } catch (e: Backend.Refused) {
+            // The backend no longer knows this session: the account is already gone, or was never there.
+            if (e.code != "not_signed_in") throw e
+        }
         runCatching { wallet.reset() }.onFailure { Log.w(TAG, "wallet reset", it) }
         backend.forget()
         actionId = null

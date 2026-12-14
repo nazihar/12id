@@ -38,6 +38,8 @@ export interface Config {
   port: number
   dataFile: string
   appDownloadUrl: string | null
+  /** Shown on the privacy and account-deletion pages (pages.ts). */
+  contactEmail: string | null
   tenant: Tenant
 }
 
@@ -55,6 +57,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     port: Number(env.PORT ?? 3700),
     dataFile: env.DATA_FILE ?? './data/store.json',
     appDownloadUrl: env.APP_DOWNLOAD_URL || null,
+    contactEmail: env.CONTACT_EMAIL || null,
     tenant: loadTenant(env.TENANT_FILE ?? './tenant.json'),
   }
 }

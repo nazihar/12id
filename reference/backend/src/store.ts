@@ -2,7 +2,7 @@
  * What this backend remembers, in one JSON file. A real backend keeps the same few columns in its own
  * database: per user and installation, the 12id wallet and connection; per action, the proof request.
  */
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
 export interface User {
@@ -67,6 +67,10 @@ export class Store {
     return Object.values(this.data.users).find(match)
   }
 
+  findUsers(match: (user: User) => boolean): User[] {
+    return Object.values(this.data.users).filter(match)
+  }
+
   saveUser(user: User): User {
     this.data.users[user.id] = user
     this.write()
@@ -98,6 +102,14 @@ export class Store {
   savePhoto(userId: string, image: Buffer) {
     mkdirSync(dirname(this.photoFile(userId)), { recursive: true })
     writeFileSync(this.photoFile(userId), image, { mode: 0o600 })
+  }
+
+  /** Everything kept about a user: the record, their actions and their photo. */
+  deleteUser(userId: string) {
+    delete this.data.users[userId]
+    for (const action of Object.values(this.data.actions)) if (action.userId === userId) delete this.data.actions[action.id]
+    this.write()
+    rmSync(this.photoFile(userId), { force: true })
   }
 
   private photoFile(userId: string) {

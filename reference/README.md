@@ -48,6 +48,8 @@ No code is sent by SMS and nothing is typed: the phone proves it holds the card 
 | Checking a webhook's signature, and what to do on each event | `backend/src/webhooks.ts` |
 | The routes an app needs from its backend | `backend/src/server.ts` |
 | What a backend must remember | `backend/src/store.ts` |
+| Deleting a user's account (the app's "Delete my account", or a request by email) | `backend/src/account.ts`, `backend/src/delete-user.ts` |
+| The privacy policy and account-deletion pages an app store asks for | `backend/src/pages.ts` (`/privacy`, `/delete-account`) |
 | Every SDK call the app makes | `android/app/src/main/java/com/onetwoid/reference/Wallet.kt` |
 | The two flows, step by step | `android/app/src/main/java/com/onetwoid/reference/MainViewModel.kt` |
 | Adding the SDK to an app | `android/settings.gradle`, `android/app/build.gradle` |
@@ -62,6 +64,7 @@ No code is sent by SMS and nothing is typed: the phone proves it holds the card 
 - **Check your settings against the catalogue at start.** An offer must carry exactly the schema's attributes; a mismatch is otherwise only visible as a card that never arrives (`tenant-check.ts`).
 - **Keep the wallet token you were given.** `POST /v1/wallets` shows it once, so call it once per installation and keep the wallet id and token. When the SDK says the token was rejected, `POST /v1/wallets/{id}/token` issues a new one for the same wallet; only a revoked wallet is replaced by a new one (`walletToken()` in `server.ts`).
 - **Keep the app's session out of backups, like the wallet.** The wallet cannot be restored (its key is in the phone's Keystore), so anything that names it must not be restored either: here the session token and the installation id (`res/xml/backup_rules.xml`, `data_extraction_rules.xml`). Otherwise a reinstalled app comes back signed in, with an empty wallet.
+- **Deleting an account reaches 12id too.** `DELETE /v1/wallets/{id}` revokes the wallet and `POST /v1/connections/{id}/erase` erases the person's exchanges; then delete your own copies (`account.ts`). App stores require an in-app way and a web page.
 - **Trust `verified`, nothing else.** An action is approved only by a `proof.state_changed` event with `state: done` and `verified: true`.
 - **Every wait ends.** A message may never arrive; the app gives up after a time and lets the user try again.
 
@@ -161,7 +164,7 @@ cd android
 
 ### The look
 
-The app is **12iD Demo** (`com.onetwoid.demo`): the screens of **Jubilee Islami Digital Bank**, a made-up bank designed for this demo (`Jubilee.kt`). Sign-in takes the name and the access code; the first sign-in goes on to the photo and the card (with the face check where the organisation uses it). Home shows the balance card, Send money and the other quick actions, and recent transactions; until the card is on the phone, Send money and Pay bills open a "Verify your identity" sheet. **Send money** (recent recipients, quick amounts) is approved on its own screen, then shows the result. Profile has the card, Log out and "Reset this app". The balance, transactions and recent recipients are fixed demo figures; the account number shown is the last four digits of the member ID. Controls outside the two flows say "Not part of this demo".
+The app is **12iD Demo** (`com.onetwoid.demo`): the screens of **Jubilee Islami Digital Bank**, a made-up bank designed for this demo (`Jubilee.kt`). Sign-in takes the name and the access code; the first sign-in goes on to the photo and the card (with the face check where the organisation uses it). Home shows the balance card, Send money and the other quick actions, and recent transactions; until the card is on the phone, Send money and Pay bills open a "Verify your identity" sheet. **Send money** (recent recipients, quick amounts) is approved on its own screen, then shows the result. Profile has the card, Log out and "Delete my account". The balance, transactions and recent recipients are fixed demo figures; the account number shown is the last four digits of the member ID. Controls outside the two flows say "Not part of this demo".
 
 Another client's look is another `Skin` entry and one file of screens; `MainViewModel`, `Wallet.kt` and `Backend.kt` stay as they are.
 

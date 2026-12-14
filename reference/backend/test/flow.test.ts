@@ -23,6 +23,7 @@ const config: Config = {
   port: 0,
   dataFile: '',
   appDownloadUrl: 'https://example.test/app.apk',
+  contactEmail: 'privacy@example.test',
   tenant: {
     credentialDefinitionId: 'cred-def-1',
     credential: { validDays: 365, attributes: { fullName: '{name}', memberId: '{memberId}', level: '2' } },
@@ -34,7 +35,7 @@ const config: Config = {
 function fakePlatform() {
   const calls: { call: string; input: unknown; key?: string }[] = []
   const revoked = new Set<string>()
-  const state = { refuseOffers: false, holdOffers: false }
+  const state = { refuseOffers: false, holdOffers: false, eraseRunning: false }
   let n = 0
   const platform: Platform = {
     async createWallet(externalId, key) {
@@ -62,6 +63,13 @@ function fakePlatform() {
     async requestProof(input, key) {
       calls.push({ call: 'requestProof', input, key })
       return { id: 'proof-1', state: 'request-sent' }
+    },
+    async revokeWallet(walletId) {
+      calls.push({ call: 'revokeWallet', input: { walletId } })
+    },
+    async eraseConnection(connectionId) {
+      calls.push({ call: 'eraseConnection', input: { connectionId } })
+      if (state.eraseRunning) throw new PlatformError('POST', `/v1/connections/${connectionId}/erase`, 409, { error: 'exchange_running' })
     },
   }
   return { platform, calls, revoked, state, of: (call: string) => calls.filter((c) => c.call === call) }
@@ -385,12 +393,12 @@ test('a tenant file with a mistake is refused with a message that names it', () 
 })
 
 test('the platform client sends the API key and the idempotency key, and reports refusals', async () => {
-  const seen: { url?: string; headers: Record<string, unknown>; body: string }[] = []
+  const seen: { method?: string; url?: string; headers: Record<string, unknown>; body: string }[] = []
   const server = createServer((request, response) => {
     let body = ''
     request.on('data', (chunk) => (body += chunk))
     request.on('end', () => {
-      seen.push({ url: request.url, headers: request.headers, body })
+      seen.push({ method: request.method, url: request.url, headers: request.headers, body })
       if (request.url === '/v1/wallets') response.writeHead(201, { 'content-type': 'application/json' }).end(JSON.stringify({ id: 'w', walletToken: 't' }))
       else response.writeHead(409, { 'content-type': 'application/json' }).end(JSON.stringify({ error: 'wallet_revoked' }))
     })
@@ -407,7 +415,56 @@ test('the platform client sends the API key and the idempotency key, and reports
     await assert.rejects(client.reissueWalletToken('w'), (error: unknown) => error instanceof PlatformError && error.status === 409)
     assert.equal(seen[2].url, '/v1/wallets/w/token')
     assert.equal(seen[2].headers['idempotency-key'], undefined)
+    await assert.rejects(client.revokeWallet('w'), (error: unknown) => error instanceof PlatformError && error.status === 409 && error.message.startsWith('DELETE /v1/wallets/w'))
+    assert.deepEqual([seen[3].method, seen[3].url], ['DELETE', '/v1/wallets/w'])
+    await assert.rejects(client.eraseConnection('c'), (error: unknown) => error instanceof PlatformError && error.status === 409)
+    assert.deepEqual([seen[4].method, seen[4].url], ['POST', '/v1/connections/c/erase'])
   } finally {
     await new Promise((resolve) => server.close(resolve))
+  }
+})
+
+test('deleting the account: 12id revokes the wallet and erases the connection; the record, actions and photo go', async () => {
+  const installation = '22222222-2222-4333-8444-555555555555'
+  const session = await call('POST', '/session', { name: 'Grace Hopper', accessCode: 'open-sesame', installationId: installation })
+  const token = session.json.sessionToken as string
+  const userId = session.json.user.id as string
+  await call('POST', '/wallet-token', {}, token)
+  await call('POST', '/enrol', {}, token)
+  await webhook('connection.state_changed', { id: 'connection-del', state: 'completed', externalId: userId })
+  const action = await call('POST', '/actions', { type: 'transfer', details: { amount: '100' } }, token)
+  const store = () => new Store(join(dir, 'store.json'))
+  const walletId = store().user(userId)!.walletId
+  store().savePhoto(userId, Buffer.from([0xff, 0xd8, 0xff, 0xe0]))
+  assert.notEqual(store().photo(userId), null)
+
+  // An exchange still running refuses the erasure: the account goes all the same, and the log says so.
+  fake.state.eraseRunning = true
+  assert.equal((await call('DELETE', '/me')).status, 401)
+  const deleted = await call('DELETE', '/me', undefined, token)
+  fake.state.eraseRunning = false
+  assert.deepEqual([deleted.status, deleted.json], [200, { deleted: true }])
+  assert.deepEqual(fake.of('revokeWallet').at(-1)?.input, { walletId })
+  assert.deepEqual(fake.of('eraseConnection').at(-1)?.input, { connectionId: 'connection-del' })
+  assert.ok(logs.some((line) => line.includes(`user ${userId}: connection erasure failed`)))
+
+  assert.equal(store().user(userId), undefined)
+  assert.equal(store().action(action.json.id), undefined)
+  assert.equal(store().photo(userId), null)
+  assert.equal((await call('GET', '/me', undefined, token)).status, 401)
+  // Late webhooks about the deleted user change nothing.
+  assert.equal(await webhook('credential.state_changed', { id: 'credential-1', state: 'done', externalId: userId }), 200)
+  assert.equal(store().user(userId), undefined)
+})
+
+test('the privacy policy and the account-deletion page', async () => {
+  for (const path of ['/privacy', '/delete-account']) {
+    const response = await fetch(`${base}${path}`)
+    assert.equal(response.status, 200)
+    assert.match(response.headers.get('content-type') ?? '', /^text\/html/)
+    const html = await response.text()
+    assert.match(html, /12iD Demo/)
+    assert.match(html, /Delete my account/)
+    assert.match(html, /mailto:privacy@example.test/)
   }
 })

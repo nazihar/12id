@@ -22,6 +22,7 @@ const config: Config = {
   port: 0,
   dataFile: '',
   appDownloadUrl: null,
+  contactEmail: null,
   tenant: {
     credentialDefinitionId: 'cred-def-1',
     credential: { validDays: 365, attributes: { memberId: '{memberId}' } },
@@ -47,6 +48,8 @@ const platform: Platform = {
     if (state.requireReference && !input.biometric) throw new PlatformError('POST', '/v1/proofs/request', 422, { error: 'biometric_reference_required' })
     return { id: 'proof-1', state: 'request-sent' }
   },
+  revokeWallet: async () => {},
+  eraseConnection: async () => {},
 }
 
 let dir: string

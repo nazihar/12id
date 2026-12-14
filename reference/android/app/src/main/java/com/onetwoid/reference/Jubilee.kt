@@ -887,7 +887,7 @@ private fun TransactionRow(icon: ImageVector, title: String, sub: String, amount
 
 @Composable
 private fun ProfileTab(skin: Skin, ui: Ui, viewModel: MainViewModel, onVerify: () -> Unit) {
-    var confirmReset by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
     Column(
         Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp),
@@ -916,20 +916,20 @@ private fun ProfileTab(skin: Skin, ui: Ui, viewModel: MainViewModel, onVerify: (
         }
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             SecondaryButton("Log out", onClick = viewModel::signOut)
-            Box(Modifier.fillMaxWidth().height(44.dp).clip(CircleShape).clickable { confirmReset = true }, contentAlignment = Alignment.Center) {
-                Text("Reset this app", color = Jb.body, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Box(Modifier.fillMaxWidth().height(44.dp).clip(CircleShape).clickable { confirmDelete = true }, contentAlignment = Alignment.Center) {
+                Text("Delete my account", color = Jb.error, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
             }
         }
     }
 
-    if (confirmReset) {
+    if (confirmDelete) {
         AlertDialog(
-            onDismissRequest = { confirmReset = false },
+            onDismissRequest = { confirmDelete = false },
             containerColor = Color.White,
-            title = { Text("Reset this app?", color = Jb.ink, fontWeight = FontWeight.Bold) },
-            text = { Text("Your card is deleted from this phone and you are signed out. $BANK gives you a new card when you sign in again.", color = Jb.body) },
-            confirmButton = { TextButton(onClick = { confirmReset = false; viewModel.reset() }) { Text("Reset", color = Jb.accent, fontWeight = FontWeight.SemiBold) } },
-            dismissButton = { TextButton(onClick = { confirmReset = false }) { Text("Keep", color = Jb.body, fontWeight = FontWeight.SemiBold) } },
+            title = { Text("Delete your account?", color = Jb.ink, fontWeight = FontWeight.Bold) },
+            text = { Text("Your card is deleted from this phone, and $BANK deletes your name, photo and transfers. You can sign in again later as a new customer.", color = Jb.body) },
+            confirmButton = { TextButton(onClick = { confirmDelete = false; viewModel.deleteAccount() }) { Text("Delete", color = Jb.error, fontWeight = FontWeight.SemiBold) } },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Keep", color = Jb.body, fontWeight = FontWeight.SemiBold) } },
         )
     }
 }

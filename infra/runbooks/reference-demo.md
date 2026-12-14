@@ -53,7 +53,7 @@ Run step 2 again, then `docker compose up -d --force-recreate` in `/opt/12id-ref
 
 ## Pointing it at another tenant
 
-Replace `tenant.json`, and `PLATFORM_API_KEY` and `WEBHOOK_SECRET` in `.env`; move `data/store.json` aside (its users belong to the old tenant); `docker compose up -d --force-recreate`. Phones use "Reset this app" and sign in again.
+Replace `tenant.json`, and `PLATFORM_API_KEY` and `WEBHOOK_SECRET` in `.env`; move `data/store.json` aside (its users belong to the old tenant); `docker compose up -d --force-recreate`. Phones use "Delete my account" (Profile) and sign in again.
 
 Before restarting, check the file:
 
@@ -63,12 +63,29 @@ docker compose run --rm backend node src/tenant-info.ts
 
 It lists each credential definition with its schema's attributes and each template, and ends with "tenant.json fits this catalogue" or the list of what does not fit. `credential.attributes` must name exactly the schema's attributes (without `expiresOn`), with no comma after the last one. The backend runs the same check when it starts and refuses to start on a mismatch; `docker compose logs backend` shows the reason in one line.
 
+## Privacy policy and account deletion
+
+Google Play needs both pages; the backend serves them: `https://demo.12id.naziharitsolution.com/privacy` and `/delete-account`. Set `CONTACT_EMAIL` in `.env` (then `docker compose up -d --force-recreate`): the pages give it for questions and for deletion requests from people who no longer have the app. The text is in `reference/backend/src/pages.ts`; change it together with the code.
+
+**In the app**, Profile → "Delete my account" deletes the user here (record, actions, photo), revokes their wallet and erases their connection at 12id, then deletes the wallet on the phone.
+
+**A request by email** (answer within 7 days, as the page promises). The running backend keeps the store in memory, so stop it first:
+```bash
+cd /opt/12id-reference/backend
+docker compose stop backend
+docker compose run --rm backend node src/delete-user.ts <customer ID or name>
+docker compose start backend
+```
+A name shared by several users is refused with their customer IDs: ask the person for theirs. Reply when it is done.
+
+A refusal at 12id (an exchange still running answers 409) is logged and does not stop the deletion; the tenant's retention period (90 days by default, console → Data protection) erases what is left.
+
 ## Face checks
 
 1. In the console, as the tenant's owner: **Biometrics** → configure the provider (AWS Rekognition: region and role ARN; the tenant's external id must be in the role's trust policy), pass the connection test, switch the gate on.
 2. Set the policy to "always require" on the **active** credential definition and on the proof template the backend uses. `docker compose run --rm backend node src/tenant-info.ts` prints the policy of both.
 3. In `tenant.json` set `"photoOnFile": true`, then `docker compose up -d --force-recreate`.
-4. On a phone that already has a card: "Reset this app", then sign in. The app asks for a photo, then for the face check before it adds the card, and again before it approves a transfer.
+4. On a phone that already has a card: "Delete my account" (Profile), then sign in. The app asks for a photo, then for the face check before it adds the card, and again before it approves a transfer.
 
 User photos are in `data/photos/` on the VM (mode 600). Delete a file to make that user take a new one.
 
@@ -104,7 +121,7 @@ Each release: tag `reference-app-vN` on `master` (N = the next whole number) and
 1. Phone: open `https://demo.12id.naziharitsolution.com/app`, install, sign in with any name and the access code. The card arrives in about 10 seconds.
 2. Second screen: the console, signed in as the tenant's owner, on **Exchanges**. Each step on the phone appears there.
 3. "Send money" on the phone, approve; the console shows the proof as verified with what was disclosed.
-4. To start clean for the next client: "Reset this app" on the phone.
+4. To start clean for the next client: "Delete my account" (Profile) on the phone; it also deletes that demo user and photo on the backend.
 
 ## When something is wrong
 
