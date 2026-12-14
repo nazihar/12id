@@ -212,3 +212,12 @@ Xiaomi 2109119DI, Android 14, on mobile data; the released `reference-app-v1` AP
 - API key "demo backend" and the webhook to `demo.`, written into the VM's `.env` without being printed. `tenant-info.ts`: "tenant.json fits this catalogue".
 - The MTB setup is kept on the VM as `.env.mtb-20261214`, `tenant.json.mtb-20261214`, `data/store.mtb-20261214.json`, `data/photos.mtb-20261214/`. MTB's webhook endpoint was removed (owner's go-ahead), so its events no longer reach the demo backend.
 - **Owner, in the operator console:** the console organisation for the tenant, owner `onetwoidadmin+demo@gmail.com`.
+
+**Phone test of v13 (2026-12-14, owner's phone, released APK from `/app`, Jubilee tenant):**
+
+| Step | Result |
+|---|---|
+| Sign in, photo, card | connected and offered 12:14:30; face check passed 12:14:46 (liveness 99.47, match 99.9998); card `done` |
+| Send money 1000 | approved without a face check, 12.7 s; disclosed only `memberId` |
+| Send money 5000 | face check passed (liveness 98.23, match 99.9996), approved, 23 s |
+| Delete my account | the backend's user, actions and photo deleted; at 12iD the connection, the credential and both proofs erased (`GET /v1/erasures`). **Wallet revocation failed:** the client sent DELETE with `content-type: application/json` and no body, which the platform refuses (400). Fixed in `1133b42` (no content type without a body; the client test checks it), deployed; that wallet was revoked by hand. |
