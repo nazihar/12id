@@ -1,5 +1,10 @@
 # Prism as a face-check provider (MTB theme D): plan
 
+**Update (2026-12-14): Prism 0.8.6** (build `e44b0a5`): Android SDK **`0.6.2`** (`com.12id:prism-sdk-android:0.8.6-e44b0a5`),
+no code change and no platform change (Prism's public API is identical; 0.8.3–0.8.6 change only the phone's prompts,
+exposure and upload retries). Phone smoke 12/12 on staging; Prism refused the photo attack, but that run failed 8/10 on
+staging's network and the owner accepted the evidence. Findings 31, "Prism 0.8.6".
+
 **Update (2026-12-08): Prism 0.8.2** (build `34ccec0`, at Prism's request): Android SDK **`0.6.1`**
 (`com.12id:prism-sdk-android:0.8.2-34ccec0`), no code change and no platform change (Prism's public API is identical;
 its new reasons and the 3 scans per session need nothing from the adapter). Both phone smokes passed 12/12 on staging

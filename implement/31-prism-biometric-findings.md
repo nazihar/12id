@@ -450,3 +450,72 @@ platform change; staging stays on `0.14.1-rc.2`.
 8 December, F2 (install package for a host without internet, hardware, upgrades, the first OAuth client at install),
 F3 (delete per session, retention), F1 (`liveness_allowed` chosen per session), F9 (release AAR), the missing
 `SDK-API.md`. Waiting for Prism's answer.
+
+## Prism 0.8.6 (build `e44b0a5`): SDK 0.6.2 (2026-12-14)
+**Prism's release** (downloads page, 14 Dec, Prism's message "a new sdk has been deployed 0.8.6"; copies with checksums
+verified in `prism/portal-e44b0a5/`): app version `0.8.6-uat`. Only the AAR changed in substance; `CHANGES-1.5.md` is
+now `CHANGES.md` (0.8.3 to 0.8.6 added), `INTEGRATION.md` differs by that file name only, the two server documents are
+identical. What 0.8.3 to 0.8.6 change, all on the phone:
+- 0.8.3: a head still swinging from the last move is not judged "the wrong way"; the circle step ends when its 240
+  frames are spent (`frames_spent`, treated as `timed_out`) and asks for two blinks; every face reading is uploaded.
+- 0.8.4: the camera meters exposure on the face; "light behind you" reads the ring round the head.
+- 0.8.5: three bars on the side to turn to, a light meter, every framing warning shown as a chip; the processing
+  screen shows the upload's progress and says when the connection is slow.
+- 0.8.6: prompts stay up long enough to read (1.5 s before new words, 1 s for a blink ask); the lead-in asks for the
+  moves and two blinks up front; the blink ask has its own pill; a stalled upload (5 s with no byte) is given up and
+  the bundle sent again on a fresh connection, retried for up to 90 s.
+- Not changed: what is captured and scored, the decision values, `prismid.result.v1`, callbacks, rate limits.
+
+**Checked against our build before changing anything:** `javap -public` of every class outside
+`com.prismid.sdk.internal` and `com.prismid.sdk.databinding` is identical to 0.8.2 (742 lines); the add-on uses only
+`PrismIdSDK`, `PrismIdSession`, `PrismIdResult`, `PrismIdTheme`. Manifest and `proguard.txt` unchanged;
+`diag.LayerBenchActivity` (removed by the sample's and the reference app's manifests) still there. Strings removed:
+`bv_cue_get_ready`, `bv_framing_dot`, `bv_hint_next_dot`, `bv_move_keep_going`, `bv_move_good`, `bv_check_centred`,
+`bv_check_distance` (we override none); added `bv_hint_blink_again`, `bv_lead_in_detail`, `bv_proc_sent_of`,
+`bv_processing_slow`. The adapter reads `status`/`decision` and keeps reasons as data, so the server needs no change.
+
+**Changes:** `com.12id:prism-sdk-android:0.8.6-e44b0a5`, byte-identical (`344df2a8…2662b5`; older versions kept); the
+add-on pins it with that SHA-256; SDK **0.6.2**; guide "Upgrading from 0.6.1".
+
+**Build:** add-on tests 7/7, `verifyPrismAar` passed; sample debug and minified release (R8) built against it.
+
+**Phone** (Xiaomi 2109119DI, sample debug with SDK 0.6.2, staging, tenant prism-check, reference `prism/selfie.jpeg`,
+Prism server build `56d73bf`, `testMode: false`): `smoke:sdk-biometric-android` (prism, `FACE_TIMEOUT_MS=360000`)
+**PASSED 12/12** (run 3, 05:59–06:12 UTC; log `infra/smoke/sdk-biometric-android-prism-086.log`).
+
+| # | Who | Prism | score | scans | match | passive | 12iD |
+|---|---|---|---|---|---|---|---|
+| run 1 | owner | pass | 0.874 | 1 | 0.787 | 0.76 | passed, credential stored (run stopped: tunnel) |
+| 3 | owner | pass | 0.894 | 1 | 0.779 | 0.81 | passed, credential issued |
+| 4 | other person | reject: `different_people`, `score_not_cleared`; flag `illumination_weak` | 0.830 | 1 | 0.154 | 0.65 | failed, 2 left |
+| 5 | owner | pass | 0.866 | 2 | 0.787 | 0.74 | passed, proof verified (12iD liveness 86.6, match 78.69) |
+
+- Runs 1 and 2 failed on the network, not on the SDK: the reverse tunnel was reset every 1–2 min (05:47–05:56 UTC)
+  and webhooks came late (run 1 timed out waiting for `done`, though the phone had stored the credential); in run 2
+  the platform answered 500 because staging could not reach Prism ("Prism did not answer … fetch failed"; the VM's
+  other outbound traffic slowed at the same moment). Logs kept as `-run1` / `-run2`. The phone also dropped off USB
+  once during run 3; the run carried on.
+- Trap: after a dropped `-R 3200` tunnel the VM's sshd keeps listening on 3200 and a new tunnel fails with "remote
+  port forwarding failed"; kill that stale `sshd: ubuntu` process (`sudo ss -ltnp 'sport = :3200'`) first.
+- Genuine scans: 3 of 3 passed, one needed a second scan inside Prism's session (F11 still seen, less often than on
+  0.8.2); no moves-rule rejection.
+
+**`ATTACK=1`, 2026-12-14 (log `infra/smoke/sdk-biometric-android-prism-086-attack.log`, FAILED 8/10 on the network):**
+attack run 1 never reached the phone's wallet (token request through the dropped tunnel, `initialize failed: timeout`).
+Attack run 2, Prism sessions:
+
+| started | check | Who | Prism | score | scans | match | passive / active | flags |
+|---|---|---|---|---|---|---|---|---|
+| 06:19 | issue (step 3) | owner | pass | 0.938 | 1 | 0.785 | 0.93 / 1 | `illumination_weak` |
+| 06:21:54, 06:21:56 | issue (step 4) | — | sessions opened at Prism, never shown: platform 500 "Prism did not answer … fetch failed" | | | | | |
+| 06:22 | proof (step 5, attempt 1) | **photo on another device** | liveness failed (`pending`) | — | 1 | not measured | 0.56 / 0 | `moves_not_followed_on_device`/`_on_server`, `depth_flat` |
+| 06:25 | proof (step 5, attempt 2) | owner | pass | 0.872 | 1 | 0.810 | 0.76 / 1 | `illumination_weak` |
+
+Step 4's face screen never opened, so the owner's photo went into step 5's first attempt: refused (as wanted), but
+the smoke counts it as step 5 failing, and the proof's second (passing) attempt came after the smoke stopped
+waiting. Prism refused the photo and passed both genuine scans; the failure is the staging network. From the VM,
+Prism's server answers in under 1 ms (same network), yet 1 of 30 HTTPS requests failed at 06:27 and the tunnel was
+still reset every few minutes.
+
+**Owner, 2026-12-14:** evidence accepted without a clean `ATTACK=1` log (genuine scans 5/5 passed, the other person
+and the photo refused); release SDK 0.6.2 and the reference app on it.

@@ -5,7 +5,10 @@ Prism's capture SDK, PrismID 3D eKYC (`com.prismid.sdk`; `com.bankvision.sdk` be
 build cannot put a local `.aar` inside a library, and a raw AAR carries no dependency list; the POM here
 lists the 16 runtime dependencies from Prism's `INTEGRATION.md` §1 (view binding since 1.6.0).
 
-- Version `0.8.2-34ccec0` (SDK 0.6.1 onward): Prism 0.8.2, build `34ccec0` (Prism's downloads page, 2026-12-08),
+- Version `0.8.6-e44b0a5` (SDK 0.6.2 onward): Prism 0.8.6, build `e44b0a5` (Prism's downloads page, 2026-12-14),
+  checked against `SHA256SUMS.prism-0.8.6` (`344df2a8…2662b5`). Public API identical to 0.8.2 (javap; only
+  `com.prismid.sdk.internal` and the view bindings changed); manifest, ProGuard rules and dependencies unchanged.
+- Version `0.8.2-34ccec0` (SDK 0.6.1): Prism 0.8.2, build `34ccec0` (Prism's downloads page, 2026-12-08),
   checked against `SHA256SUMS.prism-0.8.2` (`0b2c6b05…f72c38`). Public API identical to 0.8.0 (javap); manifest
   and dependencies unchanged.
 - Version `0.8.0-c400cc3` (SDK 0.6.0): Prism 0.8.0, build `c400cc3` (Prism's downloads page, 2026-11-28).
