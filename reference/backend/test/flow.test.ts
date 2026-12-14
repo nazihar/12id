@@ -417,6 +417,9 @@ test('the platform client sends the API key and the idempotency key, and reports
     assert.equal(seen[2].headers['idempotency-key'], undefined)
     await assert.rejects(client.revokeWallet('w'), (error: unknown) => error instanceof PlatformError && error.status === 409 && error.message.startsWith('DELETE /v1/wallets/w'))
     assert.deepEqual([seen[3].method, seen[3].url], ['DELETE', '/v1/wallets/w'])
+    // The platform refuses a JSON content type without a body (400), so a DELETE sends neither.
+    assert.equal(seen[3].headers['content-type'], undefined)
+    assert.equal(seen[3].body, '')
     await assert.rejects(client.eraseConnection('c'), (error: unknown) => error instanceof PlatformError && error.status === 409)
     assert.deepEqual([seen[4].method, seen[4].url], ['POST', '/v1/connections/c/erase'])
   } finally {

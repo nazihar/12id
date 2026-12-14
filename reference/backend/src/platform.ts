@@ -57,11 +57,12 @@ export function platformClient(baseUrl: string, apiKey: string): Platform {
       method,
       headers: {
         authorization: `Bearer ${apiKey}`,
-        'content-type': 'application/json',
+        // A DELETE has no body, and the platform refuses a JSON content type without one.
+        ...(body !== undefined ? { 'content-type': 'application/json' } : {}),
         // A retry with the same key returns the first answer instead of doing the work twice.
         ...(idempotencyKey ? { 'idempotency-key': idempotencyKey } : {}),
       },
-      body: JSON.stringify(body),
+      body: body !== undefined ? JSON.stringify(body) : undefined,
       signal: AbortSignal.timeout(30_000),
     })
     const json = (await response.json().catch(() => ({}))) as T
