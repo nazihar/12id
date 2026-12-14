@@ -203,3 +203,12 @@ Xiaomi 2109119DI, Android 14, on mobile data; the released `reference-app-v1` AP
 - `GET /privacy` and `GET /delete-account` (`pages.ts`), with `CONTACT_EMAIL` from `.env`.
 - App: Profile's "Reset this app" became "Delete my account" (backend first, then the SDK's `reset()`; nothing is deleted when the backend cannot be reached; `not_signed_in` counts as already deleted).
 - Checked: backend typecheck, tests 21/21 (deletion with a refused erasure, late webhooks after it, both pages, the client's DELETE); app debug and release build. Not deployed, not phone-tested.
+
+**The Jubilee tenant on staging (2026-12-14):** the backend on the VM now serves tenant **Jubilee Islami Digital Bank** `7fea2206-d462-4e09-ae99-6866fc9eeb3e` (DID `7dSxezrLRA2AMuwwTWMNGj`), created with the admin token and the console scope (actor `claude-setup`) inside `platform-platform-api-1`:
+- schema `customer 1.0` (`fullName`, `memberId`, `level`, `expiresOn`); credential definition `8e5474a9-4fb3-4fba-a392-26f30da71b7a`, revocable, face check **required**;
+- proof template "Approve transfer" `b1b6a507-5ba3-4ed9-94d4-0174c5e5d017`: discloses `memberId`, proves `level >= 1`, face check **conditional** on `amount >= 5000` (`tenant.json` sends `faceCheckParams: ["amount"]`);
+- AWS Rekognition (`ap-south-1`, role `12id-biometric-spike-tenant`, `FaceMovementAndLightChallenge`, start screen skipped, front camera); the owner added the tenant's external id `12id-5c7f4478-022d-4c40-91fe-674e47b9852f` to the role's trust policy; connection test `ok`; biometrics on (default policy 90/90, 3 attempts);
+- retention: the platform default, 90 days;
+- API key "demo backend" and the webhook to `demo.`, written into the VM's `.env` without being printed. `tenant-info.ts`: "tenant.json fits this catalogue".
+- The MTB setup is kept on the VM as `.env.mtb-20261214`, `tenant.json.mtb-20261214`, `data/store.mtb-20261214.json`, `data/photos.mtb-20261214/`. MTB's webhook endpoint was removed (owner's go-ahead), so its events no longer reach the demo backend.
+- **Owner, in the operator console:** the console organisation for the tenant, owner `onetwoidadmin+demo@gmail.com`.
