@@ -186,3 +186,14 @@ Xiaomi 2109119DI, Android 14, on mobile data; the released `reference-app-v1` AP
 - Backend: `npm run typecheck`, `npm test` **10/10**: the full flow against a fake platform (sign-in, one wallet for repeated token requests, enrol, one offer for a repeated webhook, action, approval), declined and invalid proofs, a re-offer after an abandoned one, token refresh and a revoked wallet, webhook signatures (wrong secret, old timestamp, two signatures after a rotation), the store after a restart, and the real HTTP client's headers.
 - App: `:app:assembleDebug` and `:app:assembleRelease` (R8) build.
 - `tenant-info.ts` against staging with an invalid key answers 401 as expected (a read, nothing changed).
+
+## 12iD Demo for Google Play (2026-12-14)
+
+**Owner's decision:** one app, one skin, one backend, one tenant. The app becomes **12iD Demo** (`com.onetwoid.demo`) on Google Play: the Jubilee Islami Digital Bank skin only (a made-up bank), AWS Rekognition face checks only. The MTB Neo and eJanata skins (copies of real banks' apps, which Google Play refuses as impersonation), the skin chooser, the unused plain screens and the Prism add-on are removed; a new client's skin can come back from git or be built fresh. The backend stays one instance, pointed at a new Jubilee tenant on AWS (next step).
+
+**Why these changes, from the Play readiness check (2026-12-13):**
+- Prism's SDK brings `com.google.mediapipe:tasks-vision:0.10.14`, whose arm64 library is 4 KB-aligned; Google Play requires 16 KB on 64-bit ABIs for apps targeting Android 15+.
+- Google Play takes an AAB. The APK-per-ABI `splits` block made `bundleRelease` fail ("Please disable building multiple APKs when building an Android app bundle"), so it is gone; `ndk.abiFilters` keeps arm64-v8a and armeabi-v7a. Without the filter the SDK's JNA 5.7.0 adds armeabi, x86, x86_64, mips and mips64, and its x86_64 `libjnidispatch.so` is 4 KB-aligned.
+- The release workflow attaches `12id-demo.apk` (one APK for ARM phones) and `12id-demo.aab` (the Play upload; the reference keystore is the upload key).
+
+**Still open for Play:** account deletion in the app and at a web link (Reset clears only the phone; the backend keeps the user and the photo), a privacy policy page, the Jubilee tenant on AWS, the Play Console forms.

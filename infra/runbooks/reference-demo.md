@@ -91,7 +91,10 @@ base64 -w0 reference-app.jks      # → secret REFERENCE_KEYSTORE_B64; the passw
 
 Losing the keystore means phones must uninstall the app before a newer build installs.
 
-Each release: tag `reference-app-vN` on `master` (N = the next whole number) and push the tag. `release-reference-app.yml` builds, signs and attaches `12id-demo.apk` to a release in `nazihar/12id-maven`. `https://demo.12id.naziharitsolution.com/app` then downloads it.
+Each release: tag `reference-app-vN` on `master` (N = the next whole number) and push the tag. `release-reference-app.yml` builds, signs and attaches `12id-demo.apk` (ARM phones, 64- and 32-bit) and `12id-demo.aab` (the Google Play upload) to a release in `nazihar/12id-maven`. `https://demo.12id.naziharitsolution.com/app` then downloads the APK.
+
+- **The app is 12iD Demo, `com.onetwoid.demo`, since v13** (Jubilee skin only, AWS face checks only). Builds up to v12 were `com.onetwoid.reference` with three skins: a phone that has one keeps it beside the new app; uninstall it.
+- **Google Play:** upload `12id-demo.aab`. The reference keystore is the Play upload key; Google Play holds the key the installed app is signed with, so the Play app and the APK from GitHub are signed differently and do not update each other.
 
 - **An SDK update:** change `sdkVersion` in `reference/android/gradle.properties`, then release.
 - **From 0.3.0 on,** the SDK checks the genesis signature: add staging's key to the config in `Wallet.kt` (`genesisPublicKeys`), or onboarding fails on staging.

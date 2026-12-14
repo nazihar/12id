@@ -57,17 +57,6 @@ object Photo {
         }
     }
 
-    /** A copy of the photo on this phone, for skins that show the customer's picture (MtbNeo.kt). The backend keeps the one that counts. */
-    fun keep(context: Context, jpeg: ByteArray) = avatar(context).writeBytes(jpeg)
-
-    fun kept(context: Context): File? = avatar(context).takeIf { it.exists() }
-
-    fun forget(context: Context) {
-        avatar(context).delete()
-    }
-
-    private fun avatar(context: Context) = File(context.filesDir, "avatar.jpg")
-
     /** The phone's camera app, asked to open on the front camera where it honours the hint. */
     class Capture : ActivityResultContracts.TakePicture() {
         override fun createIntent(context: Context, input: Uri): Intent = super.createIntent(context, input)
@@ -81,7 +70,6 @@ object Photo {
 
 /**
  * The app's own FileProvider for the photo (AndroidManifest.xml), as a subclass: a library may declare the
- * plain `androidx.core.content.FileProvider` too (Prism's SDK does), and two providers of one class
- * collide in the manifest merger (SDK guide, "Prism").
+ * plain `androidx.core.content.FileProvider` too, and two providers of one class collide in the manifest merger.
  */
 class PhotoFileProvider : FileProvider()

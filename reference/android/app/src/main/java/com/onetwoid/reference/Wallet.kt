@@ -3,7 +3,6 @@ package com.onetwoid.reference
 import android.content.Context
 import android.util.Log
 import androidx.activity.ComponentActivity
-import androidx.compose.ui.graphics.toArgb
 import com.onetwoid.sdk.BiometricOutcome
 import com.onetwoid.sdk.BiometricStatus
 import com.onetwoid.sdk.Credential
@@ -15,8 +14,6 @@ import com.onetwoid.sdk.OneTwoIdConfig
 import com.onetwoid.sdk.ProofRequest
 import com.onetwoid.sdk.WalletEvent
 import com.onetwoid.sdk.biometrics.aws.AwsFaceLivenessCapture
-import com.onetwoid.sdk.biometrics.prism.PrismFaceCapture
-import com.onetwoid.sdk.biometrics.prism.PrismFaceTheme
 import kotlinx.coroutines.flow.SharedFlow
 import kotlin.time.Duration.Companion.seconds
 
@@ -27,13 +24,11 @@ import kotlin.time.Duration.Companion.seconds
  */
 class Wallet(private val context: Context, private val backend: Backend) {
     private var tokenAsked = false
-    private val prism = PrismFaceCapture()
 
     init {
-        // The add-ons that show the camera screen of a face check, one per vendor. Without the one for the
-        // organisation's vendor, verifyFace() cannot run; the platform says which one a check needs.
+        // The add-on that shows the camera screen of a face check, one per vendor. This app's organisation uses
+        // AWS Rekognition; an organisation with another vendor needs that vendor's add-on here instead.
         OneTwoId.registerCapture(AwsFaceLivenessCapture())
-        OneTwoId.registerCapture(prism)
     }
 
     /** Offers, proof requests and results arrive here. */
@@ -114,13 +109,10 @@ class Wallet(private val context: Context, private val backend: Backend) {
     /**
      * Shows the camera screen and returns the organisation's decision. The picture goes to the
      * organisation's own face-check provider; neither the app nor the SDK sees the result's details.
-     * Each call uses one of the attempts the organisation allows. Prism's screens take the skin's colours
-     * and font (AWS's screens are AWS's own).
+     * Each call uses one of the attempts the organisation allows. The camera screens are AWS's own.
      */
-    suspend fun verifyFace(activity: ComponentActivity, exchangeId: String, skin: Skin): BiometricOutcome {
-        prism.theme = PrismFaceTheme(primary = skin.primary.toArgb(), onPrimary = skin.onPrimary.toArgb(), text = skin.ink.toArgb(), font = skin.font)
-        return OneTwoId.verifyFace(activity, exchangeId)
-    }
+    suspend fun verifyFace(activity: ComponentActivity, exchangeId: String): BiometricOutcome =
+        OneTwoId.verifyFace(activity, exchangeId)
 
     /** Deletes the wallet and its key. The credentials are gone; the organisation issues them again. */
     suspend fun reset() {

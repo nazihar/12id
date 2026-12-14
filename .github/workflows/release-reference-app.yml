@@ -1,6 +1,7 @@
-# The reference app's APK (implement/21-reference-integration.md), on the tag reference-app-vN (N = a whole
-# number, the app's version code): a release build signed with the reference keystore, attached to a release
-# in the public repository nazihar/12id-maven. The newest one is always at
+# The 12iD Demo app (implement/21-reference-integration.md), on the tag reference-app-vN (N = a whole number,
+# the app's version code): a release build signed with the reference keystore, attached to a release in the
+# public repository nazihar/12id-maven as an APK for direct installs and an AAB for Google Play (the keystore is
+# the Play upload key). The newest APK is always at
 #   https://github.com/nazihar/12id-maven/releases/latest/download/12id-demo.apk
 # which is where the backend's GET /app sends a phone.
 #
@@ -49,13 +50,13 @@ jobs:
           keystore="$RUNNER_TEMP/reference.jks"
           printf '%s' "$KEYSTORE_B64" | base64 -d > "$keystore"
           n="${GITHUB_REF_NAME#reference-app-v}"
-          bash ./gradlew --console=plain :app:assembleRelease \
+          bash ./gradlew --console=plain :app:assembleRelease :app:bundleRelease \
             -PkeystoreFile="$keystore" -PkeystorePassword="$KEYSTORE_PASSWORD" -PappVersionCode="$n" -PappVersionName="$n" \
             -PdemoAccessCode="$DEMO_ACCESS_CODE"
           rm -f "$keystore"
           mkdir -p "$RUNNER_TEMP/apk"
-          cp app/build/outputs/apk/release/app-arm64-v8a-release.apk "$RUNNER_TEMP/apk/12id-demo.apk"
-          cp app/build/outputs/apk/release/app-armeabi-v7a-release.apk "$RUNNER_TEMP/apk/12id-demo-armv7.apk"
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/apk/12id-demo.apk"
+          cp app/build/outputs/bundle/release/app-release.aab "$RUNNER_TEMP/apk/12id-demo.aab"
       - name: Release in the public repository
         env:
           GH_TOKEN: ${{ secrets.MAVEN_REPO_TOKEN }}
@@ -63,5 +64,5 @@ jobs:
           sdk="$(sed -n 's/^sdkVersion=//p' reference/android/gradle.properties)"
           gh release create "$GITHUB_REF_NAME" --repo nazihar/12id-maven --latest \
             --title "12iD demo app ${GITHUB_REF_NAME#reference-app-v}" \
-            --notes "The 12iD reference app, built with com.12id:holder-sdk-android:$sdk. 12id-demo.apk is for current phones (arm64); 12id-demo-armv7.apk is for older 32-bit phones." \
-            "$RUNNER_TEMP/apk/12id-demo.apk" "$RUNNER_TEMP/apk/12id-demo-armv7.apk"
+            --notes "The 12iD Demo app (com.onetwoid.demo), built with com.12id:holder-sdk-android:$sdk. 12id-demo.apk installs on ARM phones (64- and 32-bit); 12id-demo.aab is the upload for Google Play." \
+            "$RUNNER_TEMP/apk/12id-demo.apk" "$RUNNER_TEMP/apk/12id-demo.aab"

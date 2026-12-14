@@ -80,9 +80,8 @@ app                         backend                          12iD
 ```
 
 - **Backend:** set `"photoOnFile": true` in `tenant.json`. The backend then sends the user's photo as `biometric.referenceImage` with every offer and proof request (`faceReference` in `webhooks.ts`). 12iD uses it only where the policy requires a check and deletes it once the check is decided.
-- **App:** add the face-check add-on for your organisation's vendor next to the SDK and register it once (`build.gradle`, `Wallet.kt`). This app carries both: `holder-sdk-android-biometrics-aws` (AWS Rekognition) and `holder-sdk-android-biometrics-prism` (Prism face verification); the organisation's console setting picks the vendor, and the platform tells the SDK which add-on a check needs. When an offer or a proof request says a check is needed, call `verifyFace` before accepting (`faceCheck` in `MainViewModel.kt`).
-- **With Prism**, the app's manifest also removes two parts of Prism's SDK and marks the back camera as not required (`AndroidManifest.xml`), and the app's own FileProvider is a subclass (`PhotoFileProvider` in `Photo.kt`), so it does not collide with Prism's. The SDK guide's "Prism" section explains why.
-- **The photo matters with Prism.** Prism compares the live face with the photo on file and passes from a similarity of 0.70 (0.60 until 28 November 2026). A recent, sharp, front-facing photo (this app's first sign-in takes one) matched at about 0.8 on staging; a small ID-card photo stayed under 0.60.
+- **App:** add the face-check add-on for your organisation's vendor next to the SDK and register it once (`build.gradle`, `Wallet.kt`). This app's organisation uses AWS Rekognition, so it carries `holder-sdk-android-biometrics-aws`; each vendor has its own add-on, and the platform tells the SDK which one a check needs. When an offer or a proof request says a check is needed, call `verifyFace` before accepting (`faceCheck` in `MainViewModel.kt`).
+- **The photo matters.** The provider compares the live face with the photo on file. A recent, sharp, front-facing photo (this app's first sign-in takes one) works best; a small ID-card photo may not match.
 - **Nothing else changes.** The decision is made by 12iD from the provider's result, not by the app: an app that skips the check gets no card and no approval.
 - A later sign-in does not issue again: the wallet already holds the card.
 
@@ -157,18 +156,14 @@ cd android
 ```
 
 - The SDK version is one line in `android/gradle.properties` (now 0.6.2).
-- How the app looks (name, colours, labels, the action's wording) is one entry in `Skin.kt`.
+- The bank's name, the card's labels and the action's wording are one entry in `Skin.kt`; the screens are `Jubilee.kt`.
 - `-PdemoAccessCode=<code>` prints the access code as a hint on the sign-in screens, for a public demo whose users are not told the code. Without it (the default) no hint is shown; the release workflow takes it from the Actions variable `DEMO_ACCESS_CODE`.
 
-### Skins
+### The look
 
-At the first launch the app asks which skin to use and keeps the answer: from then on it always opens with that skin, and "Reset this app" keeps it. To choose again, clear the app's data or reinstall it. This way a client who is shown the demo never sees the other skins.
+The app is **12iD Demo** (`com.onetwoid.demo`): the screens of **Jubilee Islami Digital Bank**, a made-up bank designed for this demo (`Jubilee.kt`). Sign-in takes the name and the access code; the first sign-in goes on to the photo and the card (with the face check where the organisation uses it). Home shows the balance card, Send money and the other quick actions, and recent transactions; until the card is on the phone, Send money and Pay bills open a "Verify your identity" sheet. **Send money** (recent recipients, quick amounts) is approved on its own screen, then shows the result. Profile has the card, Log out and "Reset this app". The balance, transactions and recent recipients are fixed demo figures; the account number shown is the last four digits of the member ID. Controls outside the two flows say "Not part of this demo".
 
-- **Jubilee Islami** (`Skins.jubilee`): Jubilee Islami Digital Bank's own look, designed for this demo (`Jubilee.kt`). Sign-in takes the name and the access code; the first sign-in goes on to the photo and the card (with the face check where the organisation uses it). Home shows the balance card, Send money and the other quick actions, and recent transactions; until the card is on the phone, Send money and Pay bills open a "Verify your identity" sheet. **Send money** (recent recipients, quick amounts) is approved on its own screen, then shows the result. Profile has the card, Log out and "Reset this app". The balance, transactions and recent recipients are fixed demo figures; the account number shown is the last four digits of the member ID. Controls outside the two flows say "Not part of this demo".
-- **MTB Neo** (`Skins.mtbNeo`): a copy of MTB's own app (`MtbNeo.kt`). The log-in screen takes the User ID as the name and the password as the access code. The first log-in issues the card (with the face check where the organisation uses it). **MTB Transfer**, **Other Bank Transfer** (a bank picked from a list), **MFS Transfer** (bKash, Nagad, Rocket or Upay, and a wallet number) and **Card Payment** are each approved with the card: to the backend all four are the one `transfer` action, with a `kind` detail saying which. The log-out icon ends the session but keeps the card on the phone. The account number shown is the member ID. Controls outside the two flows say "Not part of this demo".
-- **eJanata** (`Skins.janata`): a copy of Janata Bank's own app (`Janata.kt`), with the same two flows as MTB Neo. The log-in screen takes the User ID as the name and the password as the access code. The home screen's account row shows the user's name as the account title and the member ID as a 13-digit account number (`01000xxxxxxxx`). **Janata Bank Transfer**, **Other Bank Transfer** and **Mobile Wallet** (Transfers tab) are approved with the card, each one the backend's `transfer` with a `kind` detail, as in MTB Neo; the card, log-out and "Reset this app" are on the More tab.
-
-A new client is usually one more `Skin` entry with `SkinStyle.Standard` (the plain screens in `MainActivity.kt`, coloured by the skin; no built-in skin uses them now). A client's own look is a new `SkinStyle` and one file of screens. Every look uses the same `MainViewModel`, `Wallet.kt` and `Backend.kt`.
+Another client's look is another `Skin` entry and one file of screens; `MainViewModel`, `Wallet.kt` and `Backend.kt` stay as they are.
 
 ## Checks
 

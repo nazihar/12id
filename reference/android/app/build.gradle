@@ -9,8 +9,12 @@ android {
     compileSdk 36
 
     defaultConfig {
-        applicationId 'com.onetwoid.reference'
+        // The app's id on Google Play: it can never change once published. The code's package (namespace) stays.
+        applicationId 'com.onetwoid.demo'
         minSdk 24
+        // ARM phones only. The SDK's JNA brings libraries for more ABIs; its x86_64 one does not meet Google
+        // Play's 16 KB page-size rule, and x86 is only emulators and a few Chromebooks.
+        ndk { abiFilters 'arm64-v8a', 'armeabi-v7a' }
         targetSdk 36
         versionCode((project.findProperty('appVersionCode') ?: '1') as int)
         versionName project.findProperty('appVersionName') ?: '12'
@@ -49,16 +53,6 @@ android {
         }
     }
 
-    // The SDK's native libraries arrive for three ABIs; one APK per ABI keeps each download small.
-    splits {
-        abi {
-            enable true
-            reset()
-            include 'arm64-v8a', 'armeabi-v7a', 'x86_64'
-            universalApk false
-        }
-    }
-
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_11
         targetCompatibility JavaVersion.VERSION_11
@@ -85,16 +79,15 @@ kotlin {
 dependencies {
     // The 12id wallet SDK. Its native libraries come with it.
     implementation "com.12id:holder-sdk-android:${project.property('sdkVersion')}"
-    // The camera screens for face checks, one add-on per vendor, same version as the SDK. The organisation's
-    // console setting picks the vendor; an app includes the add-ons of the vendors its organisations use.
-    implementation "com.12id:holder-sdk-android-biometrics-aws:${project.property('sdkVersion')}"   // AWS Rekognition
-    implementation "com.12id:holder-sdk-android-biometrics-prism:${project.property('sdkVersion')}" // Prism face verification
+    // The camera screens for face checks: the add-on for the organisation's vendor (AWS Rekognition), same
+    // version as the SDK. Each vendor has its own add-on; an app includes those its organisations use.
+    implementation "com.12id:holder-sdk-android-biometrics-aws:${project.property('sdkVersion')}"
     coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.5'
 
     implementation platform('androidx.compose:compose-bom:2025.09.01')
     implementation 'androidx.compose.material3:material3'
     implementation 'androidx.compose.ui:ui'
-    // The icons of the MTB Neo skin (MtbNeo.kt); R8 keeps only the ones used.
+    // The icons of the screens (Jubilee.kt); R8 keeps only the ones used.
     implementation 'androidx.compose.material:material-icons-extended'
     implementation 'androidx.activity:activity-compose:1.11.0'
     implementation 'androidx.lifecycle:lifecycle-runtime-compose:2.9.4'

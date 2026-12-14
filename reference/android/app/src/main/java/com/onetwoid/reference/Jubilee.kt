@@ -124,7 +124,7 @@ import java.util.Locale
  * The Jubilee Islami Digital Bank skin: the bank's own look, designed for this demo (not a copy of an
  * existing app), with this app's two flows in it. The card is issued after sign-in (photo, then the
  * card, with the face check where the bank uses it); Send money is approved with the card. Only the
- * look is here. The flows are MainViewModel's and the SDK calls Wallet.kt's, as for the other skins.
+ * look is here. The flows are MainViewModel's and the SDK calls Wallet.kt's.
  *
  * The backend keeps no accounts, so the balance, the recent transactions and the recent recipients are
  * a demo's fixed figures. The account number shown is the last four digits of the member ID. Controls
@@ -278,12 +278,6 @@ private fun DrawScope.drawStar(center: Offset, side: Float, color: Color, stroke
     val topLeft = Offset(center.x - side / 2, center.y - side / 2)
     drawRect(color, topLeft, Size(side, side), alpha = alpha, style = Stroke(stroke))
     rotate(45f, center) { drawRect(color, topLeft, Size(side, side), alpha = alpha, style = Stroke(stroke)) }
-}
-
-/** The bank's mark on navy, for the skin chooser (MainActivity.kt). */
-@Composable
-internal fun JubileeBadge(modifier: Modifier = Modifier) {
-    Box(modifier.background(Jb.navy), contentAlignment = Alignment.Center) { StarMark(26.dp, stroke = 1.8.dp) }
 }
 
 /** The faint star pattern on the navy surfaces; [fade] makes it grow from nothing on the left. */
