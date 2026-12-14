@@ -38,11 +38,19 @@ What to enter in Play Console for `com.onetwoid.demo`. Each answer follows what 
 
 **Graphics:**
 
-| Asset | Requirement | Source |
+| Asset | Requirement | File |
 |---|---|---|
-| App icon | 512 × 512 PNG, 32-bit, ≤ 1 MB | the launcher icon ("iD" on #004B87), rendered at 512 |
-| Feature graphic | 1024 × 500 PNG or JPG, no transparency | to make: 12iD logo + "Your verified card, on your phone" |
-| Phone screenshots | 2 to 8, 9:16, 1080 × 1920 or larger | from the phone: sign-in, home with card, Send money, approval with face check, transfer approved, Profile |
+| App icon | 512 × 512 PNG, 32-bit, ≤ 1 MB | `store/icon-512.png`, the launcher icon ("iD" on #004B87) from `store/icon.svg` |
+| Feature graphic | 1024 × 500 PNG or JPG, no transparency | `store/feature-1024x500.png` from `store/feature.html`: logo, short description, the Jubilee card, "Transfer approved" |
+| Phone screenshots | 2 to 8 PNG or JPG; each side 320–3840 px, long side at most twice the short side | from the phone (below): sign-in, home with card, Send money, approval with face check, transfer approved, Profile |
+
+`store/render.sh` renders the icon and the feature graphic again with headless Chrome (set `CHROME` if it is not
+in the usual place). Both come out as RGB PNGs with no transparency.
+
+Screenshots: on the phone, with USB debugging on, go to each screen and run
+`adb exec-out screencap -p > store/screen-1-sign-in.png` (and so on). Before taking them, turn on Do Not Disturb and
+set the clock to something tidy so the status bar is clean. Use a made-up name such as "Nadia Karim" so no real
+person's name or face is shown, and leave out the camera screen. Most phones today are 20:9 (1080 × 2400), which is too tall for Play: crop each shot to 1080 × 2160, or set it on a 1200 × 2400 background.
 
 ## App content (Policy → App content)
 
