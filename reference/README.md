@@ -156,7 +156,7 @@ cd android
 ./gradlew :app:assembleDebug -PbackendUrl=https://<your backend> -PplatformApiUrl=https://api.12id.com
 ```
 
-- The SDK version is one line in `android/gradle.properties` (now 0.6.1).
+- The SDK version is one line in `android/gradle.properties` (now 0.6.2).
 - How the app looks (name, colours, labels, the action's wording) is one entry in `Skin.kt`.
 - `-PdemoAccessCode=<code>` prints the access code as a hint on the sign-in screens, for a public demo whose users are not told the code. Without it (the default) no hint is shown; the release workflow takes it from the Actions variable `DEMO_ACCESS_CODE`.
 

@@ -519,3 +519,8 @@ still reset every few minutes.
 
 **Owner, 2026-12-14:** evidence accepted without a clean `ATTACK=1` log (genuine scans 5/5 passed, the other person
 and the photo refused); release SDK 0.6.2 and the reference app on it.
+
+**Released 2026-12-14:** Android SDK `0.6.2` (tag `sdk-android-v0.6.2` on `64357ac`; maven.12id.com has
+`holder-sdk-android:0.6.2`, the add-on on `prism-sdk-android:0.8.6-e44b0a5`, AAR SHA-256 matches Prism's) and reference
+app v12 (tag `reference-app-v12`; debug and minified release built against maven.12id.com, not phone-checked as an app).
+No platform change.
