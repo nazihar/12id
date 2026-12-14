@@ -524,3 +524,5 @@ and the photo refused); release SDK 0.6.2 and the reference app on it.
 `holder-sdk-android:0.6.2`, the add-on on `prism-sdk-android:0.8.6-e44b0a5`, AAR SHA-256 matches Prism's) and reference
 app v12 (tag `reference-app-v12`; debug and minified release built against maven.12id.com, not phone-checked as an app).
 No platform change.
+
+**Reference app v12 on the owner's phone (2026-12-14):** installed and checked by the owner, reported OK.
