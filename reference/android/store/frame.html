@@ -1,0 +1,13 @@
+<!DOCTYPE html><html><body style="margin:0"><canvas id="c" width="1126" height="2252"></canvas><script>
+// Crops the status bar (104 px) and gesture bar (44 px) off a 1080x2400 shot, and pads 23 px each side by
+// stretching the edge columns, so the result is 1126x2252: no more than twice as tall as it is wide.
+// First covers MIUI's edge-swipe marker (x 0-40, y 415-530) with the same strip two star-pattern steps lower.
+const img = new Image(); img.onload = () => {
+  const s = document.createElement('canvas'); s.width = 1080; s.height = 2400; const sg = s.getContext('2d');
+  sg.drawImage(img, 0, 0); sg.drawImage(s, 0, 415 + 242, 44, 120, 0, 415, 44, 120);
+  const g = document.getElementById('c').getContext('2d'), top = 104, h = 2252, pad = 23;
+  g.drawImage(s, 0, top, 1080, h, pad, 0, 1080, h);
+  g.drawImage(s, 0, top, 1, h, 0, 0, pad, h);
+  g.drawImage(s, 1079, top, 1, h, pad + 1080, 0, pad, h);
+}; img.src = location.hash.slice(1);
+</script></body></html>

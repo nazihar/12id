@@ -41,8 +41,8 @@ What to enter in Play Console for `com.onetwoid.demo`. Each answer follows what 
 | Asset | Requirement | File |
 |---|---|---|
 | App icon | 512 × 512 PNG, 32-bit, ≤ 1 MB | `store/icon-512.png`, the launcher icon ("iD" on #004B87) from `store/icon.svg` |
-| Feature graphic | 1024 × 500 PNG or JPG, no transparency | `store/feature-1024x500.png` from `store/feature.html`: logo, short description, the Jubilee card, "Transfer approved" |
-| Phone screenshots | 2 to 8 PNG or JPG; each side 320–3840 px, long side at most twice the short side | from the phone (below): sign-in, home with card, Send money, approval with face check, transfer approved, Profile |
+| Feature graphic | 1024 × 500 PNG or JPG, no transparency | `store/feature-1024x500.png` from `store/feature.html`: the full 12iD logo (`store/logo-12id.webp`), "Demo app", short description, the Jubilee card, "Transfer approved". The short "iD" mark is for the icon only; the full logo goes everywhere else |
+| Phone screenshots | 2 to 8 PNG or JPG; each side 320–3840 px, long side at most twice the short side | `store/screenshots/`, in order: sign-in, the card offer, home, Send money, Approve transfer (face check), transfer approved, Profile. Taken as "Nadia Karim" (made-up name), no face shown |
 
 `store/render.sh` renders the icon and the feature graphic again with headless Chrome (set `CHROME` if it is not
 in the usual place). Both come out as RGB PNGs with no transparency.
@@ -50,7 +50,7 @@ in the usual place). Both come out as RGB PNGs with no transparency.
 Screenshots: on the phone, with USB debugging on, go to each screen and run
 `adb exec-out screencap -p > store/screen-1-sign-in.png` (and so on). Before taking them, turn on Do Not Disturb and
 set the clock to something tidy so the status bar is clean. Use a made-up name such as "Nadia Karim" so no real
-person's name or face is shown, and leave out the camera screen. Most phones today are 20:9 (1080 × 2400), which is too tall for Play: crop each shot to 1080 × 2160, or set it on a 1200 × 2400 background.
+person's name or face is shown, and leave out the camera screen. Most phones today are 20:9 (1080 × 2400), which is too tall for Play: `store/frame.html` crops the status bar and gesture bar off a 1080 × 2400 shot, covers MIUI's edge-swipe marker, and widens it to 1126 × 2252 by stretching the edge columns (open it in headless Chrome as `frame.html#shot.png` at that window size). The results are in `store/screenshots/`. Demo mode for a clean status bar does not work on MIUI, which is why the status bar is cut off.
 
 ## App content (Policy → App content)
 
