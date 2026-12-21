@@ -34,7 +34,9 @@ What to enter in Play Console for `com.onetwoid.demo`. Each answer follows what 
 
 **Tags:** pick up to five that Play offers close to: Identity, Security, Business, Banking.
 
-**Contact details:** email `onetwoidadmin@gmail.com`. Website and phone optional.
+**Developer account:** a new **organisation** account owned by `licence.nazihargroup@gmail.com`, on the payments profile **Nazihar Sourcing Limited** (London, verified with Google). The old "12iD AB" account is not used.
+
+**Contact details:** email `licence@nazihargroup.com`. Website and phone optional.
 
 **Graphics:**
 
@@ -74,7 +76,7 @@ person's name or face is shown, and leave out the camera screen. Most phones tod
 
 > Sign in with any name. The access code is shown under the code field on the sign-in screen; tap it to fill it in. At the first sign-in the app asks for a photo of your face (it uses the phone's camera app), then a short face check with the front camera; the card arrives after it. "Send money" with an amount under 5000 is approved without the camera; 5000 or more asks for the face check again. Profile → Delete my account removes everything. No real money is involved.
 
-**Content rating questionnaire:** email `onetwoidadmin@gmail.com`; category **All other app types**. Answer **No** to: violence, sexuality, language, controlled substances, gambling, user-generated content or user-to-user interaction, sharing the user's location, purchases of digital goods, unrestricted web access. (The app shows the user's own name and a photo they take of themselves; nothing is shared with other users.)
+**Content rating questionnaire:** email `licence@nazihargroup.com`; category **All other app types**. Answer **No** to: violence, sexuality, language, controlled substances, gambling, user-generated content or user-to-user interaction, sharing the user's location, purchases of digital goods, unrestricted web access. (The app shows the user's own name and a photo they take of themselves; nothing is shared with other users.)
 
 ## Data safety (Policy → App content → Data safety)
 
@@ -86,7 +88,7 @@ person's name or face is shown, and leave out the camera screen. Most phones tod
 | Is all of the user data collected by your app encrypted in transit? | Yes (HTTPS only) |
 | Do you provide a way for users to request that their data is deleted? | Yes: in the app, and at the deletion URL |
 
-**Data types.** "Shared" is **No** throughout: Play does not count data sent to a service provider that processes it for you (AWS Rekognition), and the 12iD platform is ours. That holds only while the Play developer account is the same organisation that runs the 12iD platform; if it is not, the platform is a third party and every row below becomes "shared".
+**Data types.** "Shared" is **No** throughout: Play does not count data sent to a service provider that processes it for you (AWS Rekognition), and the 12iD platform is ours. That holds only while the Play developer (Nazihar Sourcing Limited) is the organisation that runs the 12iD platform and the demo server; if it is not, the platform is a third party and every row below becomes "shared".
 
 | Play category → type | What it is in this app | Collected | Shared | Processed ephemerally | Required or optional | Purposes |
 |---|---|---|---|---|---|---|
