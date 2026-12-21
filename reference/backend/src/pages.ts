@@ -4,7 +4,9 @@
  * together with the code. CONTACT_EMAIL (.env) is where deletion requests and questions go.
  */
 
-const UPDATED = '14 December 2026'
+const UPDATED = '20 December 2026'
+const COMPANY = 'Nazihar Sourcing Limited'
+const ADDRESS = 'Suite 2, 10 Abbey Parade, London SW19 1DG, United Kingdom'
 
 const escape = (text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 
@@ -42,6 +44,9 @@ export function privacyPage(contactEmail: string | null): string {
 
 <p>12iD Demo shows how a bank's app can use 12iD, a digital identity wallet: the app keeps a verified customer card on your phone and uses it to approve transfers, with a face check where the bank asks for one. <strong>Jubilee Islami Digital Bank is a made-up bank.</strong> There are no real accounts and no real money: balances, transactions and transfers in the app are demo figures.</p>
 
+<h2>Who we are</h2>
+<p>The app, the demo's server and the 12iD platform are run by <strong>${COMPANY}</strong>, ${ADDRESS}. We decide how your data is used (the "controller" under UK data protection law). Contact: ${contact(contactEmail)}.</p>
+
 <h2>What is collected</h2>
 <ul>
   <li><strong>The name you type</strong> when you sign in. Any name works; it is printed on your demo card.</li>
@@ -64,6 +69,12 @@ export function privacyPage(contactEmail: string | null): string {
 
 <h2>Deleting your data</h2>
 <p>In the app: <strong>Profile → Delete my account</strong>. Your card is removed from the phone, and the demo's server deletes your name, photo and transfers at once and asks the 12iD platform to erase its records about you. Without the app: see <a href="/delete-account">Delete your account</a>.</p>
+
+<h2>Why we may use it</h2>
+<p>We use your data only to run the demo you asked for: to make your card, show your demo account and check your transfers. For your photo and face checks, which are biometric data, we rely on your explicit consent, given when you take the photo. You can withdraw it at any time by deleting your account.</p>
+
+<h2>Your rights</h2>
+<p>You can ask us for a copy of your data, to correct it, to delete it, or to stop using it, by writing to ${contact(contactEmail)}. We reply within one month. If you are unhappy with how we handle your data, you can complain to the UK Information Commissioner's Office (<a href="https://ico.org.uk/make-a-complaint/">ico.org.uk</a>).</p>
 
 <h2>Children</h2>
 <p>The app is not meant for children under 13.</p>
