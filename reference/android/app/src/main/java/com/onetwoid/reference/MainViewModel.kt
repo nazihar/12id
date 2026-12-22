@@ -111,7 +111,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         try {
             wallet.accept(offer)
         } catch (e: OneTwoIdException) {
-            if (e.isConnection) return@task notSent(Screen.Home)
+            if (e.isConnection) return@task notSent(Screen.Home, offer = offer)
             // A second try after the first one arrived: the offer is gone because the card is here.
             refresh()
             if (e is OneTwoIdException.NotFound && _ui.value.card != null) return@task show(Screen.Home)
@@ -128,7 +128,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             wallet.decline(offer)
         } catch (e: OneTwoIdException) {
             if (!e.isConnection) throw e
-            notSent(Screen.Home)
+            notSent(Screen.Home, offer = offer)
         }
     }
 
@@ -165,7 +165,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         } catch (e: OneTwoIdException) {
             if (e.isConnection) {
                 approvalInDoubt = true
-                return@task notSent(screen)
+                return@task notSent(screen, request = request)
             }
             // A second try after the first one arrived: the request is gone because it is answered.
             if (!(secondTry && e is OneTwoIdException.NotFound)) throw e
@@ -193,7 +193,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             wallet.decline(request)
         } catch (e: OneTwoIdException) {
             if (!e.isConnection) throw e
-            notSent(screen ?: Screen.Home)
+            notSent(screen ?: Screen.Home, request = request)
         }
     }
 
@@ -202,9 +202,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      * its answer is sent, so the same question is shown again. The answer may have arrived all the same; the SDK
      * finds out by itself within half a minute, and [onEvent] then moves on without another tap.
      */
-    private suspend fun notSent(screen: Screen) {
-        _ui.update { it.copy(screen = screen, error = "Your answer could not be sent. Check your connection and try again.") }
-        refresh()
+    private fun notSent(screen: Screen, offer: CredentialOffer? = null, request: ProofRequest? = null) = _ui.update {
+        // Not read from the wallet again: that asks 12id about face checks, which takes long without a connection.
+        it.copy(screen = screen, offer = offer, request = request, error = "Your answer could not be sent. Check your connection and try again.")
     }
 
     /**
