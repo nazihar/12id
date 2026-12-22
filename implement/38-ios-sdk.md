@@ -1,6 +1,6 @@
 # iOS holder SDK: plan
 
-**Status:** approved by the owner 2026-12-22, with the recommendations below. S0 (trial build) passed; S1 in progress. This is W6 of [`18-phase-9-production.md`](18-phase-9-production.md) (go-live gate). Evidence will go in `39-ios-sdk-findings.md`.
+**Status:** approved by the owner 2026-12-22, with the recommendations below. S0 (trial build) passed; S1 done 2026-12-22 (`39-ios-sdk-findings.md`), S2 in progress. This is W6 of [`18-phase-9-production.md`](18-phase-9-production.md) (go-live gate). Evidence will go in `39-ios-sdk-findings.md`.
 
 ## Context
 - The Mac is here; the iPhone is not. An Apple developer account is not confirmed.
