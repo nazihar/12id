@@ -63,7 +63,7 @@ final class LedgerUnreachableTest: XCTestCase {
     }
 
     /// The real library: an address it cannot connect to makes its network thread panic, as seen on phones after a spell
-    /// offline. Neither replacing such a pool nor closing it may crash the app.
+    /// offline. Neither replacing such a pool nor closing the ledger may hang or crash the app.
     func testAPoolWhoseThreadHasEndedIsReplacedAndClosed() async throws {
         var config = try TestHelper.getBaseConfig(name: "ledger")
         let genesis = try String(contentsOfFile: config.genesisPath, encoding: .utf8)
@@ -82,6 +82,8 @@ final class LedgerUnreachableTest: XCTestCase {
                 XCTAssertTrue(error is LedgerUnreachableError, "\(error)")
             }
         }
+        // Long enough for the thread to be gone altogether: closing the pool then waited for ever.
+        try await Task.sleep(nanoseconds: 1_000_000_000)
         try await ledger.close()
     }
 }

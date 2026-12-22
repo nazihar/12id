@@ -23,7 +23,7 @@ public class IndyLedgerService: LedgerService {
         }
 
         try setProtocolVersion(version: 2)
-        _ = takePool(replacement: try open())
+        setPool(try open())
     }
 
     private func open() throws -> Pool {
@@ -33,6 +33,9 @@ public class IndyLedgerService: LedgerService {
         } catch {
             throw LedgerOpenError(reason: error)
         }
+        // 12id fork change (I21): a pool is never closed or freed. When its network thread has ended, the library waits for
+        // that thread for ever or panics, and nothing tells beforehand. A pool left behind only holds two sleeping threads.
+        _ = Unmanaged.passRetained(opened)
 
         Task { [logger] in
             do {
@@ -55,17 +58,15 @@ public class IndyLedgerService: LedgerService {
         return pool
     }
 
-    private func takePool(replacement: Pool?) -> Pool? {
+    private func setPool(_ pool: Pool?) {
         lock.lock()
         defer { lock.unlock() }
-        defer { currentPool = replacement }
-        return currentPool
+        currentPool = pool
     }
 
     /**
      12id fork change (I21): the pool's own network thread can end while the phone is offline, and every later request
-     then fails with `Resource`. Only a new pool helps. The dead one is kept in memory on purpose: the library panics when
-     it frees a pool whose thread has panicked, and the generated `deinit` cannot handle that.
+     then fails with `Resource`. Only a new pool helps.
     */
     private func reopen(_ dead: Pool) throws -> Pool {
         lock.lock()
@@ -79,7 +80,6 @@ public class IndyLedgerService: LedgerService {
         }
         logger.warning("The ledger pool's network thread has ended; opening the pool again")
         let opened = try open()
-        _ = Unmanaged.passRetained(dead)
         currentPool = opened
         return opened
     }
@@ -339,11 +339,6 @@ public class IndyLedgerService: LedgerService {
     }
 
     public func close() async throws {
-        // 12id fork change (I21): closing a pool whose thread has panicked throws. That must not keep the wallet open.
-        do {
-            try await takePool(replacement: nil)?.close()
-        } catch {
-            logger.warning("Pool not closed: \(error)")
-        }
+        setPool(nil)
     }
 }
