@@ -23,9 +23,10 @@ env:
 
 jobs:
   check:
-    # Not xcode-27: GitHub often had none free (implement/39). Releases are built on the Mac with Xcode 27.
-    runs-on: macos-26
-    timeout-minutes: 150
+    # Intel, because GitHub often has no Apple Silicon runner free (implement/39). It also tests the package's Intel half,
+    # which the Mac that builds the releases never runs.
+    runs-on: macos-26-intel
+    timeout-minutes: 240
     defaults:
       run:
         working-directory: sdk-ios
@@ -37,7 +38,7 @@ jobs:
         id: native
         with:
           path: sdk-ios/native/out
-          key: sdk-ios-native-xcode26.6-${{ hashFiles('sdk-android/native/versions.env', 'sdk-ios/native/build.sh', 'sdk-ios/native/bindings/**') }}
+          key: sdk-ios-native-intel-xcode26.6-${{ hashFiles('sdk-android/native/versions.env', 'sdk-ios/native/build.sh', 'sdk-ios/native/bindings/**') }}
       - name: Native libraries
         if: steps.native.outputs.cache-hit != 'true'
         run: native/build.sh
@@ -66,7 +67,7 @@ jobs:
           path: ${{ runner.temp }}/tests.log
           retention-days: 3
       - name: Public functions
-        run: api/public-api.py check arm64-apple-ios15.0-simulator "$(xcrun --sdk iphonesimulator --show-sdk-path)" DerivedData/Build/Products/Debug-iphonesimulator
+        run: api/public-api.py check x86_64-apple-ios15.0-simulator "$(xcrun --sdk iphonesimulator --show-sdk-path)" DerivedData/Build/Products/Debug-iphonesimulator
       - name: Prebuilt package
         run: package/build.sh
       - name: The sample builds on it
@@ -91,7 +92,7 @@ jobs:
   # loaded, that Askar made the wallet key and that the Secure Enclave code wrapped it.
   start:
     needs: check
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 45
     strategy:
       fail-fast: false
