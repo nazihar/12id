@@ -1,6 +1,5 @@
 import Foundation
 import CryptoKit
-import Base58Swift
 
 /**
  12id fork change (I6): a revocation registry's tails file, fetched and checked before use.
