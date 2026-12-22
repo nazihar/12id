@@ -83,7 +83,7 @@ For the packaging script (S3b):
 
 ## S3: the sample app against staging (2026-12-22)
 
-`infra/smoke/sdk-ios.ts` drives the sample app (`sdk-ios/sample`) in the iPhone 17 Simulator, iOS 27.3. The organisation's side goes through the public API and signed webhooks. All 19 steps passed on commit `481229b`, over two runs: 1–6 in the first, 7–19 in the second, after a timing mistake in the script was fixed. One unbroken run is still to come, on the prebuilt package.
+`infra/smoke/sdk-ios.ts` drives the sample app (`sdk-ios/sample`) in the iPhone 17 Simulator, iOS 27.3. The organisation's side goes through the public API and signed webhooks. All 19 steps passed on commit `481229b`, over two runs (the times below), and again in one unbroken run on `7e1bcfc` with the prebuilt package.
 
 | Step | Result |
 |---|---|
@@ -117,3 +117,36 @@ For the packaging script (S3b):
 | Xcode 27.3 refuses to build an app with the prebuilt native libraries: their bundle ids contain an underscore. Building the SDK alone never shows this | Rebuilt libraries with valid ids (S3b). These runs used a patched copy on the Mac |
 | A push token needs the `aps-environment` entitlement | In the sample; goes into the guide |
 | A card valid until 21 January reads 22 January in Dhaka, because its last day ends at midnight UTC | The sample shows the day in UTC; goes into the guide |
+
+## S3b: native libraries for iOS 15, and the prebuilt package (2026-12-22)
+
+On `7e1bcfc`, with Rust 1.77.2 installed on the Mac for this.
+
+| Check | Result |
+|---|---|
+| `native/build.sh` | Every object in all three libraries is built for iOS 15.0; the committed Swift bindings match the sources |
+| Linker warnings about a newer iOS (982 with upstream's libraries) | 0 |
+| Full suite on the rebuilt libraries | 247 passed, 0 failed, 1 skipped (the live test) |
+| `package/build.sh` | No coverage code; privacy file and Swift interface inside; nothing needed that is not part of iOS |
+| All of it again on `4cae49a`, after the changes below | 247 passed, 0 failed, 1 skipped; package built; 19 of 19 in one run |
+| Size for an iPhone | 27.7 MB, **11.0 MB zipped** |
+| Sample app on the package | Debug and Release build; the Release app is 11.1 MB zipped |
+| `smoke:sdk-ios` on the package | 19 of 19 in one run, all webhook signatures valid |
+
+### Found on the way
+
+| Finding | What was done |
+|---|---|
+| Xcode embeds the framework of a prebuilt package by itself; the sample's own embed step did it twice | Step removed |
+| The framework held 764 strings with the builder's home folder, and with it a user name | Both scripts build in a neutral folder under `/Users/Shared`, Rust included, and fail when a home folder is named. None is left in the binary, the symbols or the interface |
+| In a prebuilt library a new enum case would break an app's `switch` | `WalletState`, `ConnectionStatus` and `BiometricOutcome` are fixed for good (`@frozen`); for the others the guide asks for a `default` |
+| A Mac with macOS 27 and Xcode 27 cannot run the iOS 15 and 16 Simulators | `check-sdk-ios-oldest.yml` builds the app on one runner and starts it on an older one |
+
+### Ledger reads after a spell offline (I21)
+
+Two faults that Android found on the phone are in the iOS code too, because both use Indy VDR:
+
+- Without a network, the ledger read before an answer failed as an internal error instead of `networkUnavailable`.
+- Indy VDR's network thread can end while offline. Every later read then failed until the app was restarted.
+
+`LedgerUnreachableTest` ends the thread in the real library, with a genesis file whose address cannot be connected to. It showed two things that reading the code had not: a request can be sent only once, so the second try needs a new one; and closing or freeing such a pool panics in the library. With the fix, 6 of 6 pass on Linux, and `WalletCoreTest` 10 of 10. Without keeping the dead pool, the test never finished. Not yet run: the Simulator, and a real spell offline.
