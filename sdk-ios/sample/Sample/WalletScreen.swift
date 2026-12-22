@@ -102,7 +102,7 @@ private struct CredentialsTab: View {
                 Text("\(credential.schemaName) v\(credential.schemaVersion)").font(.headline)
                 AttributeRows(attributes: credential.attributes)
                 if let expiresAt = credential.expiresAt {
-                    Text(credential.isExpired() ? "Expired" : "Expires \(expiresAt.formatted(date: .abbreviated, time: .omitted))")
+                    Text(credential.isExpired() ? "Expired" : "Expires \(AttributeRows.day.string(from: expiresAt))")
                         .font(.footnote).foregroundColor(.secondary)
                 }
             }
@@ -155,6 +155,14 @@ private struct ProofsTab: View {
 
 private struct AttributeRows: View {
     let attributes: [String: String]
+
+    /// A credential is valid until the end of its last day in UTC; in the phone's time zone that can be a day later.
+    static let day: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateStyle = .medium
+        formatter.timeZone = TimeZone(identifier: "UTC")
+        return formatter
+    }()
 
     var body: some View {
         ForEach(attributes.sorted { $0.key < $1.key }, id: \.key) { name, value in

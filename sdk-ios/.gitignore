@@ -3,3 +3,5 @@
 DerivedData*/
 xcuserdata/
 *.xcresult
+# Every version is pinned in Package.swift.
+sample/**/Package.resolved

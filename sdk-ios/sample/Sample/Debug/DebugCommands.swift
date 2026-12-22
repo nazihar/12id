@@ -1,6 +1,7 @@
 #if DEBUG
 import Foundation
 import OneTwoIdSDK
+import UIKit
 
 /**
  Debug-only entry points for `infra/smoke/sdk-ios.ts`.
@@ -120,6 +121,12 @@ enum DebugCommands {
             for request in try await OneTwoId.pendingProofRequests() {
                 try await OneTwoId.declineProofRequest(request.id)
             }
+        // What the app does when a push arrives; the Simulator does not deliver silent pushes. KEEP_RUNNING asks iOS for time in
+        // the background, about as much as a push gives.
+        case "PUSH":
+            Task { _ = await AppDelegate.collect() }
+        case "KEEP_RUNNING":
+            await keepRunning()
         // The next messages to an organisation fail: before they are sent, or after they arrived.
         case "DROP":
             FaultyConnection.dropNext(command.count ?? 1, delivered: command.when == "after")
@@ -131,6 +138,15 @@ enum DebugCommands {
             try FileManager.default.removeItem(at: support.appendingPathComponent("OneTwoId/wallet"))
         default:
             throw OneTwoIdError.invalidConfiguration(detail: "unknown command \(command.name)")
+        }
+    }
+
+    @MainActor
+    private static func keepRunning() {
+        var task = UIBackgroundTaskIdentifier.invalid
+        task = UIApplication.shared.beginBackgroundTask {
+            SampleLog.write("background time is over")
+            UIApplication.shared.endBackgroundTask(task)
         }
     }
 
@@ -161,6 +177,7 @@ enum DebugCommands {
         let requests = try await OneTwoId.pendingProofRequests()
         var json: [String: Any] = [
             "state": "ready",
+            "inBackground": await UIApplication.shared.applicationState == .background,
             "connections": try await OneTwoId.connections().map { ["id": $0.id, "label": $0.label ?? "", "status": "\($0.status)"] },
             "credentials": credentials.map {
                 ["id": $0.id, "credentialDefinitionId": $0.credentialDefinitionId, "attributes": $0.attributes] as [String: Any]
