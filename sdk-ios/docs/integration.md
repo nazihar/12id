@@ -83,6 +83,9 @@ own phones use publicly trusted certificates.
 
 Every error is a `OneTwoIdError`; a cancelled task throws `CancellationError`.
 
+A later version may add errors, events and statuses. End a `switch` over `OneTwoIdError`, `WalletEvent`, `CredentialStatus` or
+`BiometricStatus` with `default` or `@unknown default`. `WalletState`, `ConnectionStatus` and `BiometricOutcome` will not grow.
+
 **A failed send loses nothing.** When `acceptOffer`, `declineOffer`, `respondToProofRequest` or `declineProofRequest` throws
 `.networkUnavailable`, the offer or request is still pending: let the user try again. The organisation may have received the
 answer all the same. The credential then arrives, or the request leaves the list, without a second try.

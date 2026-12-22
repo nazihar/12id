@@ -6,8 +6,8 @@ BiometricCapture: protocol BiometricCapture : AnyObject, Sendable
 BiometricOutcome.failed(attemptsRemaining:): case failed(attemptsRemaining: Int)
 BiometricOutcome.locked: case locked
 BiometricOutcome.passed: case passed
+BiometricOutcome: @frozen enum BiometricOutcome
 BiometricOutcome: conforms to Equatable, Sendable
-BiometricOutcome: enum BiometricOutcome
 BiometricRequirement.attemptsRemaining: let attemptsRemaining: Int
 BiometricRequirement.expiresAt: let expiresAt: Date
 BiometricRequirement.init(status:attemptsRemaining:provider:expiresAt:): init(status: BiometricStatus, attemptsRemaining: Int, provider: String, expiresAt: Date)
@@ -41,8 +41,8 @@ Connection: conforms to Equatable, Identifiable, Sendable
 Connection: struct Connection
 ConnectionStatus.connected: case connected
 ConnectionStatus.pending: case pending
+ConnectionStatus: @frozen enum ConnectionStatus
 ConnectionStatus: conforms to Equatable, Hashable, Sendable
-ConnectionStatus: enum ConnectionStatus
 Credential.attributes: let attributes: [String : String]
 Credential.credentialDefinitionId: let credentialDefinitionId: String
 Credential.expiresAt: let expiresAt: Date?
@@ -197,5 +197,5 @@ WalletState.failed(_:): case failed(OneTwoIdError)
 WalletState.initializing: case initializing
 WalletState.ready: case ready
 WalletState.uninitialized: case uninitialized
+WalletState: @frozen enum WalletState
 WalletState: conforms to Sendable
-WalletState: enum WalletState

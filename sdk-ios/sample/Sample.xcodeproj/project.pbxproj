@@ -8,22 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		120000000000000000000001 /* OneTwoIdSDK in Frameworks */ = {isa = PBXBuildFile; productRef = 120000000000000000000010 /* OneTwoIdSDK */; };
-		120000000000000000000002 /* OneTwoIdSDK in Embed Frameworks */ = {isa = PBXBuildFile; productRef = 120000000000000000000010 /* OneTwoIdSDK */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
 /* End PBXBuildFile section */
-
-/* Begin PBXCopyFilesBuildPhase section */
-		120000000000000000000003 /* Embed Frameworks */ = {
-			isa = PBXCopyFilesBuildPhase;
-			buildActionMask = 2147483647;
-			dstPath = "";
-			dstSubfolderSpec = 10;
-			files = (
-				120000000000000000000002 /* OneTwoIdSDK in Embed Frameworks */,
-			);
-			name = "Embed Frameworks";
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		120000000000000000000004 /* Sample.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Sample.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -77,7 +62,6 @@
 				120000000000000000000013 /* Sources */,
 				120000000000000000000007 /* Frameworks */,
 				120000000000000000000014 /* Resources */,
-				120000000000000000000003 /* Embed Frameworks */,
 			);
 			buildRules = (
 			);
