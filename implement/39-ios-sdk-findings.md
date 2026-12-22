@@ -140,7 +140,7 @@ On `7e1bcfc`, with Rust 1.77.2 installed on the Mac for this.
 | Xcode embeds the framework of a prebuilt package by itself; the sample's own embed step did it twice | Step removed |
 | The framework held 764 strings with the builder's home folder, and with it a user name | Both scripts build in a neutral folder under `/Users/Shared`, Rust included, and fail when a home folder is named. None is left in the binary, the symbols or the interface |
 | In a prebuilt library a new enum case would break an app's `switch` | `WalletState`, `ConnectionStatus` and `BiometricOutcome` are fixed for good (`@frozen`); for the others the guide asks for a `default` |
-| A Mac with macOS 27 and Xcode 27 cannot run the iOS 15 and 16 Simulators | `check-sdk-ios-oldest.yml` builds the app on one runner and starts it on an older one |
+| A Mac with macOS 27 and Xcode 27 cannot run the iOS 15 and 16 Simulators | `ci-sdk-ios.yml` builds the app on one runner and starts it on an older one |
 
 ### Ledger reads after a spell offline (I21)
 
@@ -149,4 +149,4 @@ Two faults that Android found on the phone are in the iOS code too, because both
 - Without a network, the ledger read before an answer failed as an internal error instead of `networkUnavailable`.
 - Indy VDR's network thread can end while offline. Every later read then failed until the app was restarted.
 
-`LedgerUnreachableTest` ends the thread in the real library, with a genesis file whose address cannot be connected to. It showed two things that reading the code had not: a request can be sent only once, so the second try needs a new one; and closing or freeing such a pool panics in the library. With the fix, 6 of 6 pass on Linux, and `WalletCoreTest` 10 of 10. Without keeping the dead pool, the test never finished. Not yet run: the Simulator, and a real spell offline.
+`LedgerUnreachableTest` ends the thread in the real library, with a genesis file whose address cannot be connected to. It showed two things that reading the code had not: a request can be sent only once, so the second try needs a new one; and closing or freeing such a pool panics in the library. With the fix, 6 of 6 pass on Linux, and `WalletCoreTest` 10 of 10. Without keeping the dead pool, the test never finished. In the Simulator on `00be943`: 253 passed, 0 failed, 1 skipped, this test included. Not yet seen: a real spell offline on a phone.
