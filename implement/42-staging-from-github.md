@@ -1,6 +1,6 @@
 # 42 — Deploy to staging and run its tests from GitHub
 
-**Status (2026-12-22):** in use. The first deploy from GitHub succeeded and six of the seven checks passed; the seventh failed on a flaw in the test itself, fixed, to be run again. Evidence: [`43-staging-from-github-findings.md`](43-staging-from-github-findings.md). How to use it: [`infra/runbooks/staging-from-github.md`](../infra/runbooks/staging-from-github.md).
+**Status (2026-12-22):** in use. The first deploy from GitHub succeeded and all seven checks have passed there (one after a fix to the test itself). Evidence: [`43-staging-from-github-findings.md`](43-staging-from-github-findings.md). How to use it: [`infra/runbooks/staging-from-github.md`](../infra/runbooks/staging-from-github.md).
 
 ## Goal
 
