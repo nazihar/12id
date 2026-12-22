@@ -93,24 +93,49 @@ jobs:
   start:
     needs: check
     runs-on: macos-15-intel
-    timeout-minutes: 45
+    timeout-minutes: 60
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.3.app
     strategy:
       fail-fast: false
       matrix:
-        ios: ['15.5', '16.4']
+        ios: ['15.0', '16.4']
     steps:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: sample
       - run: ditto -x -k Sample.zip .
-      - name: Simulator with iOS ${{ matrix.ios }}
+      # Apple still offers iOS 15 only as an installer package, which xcodebuild does not download and which does not know
+      # where its files go.
+      - name: iOS 15 for the Simulator
+        if: startsWith(matrix.ios, '15.')
+        working-directory: ${{ runner.temp }}
         run: |
-          xcodebuild -downloadPlatform iOS -buildVersion ${{ matrix.ios }}
+          df -h /
+          curl -sSf --retry 3 -o runtime.dmg https://devimages-cdn.apple.com/downloads/xcode/simulators/com.apple.pkg.iPhoneSimulatorSDK15_0-15.0.1.1633542405.dmg
+          hdiutil attach -quiet -nobrowse -readonly -mountpoint "$PWD/runtime" runtime.dmg
+          pkgutil --expand-full runtime/*.pkg expanded
+          hdiutil detach -quiet "$PWD/runtime"
+          rm runtime.dmg
+          contents="$(find expanded -maxdepth 5 -type d -name Contents -print -quit)"
+          runtimes=/Library/Developer/CoreSimulator/Profiles/Runtimes
+          sudo mkdir -p "$runtimes"
+          sudo mv "$(dirname "$contents")" "$runtimes/iOS ${{ matrix.ios }}.simruntime"
+          sudo chown -R root:wheel "$runtimes/iOS ${{ matrix.ios }}.simruntime"
+      - name: iOS 16 for the Simulator
+        if: startsWith(matrix.ios, '16.')
+        run: |
+          # The first call after the start of the machine can fail with "Unable to connect to simulator".
+          for _ in 1 2 3; do
+            xcrun simctl list runtimes
+            if xcodebuild -downloadPlatform iOS -buildVersion ${{ matrix.ios }}; then break; fi
+            sleep 20
+          done
+      - name: Start the Simulator
+        run: |
+          xcrun simctl list runtimes
           device="$(xcrun simctl create oldest 'iPhone 13' "com.apple.CoreSimulator.SimRuntime.iOS-$(echo '${{ matrix.ios }}' | tr . -)")"
-          xcrun simctl boot "$device"
-          xcrun simctl bootstatus "$device"
+          xcrun simctl bootstatus "$device" -b
           echo "DEVICE=$device" >> "$GITHUB_ENV"
       - name: The app starts, and gets as far as asking for its wallet token
         run: |
