@@ -99,6 +99,8 @@ class ForkChangesTest: XCTestCase {
         var connection = TestHelper.getMockConnection(state: .Complete)
         XCTAssertNil(route(request(), connection))
         XCTAssertNil(route(presentation(), connection))
+        XCTAssertNil(route(CredentialProblemReportMessage(threadId: "1"), connection))
+        XCTAssertNil(route(PresentationProblemReportMessage(threadId: "1"), connection))
         XCTAssertEqual(route(TrustPingMessage(comment: ""), connection), "all")
 
         // Without an address of ours the same connection is the only way back.

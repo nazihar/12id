@@ -36,4 +36,8 @@ public class BaseProblemReportMessage: AgentMessage {
         try container.encodeIfPresent(fixHint, forKey: .fixHint)
         try super.encode(to: encoder)
     }
+
+    override func acceptsAnswerOnSameConnection() -> Bool {
+        return false
+    }
 }
