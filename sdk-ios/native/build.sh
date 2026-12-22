@@ -5,20 +5,24 @@
 #
 # Needs a Mac with Xcode, rustup, git, perl and make (OpenSSL is built from source).
 #
-#   NATIVE_WORK=/path/outside/the/repo ./build.sh     # clone + cargo target folders (default .work)
+# Sources and build folders are in /Users/Shared/12id-native (or NATIVE_WORK): the libraries keep the paths they were
+# built from, and customers should not read a developer's user name in them.
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../../sdk-android/native/versions.env
 . "$here/../../sdk-android/native/versions.env"
 
-work="${NATIVE_WORK:-$here/.work}"
+work="${NATIVE_WORK:-/Users/Shared/12id-native}"
 out="$here/out"
+# Downloaded crates too.
+export CARGO_HOME="$work/cargo"
 # Upstream leaves this unset, so OpenSSL, SQLite and ZeroMQ were compiled for the iOS version of the builder's Xcode.
 export IPHONEOS_DEPLOYMENT_TARGET=15.0
 device=(aarch64-apple-ios)
 simulator=(aarch64-apple-ios-sim x86_64-apple-ios)
 
+mkdir -p "$work"
 rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal >/dev/null
 rustup target add --toolchain "$RUST_TOOLCHAIN" "${device[@]}" "${simulator[@]}" >/dev/null
 
@@ -119,6 +123,10 @@ for binary in "$out"/*.xcframework/*/*.framework/*FFI; do
   printf '%-64s %10d bytes  built for iOS %s\n' "${binary#"$out"/}" "$(stat -f %z "$binary")" "${newest:-unknown}"
   if [ -z "$newest" ] || [ "$(printf '%s\n' "$newest" "$IPHONEOS_DEPLOYMENT_TARGET" | sort -t. -k1,1n -k2,2n | tail -1)" != "$IPHONEOS_DEPLOYMENT_TARGET" ]; then
     echo "$binary needs iOS ${newest:-unknown}; $IPHONEOS_DEPLOYMENT_TARGET is the oldest we support" >&2
+    fail=1
+  fi
+  if grep -q -a -F "$HOME/" "$binary"; then
+    echo "$binary names your home folder" >&2
     fail=1
   fi
 done

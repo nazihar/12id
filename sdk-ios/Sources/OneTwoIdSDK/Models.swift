@@ -1,6 +1,7 @@
 import Foundation
 
 /// Lifecycle of the wallet inside this process.
+@frozen
 public enum WalletState: Sendable {
     case uninitialized
     case initializing
@@ -9,6 +10,7 @@ public enum WalletState: Sendable {
 }
 
 /// Whether a connection with an issuer or verifier can carry exchanges yet.
+@frozen
 public enum ConnectionStatus: Sendable { case pending, connected }
 
 /// A pairwise connection with an organisation.

@@ -3,7 +3,5 @@
 DerivedData*/
 xcuserdata/
 *.xcresult
-native/.work/
 native/out/
-package/.work/
 package/OneTwoIdSDK.xcframework/

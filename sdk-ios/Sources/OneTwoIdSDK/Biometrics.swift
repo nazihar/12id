@@ -61,6 +61,7 @@ public struct BiometricRequirement: Sendable, Equatable {
 }
 
 /// Result of ``OneTwoId/verifyFace(from:exchangeId:)``.
+@frozen
 public enum BiometricOutcome: Sendable, Equatable {
     /// The check passed: accept the offer or answer the proof request now.
     case passed

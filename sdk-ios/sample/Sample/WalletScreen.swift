@@ -186,6 +186,9 @@ private struct FaceCheck: View {
                 Text("Face check passed").font(.footnote)
             case .failed, .expired, .cancelled:
                 Text("Face check no longer possible").font(.footnote)
+            // A later version of the SDK may add a case.
+            @unknown default:
+                EmptyView()
             }
         }
     }

@@ -1,23 +1,29 @@
 #!/usr/bin/env bash
 # Builds the SDK as customers get it: OneTwoIdSDK.xcframework, one dynamic framework with the wallet framework and the
 # native libraries inside, for iPhone and Simulator. Run ../native/build.sh once before.
+#
+# Builds from a copy in /Users/Shared/12id-package (or PACKAGE_WORK): the framework and its symbols keep the paths they
+# were built from, and customers should not read a developer's user name in them.
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
 sdk="$(dirname "$here")"
 version="$(cat "$sdk/VERSION")"
-work="$here/.work"
+work="${PACKAGE_WORK:-/Users/Shared/12id-package}"
 output="$here/OneTwoIdSDK.xcframework"
 minimum=15.0
 
 [ -d "$sdk/native/out/askar_uniffiFFI.xcframework" ] || { echo "run native/build.sh first" >&2; exit 1; }
 rm -rf "$output" "$work/frameworks"
+mkdir -p "$work/src"
+rsync -a --delete --exclude '/sample' --exclude '/package' --exclude '/DerivedData*' --exclude '/.build' --exclude '/native/.work' \
+  "$sdk/" "$work/src/"
 
 # slice <folder> <destination> <products folder>
 slice() {
   echo "== $1"
   # Xcode's own scheme for a package adds test-coverage code to every configuration.
-  (cd "$sdk" && xcodebuild build -quiet -scheme holder-sdk-ios -configuration Release -destination "$2" \
+  (cd "$work/src" && xcodebuild build -quiet -scheme holder-sdk-ios -configuration Release -destination "$2" \
     -derivedDataPath "$work/DerivedData" -disableAutomaticPackageResolution \
     BUILD_LIBRARY_FOR_DISTRIBUTION=YES CODE_SIGNING_ALLOWED=NO \
     CLANG_ENABLE_CODE_COVERAGE=NO CLANG_COVERAGE_MAPPING=NO)
@@ -39,8 +45,8 @@ slice() {
   plutil -replace CFBundleVersion -string "$version" "$framework/Info.plist"
   plutil -replace MinimumOSVersion -string "$minimum" "$framework/Info.plist"
 
-  # For readable crash reports; not part of the app.
-  dsymutil "$framework/OneTwoIdSDK" -o "$work/frameworks/$1/OneTwoIdSDK.framework.dSYM"
+  # For readable crash reports; not part of the app. Xcode has made it and stripped the binary already.
+  ditto "$products/OneTwoIdSDK.framework.dSYM" "$work/frameworks/$1/OneTwoIdSDK.framework.dSYM"
   strip -x "$framework/OneTwoIdSDK"
 }
 
@@ -66,6 +72,9 @@ for framework in "$output"/*/OneTwoIdSDK.framework; do
     problem "$name: test-coverage code"
   fi
   [ "$(otool -arch all -l "$binary" | awk '$1 == "minos" { print $2 }' | sort -u)" = "$minimum" ] || problem "$name: not built for iOS $minimum"
+  if grep -r -q -a -F "$HOME/" "$(dirname "$framework")"; then
+    problem "$name: names your home folder"
+  fi
   # Everything but Apple's own libraries must be inside.
   if otool -arch all -L "$binary" | grep -E '^\t' | grep -v -E '^\t(/usr/lib/|/System/Library/|@rpath/OneTwoIdSDK\.framework/|@rpath/libswift)'; then
     problem "$name: needs a library that is not part of iOS"

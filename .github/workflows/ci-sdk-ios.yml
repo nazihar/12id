@@ -36,7 +36,7 @@ jobs:
           key: sdk-ios-native-${{ hashFiles('sdk-android/native/versions.env', 'sdk-ios/native/build.sh', 'sdk-ios/native/bindings/**') }}
       - name: Native libraries
         if: steps.native.outputs.cache-hit != 'true'
-        run: NATIVE_WORK="$RUNNER_TEMP/native-work" native/build.sh
+        run: native/build.sh
       - name: Tests
         run: xcodebuild test -quiet -scheme holder-sdk-ios -destination "$SIMULATOR" -derivedDataPath DerivedData -disableAutomaticPackageResolution
       - name: Public functions
