@@ -215,7 +215,8 @@ public class OutOfBandCommand {
                 imageUrl: imageUrl,
                 autoAcceptConnection: autoAcceptConnection,
                 reuseConnection: reuseConnection,
-                routing: config?.routing)
+                routing: config?.routing,
+                waitForConnection: config?.waitForConnection)
             return try await self.acceptInvitation(outOfBandId: outOfBandRecord.id, config: acceptConfig)
         }
 
@@ -271,7 +272,8 @@ public class OutOfBandCommand {
                 config: config)
         }
 
-        if handshakeProtocol != nil {
+        // 12id fork change (I18): the caller can follow the connection itself; attached messages still need it complete.
+        if handshakeProtocol != nil && (messages.count > 0 || config?.waitForConnection ?? true) {
             try await waitForConnection(connection: connectionRecord!, handshakeProtocol: handshakeProtocol!)
         }
         connectionRecord = try await agent.connectionRepository.getById(connectionRecord!.id)

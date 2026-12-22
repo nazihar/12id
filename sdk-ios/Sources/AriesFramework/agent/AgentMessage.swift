@@ -7,7 +7,7 @@ public class AgentMessage: Codable {
     var thread: ThreadDecorator?
     var transport: TransportDecorator?
 
-    var threadId: String {
+    public var threadId: String {
         return thread?.threadId ?? id
     }
 

@@ -67,7 +67,7 @@ public struct AgentConfig: Codable {
     public var autoAcceptConnections: Bool
     /// The interval in seconds to poll the mediator for messages. Default is 10 seconds.
     public var mediatorPollingInterval: TimeInterval
-    /// The interval in seconds to pickup messages if the outbound transport's response is empty. Default is 3 seconds.
+    /// The interval in seconds to pickup messages if the outbound transport's response is empty. Default is 3 seconds; 0 or less never does.
     public var mediatorEmptyReturnRetryInterval: TimeInterval
     /// The image url to use for the connection.
     public var connectionImageUrl: String?

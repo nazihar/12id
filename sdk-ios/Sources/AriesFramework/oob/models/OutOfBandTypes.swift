@@ -46,7 +46,7 @@ public struct CreateOutOfBandInvitationConfig {
 }
 
 public struct ReceiveOutOfBandInvitationConfig {
-    public init(label: String? = nil, alias: String? = nil, imageUrl: String? = nil, autoAcceptInvitation: Bool? = nil, autoAcceptConnection: Bool? = nil, reuseConnection: Bool? = nil, routing: Routing? = nil) {
+    public init(label: String? = nil, alias: String? = nil, imageUrl: String? = nil, autoAcceptInvitation: Bool? = nil, autoAcceptConnection: Bool? = nil, reuseConnection: Bool? = nil, routing: Routing? = nil, waitForConnection: Bool? = nil) {
         self.label = label
         self.alias = alias
         self.imageUrl = imageUrl
@@ -54,6 +54,7 @@ public struct ReceiveOutOfBandInvitationConfig {
         self.autoAcceptConnection = autoAcceptConnection
         self.reuseConnection = reuseConnection
         self.routing = routing
+        self.waitForConnection = waitForConnection
     }
 
     public var label: String?
@@ -63,4 +64,6 @@ public struct ReceiveOutOfBandInvitationConfig {
     public var autoAcceptConnection: Bool?
     public var reuseConnection: Bool?
     public var routing: Routing?
+    /// 12id fork change (I18): false returns once the connection request is sent. Default is true.
+    public var waitForConnection: Bool?
 }

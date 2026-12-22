@@ -26,7 +26,7 @@ public struct ConnectionRecord: BaseRecord {
     var multiUseInvitation: Bool
 
     var threadId: String?
-    var mediatorId: String?
+    public internal(set) var mediatorId: String?
     var errorMessage: String?
 
     public static let type = "ConnectionRecord"

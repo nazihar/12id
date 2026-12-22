@@ -24,7 +24,7 @@ public class IndyLedgerService: LedgerService {
         do {
             pool = try openPool(transactionsPath: agent.agentConfig.genesisPath, transactions: nil, nodeWeights: nil)
         } catch {
-            throw AriesFrameworkError.frameworkError("Pool opening failed: \(error)")
+            throw LedgerOpenError(reason: error)
         }
 
         Task {

@@ -76,7 +76,7 @@ public class MessageSender {
 
     public func send(message: OutboundMessage, endpointPrefix: String? = nil) async throws {
         let agentMessage = decorateMessage(message)
-        let services = try findDidCommServices(connection: message.connection)
+        let services = MessageSender.httpFirst(try findDidCommServices(connection: message.connection))
         if services.isEmpty {
             logger.error("Cannot find services for message of type \(agentMessage.type)")
         }
@@ -105,6 +105,12 @@ public class MessageSender {
 
         // 12id fork change (I9): the reason is part of the error; upstream only logged it.
         throw MessageUndeliverableError(connectionId: message.connection.id, reason: lastError)
+    }
+
+    /// 12id fork change (I20): over HTTP the answer comes with the request, so a lost connection is an error at once. iOS cuts
+    /// WebSockets when it suspends the app, and a message written into such a socket is lost without an error.
+    static func httpFirst(_ services: [DidDocService]) -> [DidDocService] {
+        return services.filter { $0.serviceEndpoint.hasPrefix("http") } + services.filter { !$0.serviceEndpoint.hasPrefix("http") }
     }
 
     func findDidCommServices(connection: ConnectionRecord) throws -> [DidDocService] {

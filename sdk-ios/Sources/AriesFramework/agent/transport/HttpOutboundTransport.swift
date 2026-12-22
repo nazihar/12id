@@ -23,7 +23,8 @@ public class HttpOutboundTransport: OutboundTransport {
         if data.count > 0 {
             let encryptedMessage = try JSONDecoder().decode(EncryptedMessage.self, from: data)
             try await agent.receiveMessage(encryptedMessage)
-        } else if package.responseRequested {
+        } else if package.responseRequested && agent.agentConfig.mediatorEmptyReturnRetryInterval > 0 {
+            // 12id fork change (I3): an interval of 0 or less leaves this pickup to the caller too.
             logger.debug("Requested response but got no data. Will initiate message pickup if necessary.")
             let delay = UInt64(agent.agentConfig.mediatorEmptyReturnRetryInterval * 1_000_000_000)
             Task { [agent, logger] in
