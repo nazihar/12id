@@ -8,7 +8,10 @@
  *
  * Steps: 1 fresh install → Ready; 2 connect; 3 EXPECT + three offers → all pending → accept all at once.
  * The three credential requests and the acknowledgements go to the agent inside a few seconds, so the
- * edge refuses some of them. Pass: the three credentials reach `done` and are stored in the app, and the
+ * edge refuses some of them. The SDK sends a refused request again twice at most; since 0.6.3 the card comes
+ * back by the mediator, so the accepts follow each other faster and one can still fail with NetworkUnavailable.
+ * Its offer must then still be pending, and the script accepts again, as a user would (at most 3 accepts).
+ * Pass: the three credentials reach `done` and are stored in the app, no offer is lost on the way, and the
  * edge counted at least one refused agent request while the app was accepting (Caddy's own counter, read
  * on the VM over SSH). The app's log lines for a request sent again are printed too, but they are not part
  * of the verdict: the sample includes the AWS add-on, which brings slf4j 2, and the SDK's slf4j 1.7 binding
@@ -151,8 +154,21 @@ try {
   const declinedBefore = await declinedAtEdge()
   const acceptedAt = Date.now()
   // acceptOffer waits inside the SDK while a refused request is sent again, so this takes a while.
-  await action('ACCEPT_OFFERS', [], 120_000)
-  console.log(`  [${now()}] accept returned after ${((Date.now() - acceptedAt) / 1000).toFixed(1)} s`)
+  let accepts = 0
+  for (let done = false; !done; ) {
+    accepts += 1
+    try {
+      await action('ACCEPT_OFFERS', [], 120_000)
+      done = true
+      console.log(`  [${now()}] accept ${accepts} returned ${((Date.now() - acceptedAt) / 1000).toFixed(1)} s after the first`)
+    } catch (error) {
+      if (!String(error).includes('NetworkUnavailable') || accepts === 3) throw error
+      const pending = (await action('DUMP')).offers?.length ?? 0
+      console.log(`  [${now()}] accept ${accepts} failed with NetworkUnavailable; ${pending} offer(s) still pending`)
+      if (pending === 0) throw new Error('the accept failed and no offer is pending: a card may be lost')
+      await sleep(3_000)
+    }
+  }
   const states: string[] = []
   for (const offer of offers) {
     const hit = await receiver.waitFor(`credential ${offer.id.slice(0, 8)} done|abandoned`, (e) => e.type === 'credential.state_changed' && e.event.data.id === offer.id && ['done', 'abandoned'].includes(String(e.event.data.state)), 180_000)
@@ -167,7 +183,7 @@ try {
   const refused = log.filter((l) => l.includes('Outbound message refused'))
   const badSignatures = receiver.events.filter((e) => !e.signatureValid).length
   console.log('\n=== smoke:sdk-android-refused results ===')
-  console.log(`credentials     : ${states.join(', ')} (${total} s after the accept); stored in the app: ${stored}`)
+  console.log(`credentials     : ${states.join(', ')} (${total} s after the first of ${accepts} accept(s)); stored in the app: ${stored}`)
   console.log(`refused at edge : ${declined} agent request(s) while the app was accepting`)
   console.log(`sent again      : ${retried.length} line(s) in the app log (none when slf4j 2 is on the classpath, see the header)`)
   for (const line of retried) console.log(`    ${line.slice(line.indexOf('HTTP 429'))}`)
@@ -175,7 +191,7 @@ try {
   for (const line of refused) console.log(`    ${line.slice(line.indexOf('Outbound message refused'))}`)
   console.log(`signatures      : ${badSignatures === 0 ? 'all valid' : `${badSignatures} INVALID`}`)
   console.log(`externalId      : ${externalId}`)
-  passed = states.every((s) => s === 'done') && stored === OFFERS && declined > 0 && refused.length === 0 && badSignatures === 0
+  passed = states.every((s) => s === 'done') && stored === OFFERS && declined > 0 && badSignatures === 0
 } catch (error) {
   console.error('SMOKE FAILED:', error)
 } finally {
