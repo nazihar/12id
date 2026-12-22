@@ -43,7 +43,7 @@ Read from its source on 2026-12-22. "Android" is the matching row in `sdk-androi
 | I18 | Accepting an invitation waits up to 20 s for a reply that only comes when somebody asks the mediator, which is the SDK's job | Let the SDK continue once the request is sent | New |
 | I19 | A failed read looks like an empty wallet, and a wrong key like a busy database. The SDK could register a good wallet again, or tell the user it is lost | Separate errors | New |
 | I20 | Messages go through a WebSocket first. iOS cuts it when it suspends the app, and a message written into it is lost without an error | HTTP first | New |
-| I21 | Without a network a ledger read ends in an internal error, and after a spell offline the ledger connection can stay dead until the app is restarted (Android's F14) | Report it as no network; open the ledger connection again |
+| I21 | Without a network a ledger read ends in an internal error, and after a spell offline the ledger connection can stay dead until the app is restarted (Android's F14) | Report it as no network; open the ledger connection again | New |
 
 Not needed on iOS: the bundled Let's Encrypt roots (F8), to be confirmed against staging, and the R8 rules (F6).
 
