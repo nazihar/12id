@@ -1,7 +1,6 @@
 
 import Foundation
 import Askar
-import Base58Swift
 
 public struct SignatureDecorator {
     var signatureType: String

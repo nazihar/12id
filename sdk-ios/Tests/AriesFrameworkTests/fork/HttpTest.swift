@@ -1,6 +1,5 @@
 import XCTest
 import CryptoKit
-import Base58Swift
 @testable import AriesFramework
 
 /// I4 (status codes and 429) and I6 (tails files).

@@ -2,7 +2,6 @@
 
 import Foundation
 import Askar
-import Base58Swift
 
 public struct DidInfo {
     let did: String

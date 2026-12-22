@@ -2,7 +2,6 @@
 import Foundation
 import DIDCore
 import PeerDID
-import Base58Swift
 
 public class PeerDIDService {
     let agent: Agent

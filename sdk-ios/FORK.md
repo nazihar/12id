@@ -31,6 +31,7 @@ Changes are marked in the source with `12id fork change (I…)`, except removals
 | I14 | `agent/AgentLogger.swift` (new) and every logger | Log lines go to one sink, which is off by default; a line below its level is not built | Upstream wrote message contents to the phone's log |
 | I15 | `wallet/Wallet.swift` | Creating a wallet starts from an empty folder; "database is locked" and "disk I/O error" are tried again for 2 seconds | About one test run in a hundred failed to create the wallet |
 | I16 | `wallet/Wallet.swift` and its users | A closed wallet throws | Upstream crashed the app when a task outlived the wallet |
+| I17 | `util/Base58.swift` (new), `Package.swift` | Our own base58 code replaces `Base58Swift` (and its `BigInt` and `SipHash`) | `Base58Swift` 2.1.7 decodes a leading zero byte as 49, so about 1 key in 256 was read wrongly and that organisation or mediator could never be reached. Android is not affected (its base58 code counts the zeros correctly) |
 
 Tests: `Tests/AriesFrameworkTests/fork/` and `WalletTest`. `FakeLedgerService` replaces the Indy ledger, so upstream's issuance, proof and revocation tests run without one.
 

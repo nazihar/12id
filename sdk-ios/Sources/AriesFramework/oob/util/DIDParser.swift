@@ -1,6 +1,5 @@
 
 import Foundation
-import Base58Swift
 
 public class DIDParser {
     static let PCT_ENCODED = "(?:%[0-9a-fA-F]{2})"
