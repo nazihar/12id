@@ -4,6 +4,9 @@ The 1·2 iD holder SDK for iOS (iOS 15 and later). Plan: [`implement/38-ios-sdk.
 
 | Folder | What it is |
 |---|---|
+| `Sources/OneTwoIdSDK` | The SDK: what an app uses is `OneTwoId` and the types beside it. Nothing of the framework is public, which the compiler checks (`internal import`) |
+| `Tests/OneTwoIdSDKTests` | Its tests, with a mediator, an issuer and a verifier in memory |
+| `api/` | The list of public functions, and the script that checks it |
 | `Sources/AriesFramework` | The wallet framework: a vendored fork of `aries-framework-swift`. Every change is in [`FORK.md`](FORK.md) |
 | `Tests/AriesFrameworkTests` | Its tests. They need no ledger, mediator or network |
 

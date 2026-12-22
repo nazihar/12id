@@ -1,7 +1,7 @@
 import XCTest
 @testable import AriesFramework
 
-/// The fork changes that need no second agent (I1, I2, I3, I5, I9, I10, I14); see FORK.md.
+/// The fork changes that need no second agent (I1, I2, I3, I5, I9, I10, I14, I18, I19, I20); see FORK.md.
 class ForkChangesTest: XCTestCase {
     override func tearDown() {
         AgentLog.setSink(nil)
@@ -50,6 +50,43 @@ class ForkChangesTest: XCTestCase {
         try await agent.mediationRecipient.initiateMessagePickup(
             mediator: MediationRecord(state: .Granted, role: .Mediator, connectionId: "none", threadId: "none", invitationUrl: ""))
         XCTAssertNil(agent.mediationRecipient.pickupTimer)
+    }
+
+    /// One pickup at a time is the caller's job, so an empty answer must not start another.
+    func testAnEmptyAnswerStartsNoPickupWhenTheIntervalIsZero() async throws {
+        func picksUp(_ interval: TimeInterval) async throws -> Bool {
+            var config = try TestHelper.getBaseConfig(name: "empty")
+            config.mediatorEmptyReturnRetryInterval = interval
+            let agent = Agent(agentConfig: config, agentDelegate: nil)
+            agent.httpClient = StubHttp.client([StubHttp.Answer(), StubHttp.Answer()])
+            let lines = LogLines()
+            AgentLog.setSink(minLevel: .debug) { _, _, message in lines.add(message) }
+            try await HttpOutboundTransport(agent).sendPackage(OutboundPackage(
+                payload: EncryptedMessage(protected: "", iv: "", ciphertext: "", tag: ""),
+                responseRequested: true, endpoint: "https://example.com/didcomm", connectionId: "c"))
+            return lines.contain("initiate message pickup")
+        }
+        let atZero = try await picksUp(0)
+        let atOne = try await picksUp(0.01)
+        XCTAssertFalse(atZero)
+        XCTAssertTrue(atOne)
+    }
+
+    private final class LogLines {
+        private let lock = NSLock()
+        private var lines = [String]()
+
+        func add(_ line: String) {
+            lock.lock()
+            defer { lock.unlock() }
+            lines.append(line)
+        }
+
+        func contain(_ text: String) -> Bool {
+            lock.lock()
+            defer { lock.unlock() }
+            return lines.contains { $0.contains(text) }
+        }
     }
 
     // MARK: I5
@@ -203,5 +240,68 @@ class ForkChangesTest: XCTestCase {
         logger.error("two")
         XCTAssertEqual(lines, ["info one", "error two"])
         XCTAssertFalse(built, "a debug line must not even be built")
+    }
+
+    // MARK: I18
+
+    func testAnInvitationCanBeAcceptedWithoutWaitingForTheConnection() async throws {
+        let faber = TestHelper.makeAgent(try TestHelper.getBaseConfig(name: "faber"))
+        let alice = TestHelper.makeAgent(try TestHelper.getBaseConfig(name: "alice"))
+        try await faber.initialize()
+        try await alice.initialize()
+        // The request is sent and nobody answers it.
+        let transport = CountingTransport(failures: 0)
+        alice.setOutboundTransport(transport)
+
+        let invitation = try await faber.oob.createInvitation(config: CreateOutOfBandInvitationConfig()).outOfBandInvitation
+        let start = Date()
+        let (_, connection) = try await alice.oob.receiveInvitation(
+            invitation, config: ReceiveOutOfBandInvitationConfig(autoAcceptConnection: true, waitForConnection: false))
+        XCTAssertLessThan(Date().timeIntervalSince(start), 5)
+        XCTAssertEqual(transport.sends, 1)
+        XCTAssertEqual(connection?.state, .Requested)
+        try await faber.reset()
+        try await alice.reset()
+    }
+
+    // MARK: I19
+
+    func testAFailedReadIsNotAnEmptyWallet() async throws {
+        let agent = Agent(agentConfig: try TestHelper.getBaseConfig(name: "read"), agentDelegate: nil)
+        try await agent.wallet.initialize()
+        let none = try await agent.connectionRepository.query()
+        XCTAssertTrue(none.isEmpty)
+        try await agent.wallet.close()
+        do {
+            _ = try await agent.connectionRepository.query()
+            XCTFail("a closed wallet must be an error")
+        } catch {}
+        try await agent.wallet.delete()
+    }
+
+    func testAWrongKeyIsPermanentAndALockedDatabaseIsNot() async throws {
+        var config = try TestHelper.getBaseConfig(name: "key")
+        let agent = Agent(agentConfig: config, agentDelegate: nil)
+        try await agent.wallet.initialize()
+        try await agent.wallet.close()
+
+        config.walletKey = try Agent.generateWalletKey()
+        do {
+            try await Agent(agentConfig: config, agentDelegate: nil).wallet.initialize()
+            XCTFail("a wrong key must be an error")
+        } catch {
+            XCTAssertEqual((error as? WalletOpenError)?.isPermanent, true, "\(error)")
+        }
+        XCTAssertFalse(WalletOpenError(reason: AriesFrameworkError.frameworkError("database is locked")).isPermanent)
+        try await agent.wallet.delete()
+    }
+
+    // MARK: I20
+
+    func testHttpIsTriedBeforeWebSockets() {
+        let services = ["wss://a", "https://b", "ws://c", "http://d"].map {
+            DidDocService.didComm(DidCommService(id: $0, serviceEndpoint: $0, recipientKeys: []))
+        }
+        XCTAssertEqual(MessageSender.httpFirst(services).map { $0.serviceEndpoint }, ["https://b", "http://d", "wss://a", "ws://c"])
     }
 }

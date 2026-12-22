@@ -1,8 +1,8 @@
 import Foundation
 
 public struct DescriptionOptions: Codable {
-    let en: String
-    let code: String
+    public let en: String
+    public let code: String
 }
 
 public struct FixHintOptions: Codable {
@@ -10,7 +10,7 @@ public struct FixHintOptions: Codable {
 }
 
 public class BaseProblemReportMessage: AgentMessage {
-    var description: DescriptionOptions
+    public internal(set) var description: DescriptionOptions
     var fixHint: FixHintOptions?
 
     private enum CodingKeys: String, CodingKey {

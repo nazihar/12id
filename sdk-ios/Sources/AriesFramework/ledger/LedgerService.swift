@@ -21,6 +21,13 @@ public struct RevocationRegistryDefinitionTemplate {
     public let tailsDirPath: String? = nil
 }
 
+/// 12id fork change (I19): the genesis file could not be used.
+public struct LedgerOpenError: Error, CustomStringConvertible {
+    public let reason: Error
+
+    public var description: String { "Pool opening failed: \(reason)" }
+}
+
 public protocol LedgerService {
     func initialize() async throws
     func registerSchema(did: DidInfo, schemaTemplate: SchemaTemplate) async throws -> String

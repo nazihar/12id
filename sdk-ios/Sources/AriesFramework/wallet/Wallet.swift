@@ -12,6 +12,22 @@ public struct DidInfo {
     }
 }
 
+/// 12id fork change (I19): the wallet could not be created or opened.
+public struct WalletOpenError: Error, CustomStringConvertible {
+    public let reason: Error
+
+    /// True when trying again cannot help: the key does not fit the wallet, or its file is gone. False for anything that
+    /// may pass, such as a locked database.
+    public var isPermanent: Bool {
+        switch reason as? ErrorCode {
+        case .Encryption, .NotFound: return true
+        default: return false
+        }
+    }
+
+    public var description: String { "Wallet open failed: \(reason)" }
+}
+
 public class Wallet {
     let agent: Agent
     let logger = AgentLogger(category: "Wallet")
@@ -82,14 +98,14 @@ public class Wallet {
             do {
                 store = try await Wallet.retryingBusyDatabase { [self] in
                     // 12id fork change (I15): leftovers of an earlier store (its -wal and -shm files too) break the new one.
-                    try? files.removeItem(at: directory)
+                    try Wallet.removeFolder(directory)
                     try files.createDirectory(at: directory, withIntermediateDirectories: true)
                     try excludeFromBackup()
                     return try await storeManager.provision(specUri: storeUri, keyMethod: "raw", passKey: walletKey, profile: nil, recreate: true)
                 }
                 try Data().write(to: createdMarker)
             } catch {
-                throw AriesFrameworkError.frameworkError("Wallet creation failed: \(error)")
+                throw WalletOpenError(reason: error)
             }
         } else {
             do {
@@ -97,7 +113,7 @@ public class Wallet {
                     try await storeManager.open(specUri: storeUri, keyMethod: "raw", passKey: walletKey, profile: nil)
                 }
             } catch {
-                throw AriesFrameworkError.frameworkError("Wallet open failed: \(error)")
+                throw WalletOpenError(reason: error)
             }
         }
         session = try await openStore().session(profile: nil)
@@ -151,7 +167,7 @@ public class Wallet {
         try await closingStore?.close()
     }
 
-    func delete() async throws {
+    public func delete() async throws {
         if store != nil {
             try? await close()
         }
@@ -160,9 +176,22 @@ public class Wallet {
         } catch {
             logger.debug("Wallet deletion failed: \(error)")
         }
-        // The whole directory: the store's -wal and -shm files and the marker go with it.
-        if FileManager.default.fileExists(atPath: directory.path) {
-            try FileManager.default.removeItem(at: directory)
+        // The whole directory: the store's -wal and -shm files and the marker go with it. The marker first: without it, what an
+        // interrupted deletion leaves is not taken for a wallet.
+        try? FileManager.default.removeItem(at: createdMarker)
+        try Wallet.removeFolder(directory)
+    }
+
+    /// 12id fork change (I15): a store closed a moment ago still removes its own -wal and -shm files, and a file that vanishes
+    /// during the deletion makes it stop with an error.
+    public static func removeFolder(_ folder: URL) throws {
+        var attempt = 1
+        while FileManager.default.fileExists(atPath: folder.path) {
+            do {
+                try FileManager.default.removeItem(at: folder)
+            } catch CocoaError.fileNoSuchFile where attempt < 10 {
+                attempt += 1
+            }
         }
     }
 

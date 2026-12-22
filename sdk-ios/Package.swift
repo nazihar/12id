@@ -5,7 +5,8 @@ let package = Package(
     name: "holder-sdk-ios",
     platforms: [.iOS(.v15)],
     products: [
-        .library(name: "AriesFramework", targets: ["AriesFramework"])
+        // Dynamic: the form customers get, with the framework and the native libraries inside.
+        .library(name: "OneTwoIdSDK", type: .dynamic, targets: ["OneTwoIdSDK"])
     ],
     dependencies: [
         .package(url: "https://github.com/hyperledger/aries-uniffi-wrappers", exact: "0.2.1"),
@@ -15,6 +16,18 @@ let package = Package(
         .package(url: "https://github.com/beatt83/peerdid-swift", exact: "3.0.0")
     ],
     targets: [
+        .target(
+            name: "OneTwoIdSDK",
+            dependencies: ["AriesFramework", "Semaphore"],
+            resources: [.copy("PrivacyInfo.xcprivacy")]),
+        .testTarget(
+            name: "OneTwoIdSDKTests",
+            dependencies: [
+                "OneTwoIdSDK",
+                "AriesFramework",
+                .product(name: "Anoncreds", package: "aries-uniffi-wrappers")
+            ],
+            resources: [.copy("Resources/genesis")]),
         .target(
             name: "AriesFramework",
             dependencies: [

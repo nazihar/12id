@@ -1,0 +1,201 @@
+BiometricCapture.capture(from:session:): @MainActor func capture(from viewController: UIViewController, session: CaptureSession) async throws -> CaptureOutput
+BiometricCapture.provider: var provider: String { get }
+BiometricCapture.version: var version: Int { get }
+BiometricCapture: conforms to Sendable
+BiometricCapture: protocol BiometricCapture : AnyObject, Sendable
+BiometricOutcome.failed(attemptsRemaining:): case failed(attemptsRemaining: Int)
+BiometricOutcome.locked: case locked
+BiometricOutcome.passed: case passed
+BiometricOutcome: conforms to Equatable, Sendable
+BiometricOutcome: enum BiometricOutcome
+BiometricRequirement.attemptsRemaining: let attemptsRemaining: Int
+BiometricRequirement.expiresAt: let expiresAt: Date
+BiometricRequirement.init(status:attemptsRemaining:provider:expiresAt:): init(status: BiometricStatus, attemptsRemaining: Int, provider: String, expiresAt: Date)
+BiometricRequirement.provider: let provider: String
+BiometricRequirement.status: let status: BiometricStatus
+BiometricRequirement: conforms to Equatable, Sendable
+BiometricRequirement: struct BiometricRequirement
+BiometricStatus.cancelled: case cancelled
+BiometricStatus.expired: case expired
+BiometricStatus.failed: case failed
+BiometricStatus.passed: case passed
+BiometricStatus.pending: case pending
+BiometricStatus: conforms to Equatable, Hashable, Sendable
+BiometricStatus: enum BiometricStatus
+CaptureOutput.clientOutputJson: let clientOutputJson: String
+CaptureOutput.init(clientOutputJson:): init(clientOutputJson: String = "{}")
+CaptureOutput: conforms to Sendable
+CaptureOutput: struct CaptureOutput
+CaptureSession.attempt: let attempt: Int
+CaptureSession.clientConfigJson: let clientConfigJson: String
+CaptureSession.init(provider:clientConfigJson:attempt:): init(provider: String, clientConfigJson: String, attempt: Int)
+CaptureSession.provider: let provider: String
+CaptureSession: conforms to Sendable
+CaptureSession: struct CaptureSession
+Connection.createdAt: let createdAt: Date
+Connection.id: let id: String
+Connection.init(id:label:status:createdAt:): init(id: String, label: String?, status: ConnectionStatus, createdAt: Date)
+Connection.label: let label: String?
+Connection.status: let status: ConnectionStatus
+Connection: conforms to Equatable, Identifiable, Sendable
+Connection: struct Connection
+ConnectionStatus.connected: case connected
+ConnectionStatus.pending: case pending
+ConnectionStatus: conforms to Equatable, Hashable, Sendable
+ConnectionStatus: enum ConnectionStatus
+Credential.attributes: let attributes: [String : String]
+Credential.credentialDefinitionId: let credentialDefinitionId: String
+Credential.expiresAt: let expiresAt: Date?
+Credential.id: let id: String
+Credential.init(id:schemaName:schemaVersion:credentialDefinitionId:attributes:expiresAt:revocable:): init(id: String, schemaName: String, schemaVersion: String, credentialDefinitionId: String, attributes: [String : String], expiresAt: Date?, revocable: Bool = false)
+Credential.isExpired(at:): func isExpired(at date: Date = Date()) -> Bool
+Credential.revocable: let revocable: Bool
+Credential.schemaName: let schemaName: String
+Credential.schemaVersion: let schemaVersion: String
+Credential: conforms to Equatable, Identifiable, Sendable
+Credential: struct Credential
+CredentialCandidate.attributes: let attributes: [String : String]
+CredentialCandidate.credentialDefinitionId: let credentialDefinitionId: String
+CredentialCandidate.credentialId: let credentialId: String
+CredentialCandidate.init(credentialId:credentialDefinitionId:attributes:): init(credentialId: String, credentialDefinitionId: String, attributes: [String : String])
+CredentialCandidate: conforms to Equatable, Sendable
+CredentialCandidate: struct CredentialCandidate
+CredentialOffer.attributes: let attributes: [String : String]
+CredentialOffer.biometric: let biometric: BiometricRequirement?
+CredentialOffer.connectionId: let connectionId: String
+CredentialOffer.connectionLabel: let connectionLabel: String?
+CredentialOffer.credentialDefinitionId: let credentialDefinitionId: String?
+CredentialOffer.id: let id: String
+CredentialOffer.init(id:connectionId:connectionLabel:credentialDefinitionId:attributes:receivedAt:biometric:): init(id: String, connectionId: String, connectionLabel: String?, credentialDefinitionId: String?, attributes: [String : String], receivedAt: Date, biometric: BiometricRequirement? = nil)
+CredentialOffer.receivedAt: let receivedAt: Date
+CredentialOffer: conforms to Equatable, Identifiable, Sendable
+CredentialOffer: struct CredentialOffer
+CredentialStatus.active: case active
+CredentialStatus.notRevocable: case notRevocable
+CredentialStatus.revoked: case revoked
+CredentialStatus.unknown: case unknown
+CredentialStatus: conforms to Equatable, Hashable, Sendable
+CredentialStatus: enum CredentialStatus
+LogLevel.<(_:_:): static func < (lhs: LogLevel, rhs: LogLevel) -> Bool
+LogLevel.debug: case debug
+LogLevel.error: case error
+LogLevel.info: case info
+LogLevel.init(rawValue:): init?(rawValue: Int)
+LogLevel.warn: case warn
+LogLevel: conforms to Comparable, Equatable, Hashable, RawRepresentable, Sendable
+LogLevel: enum LogLevel
+LogSink: typealias LogSink = (LogLevel, String, (any Error)?) -> Void
+OneTwoId.acceptOffer(_:): static func acceptOffer(_ id: String) async throws
+OneTwoId.addListener(_:): static func addListener(_ listener: any WalletListener)
+OneTwoId.awaitDelivery(timeout:): static func awaitDelivery(timeout: TimeInterval = 22) async
+OneTwoId.biometricRequirement(_:): static func biometricRequirement(_ exchangeId: String) async throws -> BiometricRequirement?
+OneTwoId.connect(_:): @discardableResult static func connect(_ invitationUrl: String) async throws -> Connection
+OneTwoId.connections(): static func connections() async throws -> [Connection]
+OneTwoId.credential(_:): static func credential(_ id: String) async throws -> Credential?
+OneTwoId.credentialStatus(_:): static func credentialStatus(_ id: String) async throws -> CredentialStatus
+OneTwoId.credentials(): static func credentials() async throws -> [Credential]
+OneTwoId.declineOffer(_:): static func declineOffer(_ id: String) async throws
+OneTwoId.declineProofRequest(_:): static func declineProofRequest(_ id: String) async throws
+OneTwoId.events: static var events: AsyncStream<WalletEvent> { get }
+OneTwoId.expectMessages(timeout:): static func expectMessages(timeout: TimeInterval = 30) throws
+OneTwoId.initialize(_:): static func initialize(_ config: OneTwoIdConfig) async throws
+OneTwoId.pendingOffers(): static func pendingOffers() async throws -> [CredentialOffer]
+OneTwoId.pendingProofRequests(): static func pendingProofRequests() async throws -> [ProofRequest]
+OneTwoId.proofRequestOptions(_:): static func proofRequestOptions(_ id: String) async throws -> ProofRequestOptions
+OneTwoId.registerCapture(_:): static func registerCapture(_ capture: any BiometricCapture)
+OneTwoId.removeListener(_:): static func removeListener(_ listener: any WalletListener)
+OneTwoId.reset(): static func reset() async throws
+OneTwoId.respondToProofRequest(_:selection:): static func respondToProofRequest(_ id: String, selection: ProofSelection) async throws
+OneTwoId.state: static var state: WalletState { get }
+OneTwoId.states: static var states: AsyncStream<WalletState> { get }
+OneTwoId.sync(timeout:): @discardableResult static func sync(timeout: TimeInterval = 20) async throws -> SyncResult
+OneTwoId.verifyFace(from:exchangeId:): static func verifyFace(from viewController: UIViewController, exchangeId: String) async throws -> BiometricOutcome
+OneTwoId: enum OneTwoId
+OneTwoIdConfig.apiBaseUrl: var apiBaseUrl: String
+OneTwoIdConfig.genesisPublicKeys: var genesisPublicKeys: [String]
+OneTwoIdConfig.idlePollInterval: var idlePollInterval: TimeInterval?
+OneTwoIdConfig.init(apiBaseUrl:label:logSink:minLogLevel:idlePollInterval:genesisPublicKeys:walletTokenProvider:): init(apiBaseUrl: String, label: String = "12id wallet", logSink: LogSink? = nil, minLogLevel: LogLevel = .info, idlePollInterval: TimeInterval? = nil, genesisPublicKeys: [String]? = nil, walletTokenProvider: @escaping () async throws -> String)
+OneTwoIdConfig.label: var label: String
+OneTwoIdConfig.logSink: var logSink: LogSink?
+OneTwoIdConfig.minLogLevel: var minLogLevel: LogLevel
+OneTwoIdConfig.walletTokenProvider: var walletTokenProvider: () async throws -> String
+OneTwoIdConfig: conforms to Sendable
+OneTwoIdConfig: struct OneTwoIdConfig
+OneTwoIdError.biometricCancelled: case biometricCancelled
+OneTwoIdError.biometricCaptureUnavailable(provider:): case biometricCaptureUnavailable(provider: String)
+OneTwoIdError.biometricFailed(attemptsRemaining:): case biometricFailed(attemptsRemaining: Int)
+OneTwoIdError.biometricRequired(exchangeId:): case biometricRequired(exchangeId: String)
+OneTwoIdError.errorDescription: var errorDescription: String? { get }
+OneTwoIdError.internalError(detail:underlying:): case internalError(detail: String, underlying: (any Error)?)
+OneTwoIdError.invalidConfiguration(detail:): case invalidConfiguration(detail: String)
+OneTwoIdError.invalidInvitation(underlying:): case invalidInvitation(underlying: (any Error)?)
+OneTwoIdError.invalidSelection(detail:): case invalidSelection(detail: String)
+OneTwoIdError.ledgerUnavailable(detail:underlying:): case ledgerUnavailable(detail: String, underlying: (any Error)?)
+OneTwoIdError.mediatorUnavailable(underlying:): case mediatorUnavailable(underlying: (any Error)?)
+OneTwoIdError.networkUnavailable(underlying:): case networkUnavailable(underlying: (any Error)?)
+OneTwoIdError.notFound(id:): case notFound(id: String)
+OneTwoIdError.notInitialized: case notInitialized
+OneTwoIdError.platformError(statusCode:detail:): case platformError(statusCode: Int, detail: String)
+OneTwoIdError.walletKeyLost(underlying:): case walletKeyLost(underlying: (any Error)?)
+OneTwoIdError.walletTokenRejected: case walletTokenRejected
+OneTwoIdError: conforms to Error, LocalizedError, Sendable
+OneTwoIdError: enum OneTwoIdError
+ProofRequest.attributeGroups: let attributeGroups: [RequestedAttributeGroup]
+ProofRequest.biometric: let biometric: BiometricRequirement?
+ProofRequest.connectionId: let connectionId: String
+ProofRequest.connectionLabel: let connectionLabel: String?
+ProofRequest.id: let id: String
+ProofRequest.init(id:connectionId:connectionLabel:name:attributeGroups:predicates:receivedAt:biometric:): init(id: String, connectionId: String, connectionLabel: String?, name: String, attributeGroups: [RequestedAttributeGroup], predicates: [RequestedPredicate], receivedAt: Date, biometric: BiometricRequirement? = nil)
+ProofRequest.name: let name: String
+ProofRequest.predicates: let predicates: [RequestedPredicate]
+ProofRequest.receivedAt: let receivedAt: Date
+ProofRequest: conforms to Equatable, Identifiable, Sendable
+ProofRequest: struct ProofRequest
+ProofRequestOptions.attributeGroups: let attributeGroups: [String : [CredentialCandidate]]
+ProofRequestOptions.defaultSelection(): func defaultSelection() -> ProofSelection?
+ProofRequestOptions.init(requestId:attributeGroups:predicates:): init(requestId: String, attributeGroups: [String : [CredentialCandidate]], predicates: [String : [CredentialCandidate]])
+ProofRequestOptions.isSatisfiable: var isSatisfiable: Bool { get }
+ProofRequestOptions.predicates: let predicates: [String : [CredentialCandidate]]
+ProofRequestOptions.requestId: let requestId: String
+ProofRequestOptions: conforms to Equatable, Sendable
+ProofRequestOptions: struct ProofRequestOptions
+ProofSelection.attributeGroups: var attributeGroups: [String : String]
+ProofSelection.init(attributeGroups:predicates:): init(attributeGroups: [String : String], predicates: [String : String])
+ProofSelection.predicates: var predicates: [String : String]
+ProofSelection: conforms to Equatable, Sendable
+ProofSelection: struct ProofSelection
+RequestedAttributeGroup.attributeNames: let attributeNames: [String]
+RequestedAttributeGroup.init(key:attributeNames:): init(key: String, attributeNames: [String])
+RequestedAttributeGroup.key: let key: String
+RequestedAttributeGroup: conforms to Equatable, Sendable
+RequestedAttributeGroup: struct RequestedAttributeGroup
+RequestedPredicate.attributeName: let attributeName: String
+RequestedPredicate.comparison: let comparison: String
+RequestedPredicate.init(key:attributeName:comparison:value:): init(key: String, attributeName: String, comparison: String, value: Int)
+RequestedPredicate.key: let key: String
+RequestedPredicate.value: let value: Int
+RequestedPredicate: conforms to Equatable, Sendable
+RequestedPredicate: struct RequestedPredicate
+SyncResult.credentialsStored: let credentialsStored: Int
+SyncResult.drained: let drained: Bool
+SyncResult.init(offersReceived:proofRequestsReceived:credentialsStored:drained:): init(offersReceived: Int, proofRequestsReceived: Int, credentialsStored: Int, drained: Bool)
+SyncResult.offersReceived: let offersReceived: Int
+SyncResult.proofRequestsReceived: let proofRequestsReceived: Int
+SyncResult: conforms to Equatable, Sendable
+SyncResult: struct SyncResult
+WalletEvent.connectionCompleted(connectionId:): case connectionCompleted(connectionId: String)
+WalletEvent.credentialStored(offerId:credentialId:): case credentialStored(offerId: String, credentialId: String)
+WalletEvent.exchangeFailed(exchangeId:reason:): case exchangeFailed(exchangeId: String?, reason: String)
+WalletEvent.offerReceived(offerId:): case offerReceived(offerId: String)
+WalletEvent.proofRequested(requestId:): case proofRequested(requestId: String)
+WalletEvent.proofSent(requestId:): case proofSent(requestId: String)
+WalletEvent: conforms to Equatable, Sendable
+WalletEvent: enum WalletEvent
+WalletListener.onEvent(_:): func onEvent(_ event: WalletEvent)
+WalletListener: protocol WalletListener : AnyObject
+WalletState.failed(_:): case failed(OneTwoIdError)
+WalletState.initializing: case initializing
+WalletState.ready: case ready
+WalletState.uninitialized: case uninitialized
+WalletState: conforms to Sendable
+WalletState: enum WalletState

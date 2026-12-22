@@ -70,11 +70,16 @@ public class Repository<T: BaseRecord & Codable> {
         return await findByQuery("{}")
     }
 
+    /// 12id fork change (I19): reports a failed read, which `findByQuery` and `getAll` turn into "no records".
+    public func query(_ query: String = "{}") async throws -> [T] {
+        let scan = try await wallet.openStore().scan(profile: nil, category: T.type, tagFilter: query, offset: nil, limit: nil)
+        let records = try await scan.fetchAll()
+        return try records.map { try recordToInstance(record: $0) }
+    }
+
     public func findByQuery(_ query: String) async -> [T] {
         do {
-            let scan = try await wallet.openStore().scan(profile: nil, category: T.type, tagFilter: query, offset: nil, limit: nil)
-            let records = try await scan.fetchAll()
-            return try records.map { try recordToInstance(record: $0) }
+            return try await self.query(query)
         } catch {
             logger.debug("Query \(query) failed with error: \(error)")
             return []

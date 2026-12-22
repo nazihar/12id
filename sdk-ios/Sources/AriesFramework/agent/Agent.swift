@@ -146,6 +146,12 @@ public class Agent {
         try await messageReceiver.receiveMessage(encryptedMessage)
     }
 
+    /// 12id fork change (I3): asks the mediator for one batch; `AgentDelegate.onPickupCompleted` follows. For a caller that
+    /// polls itself.
+    public func pickupMessages() async throws {
+        try await mediationRecipient.pickupMessages()
+    }
+
     /**
      Set the outbound transport for the agent. This will override the default http/websocket transport.
      It is useful for testing.
