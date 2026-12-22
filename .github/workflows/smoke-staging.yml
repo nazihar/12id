@@ -1,0 +1,60 @@
+# The staging checks that need SSH but no phone (implement/42, infra/runbooks/staging-from-github.md): Actions → smoke-staging →
+# Run workflow. They write to the biometric smoke tenant (schemas on the staging ledger, wallets, exchanges).
+# The phone smokes stay on the Mac, and use the same tunnel port: this workflow refuses to start while one runs.
+name: smoke-staging
+
+on:
+  workflow_dispatch:
+    inputs:
+      check:
+        description: Which check
+        type: choice
+        options:
+          - all
+          - console-feedback-check
+          - conditional-gate-check
+          - approvals-check
+          - platform-credo
+          - revocation-credo
+          - biometric-credo
+          - issuance-approval-check
+        default: all
+
+permissions:
+  contents: read
+
+# Shared with deploy-staging.yml.
+concurrency:
+  group: staging
+  cancel-in-progress: false
+
+jobs:
+  smoke:
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    # The same key as a deploy, so the same approval (deploy-staging.yml).
+    environment: staging
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22.20.0
+          cache: npm
+          cache-dependency-path: services/package-lock.json
+      - name: Install (the smokes use the services' packages)
+        run: |
+          npm ci --prefix services --no-audit --no-fund
+          ln -s ../services/node_modules infra/node_modules
+      - name: Connect to staging
+        env:
+          STAGING_DEPLOY_SSH_KEY: ${{ secrets.STAGING_DEPLOY_SSH_KEY }}
+        run: |
+          bash infra/ci/remote.sh setup
+          bash infra/ci/remote.sh tunnel
+      - name: Run
+        env:
+          CHECK: ${{ inputs.check }}
+          PLATFORM_TENANT_ID: ${{ secrets.STAGING_SMOKE_TENANT_ID }}
+          PLATFORM_API_KEY: ${{ secrets.STAGING_SMOKE_API_KEY }}
+        run: bash infra/ci/run-smokes.sh "$CHECK"
