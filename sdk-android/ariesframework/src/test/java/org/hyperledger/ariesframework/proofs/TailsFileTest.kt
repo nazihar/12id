@@ -4,6 +4,7 @@ import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okio.Buffer
+import org.hyperledger.ariesframework.ledger.LedgerUnreachableException
 import org.hyperledger.ariesframework.util.Base58
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
@@ -15,6 +16,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.io.IOException
 import java.security.MessageDigest
 
 // 12id fork change (F12): a tails file is fetched with the framework's client, size-limited and checked against its hash.
@@ -51,6 +53,22 @@ class TailsFileTest {
         assertEquals(target, file)
         assertArrayEquals(content, file.readBytes())
         assertFalse("no partial file is left", folder.root.resolve("tails/$hash.part").exists())
+    }
+
+    // F14: no network is not a bad file.
+    @Test
+    fun aHostThatDoesNotAnswerIsUnreachable() {
+        val url = url()
+        server.shutdown()
+        val target = folder.root.resolve("tails/$hash")
+
+        try {
+            TailsFile.fetch(client, url, hash, target)
+            fail("expected LedgerUnreachableException")
+        } catch (error: LedgerUnreachableException) {
+            assertTrue(error.cause is IOException)
+        }
+        assertFalse(target.exists())
     }
 
     @Test

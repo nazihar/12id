@@ -53,6 +53,7 @@ import org.hyperledger.ariesframework.credentials.models.AcceptOfferOptions
 import org.hyperledger.ariesframework.credentials.models.AutoAcceptCredential
 import org.hyperledger.ariesframework.credentials.models.CredentialState
 import org.hyperledger.ariesframework.credentials.repository.CredentialExchangeRecord
+import org.hyperledger.ariesframework.ledger.LedgerUnreachableException
 import org.hyperledger.ariesframework.oob.models.HandshakeProtocol
 import org.hyperledger.ariesframework.oob.models.ReceiveOutOfBandInvitationConfig
 import org.hyperledger.ariesframework.proofs.messages.RequestPresentationMessage
@@ -641,6 +642,9 @@ public object OneTwoId {
                 s.log(LogLevel.Error, "a message could not be sent", e)
                 // Without a cause there was no address to send to: trying again does not help.
                 throw if (e.cause != null) OneTwoIdException.NetworkUnavailable(e) else OneTwoIdException.Internal(e.message ?: "undeliverable", e)
+            } catch (e: LedgerUnreachableException) {
+                s.log(LogLevel.Error, "the ledger could not be reached", e)
+                throw OneTwoIdException.NetworkUnavailable(e)
             } catch (e: Throwable) {
                 s.log(LogLevel.Error, "wallet operation failed", e)
                 throw OneTwoIdException.Internal(e.message ?: e.javaClass.simpleName, e)
