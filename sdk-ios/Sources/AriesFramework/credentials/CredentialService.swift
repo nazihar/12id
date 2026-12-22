@@ -250,7 +250,7 @@ public class CredentialService {
         let connection = try messageContext.assertReadyConnection()
         credentialRecord.connectionId = connection.id
 
-        try await agent.didCommMessageRepository.saveAgentMessage(
+        try await agent.didCommMessageRepository.saveOrUpdateAgentMessage(
             role: DidCommMessageRole.Receiver,
             agentMessage: requestMessage,
             associatedRecordId: credentialRecord.id
