@@ -1,7 +1,6 @@
 
 import Foundation
 import CryptoKit
-import BigInt
 
 struct CredentialValues {
     static func convertAttributesToValues(attributes: [CredentialPreviewAttribute]) throws -> String {
@@ -17,8 +16,9 @@ struct CredentialValues {
             return value
         }
 
-        let sha256 = Data(SHA256.hash(data: value.data(using: .utf8)!))
-        return BigUInt(sha256).description
+        // The SHA-256 as a decimal number.
+        let digits = Base58.convert(SHA256.hash(data: Data(value.utf8)).map { Int($0) }, from: 256, to: 10)
+        return digits.map(String.init).joined()
     }
 
     static func isInt32(_ value: String) -> Bool {

@@ -29,7 +29,7 @@ enum Base58 {
     }
 
     /// The same number in another base, most significant digit first and without leading zeros.
-    private static func convert(_ number: [Int], from: Int, to: Int) -> [Int] {
+    static func convert(_ number: [Int], from: Int, to: Int) -> [Int] {
         var result = [Int]() // least significant digit first
         for digit in number {
             var carry = digit
