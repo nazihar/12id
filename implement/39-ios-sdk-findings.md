@@ -1,6 +1,6 @@
 # 39: iOS SDK, findings
 
-Evidence for the plan in `38-ios-sdk.md`. All runs are on the owner's Mac (Apple M5, macOS 27.2, Xcode 27.3, Swift 6.4.4), in the iPhone 17 Simulator.
+Evidence for the plan in `38-ios-sdk.md`. Unless said otherwise, all runs are on the owner's Mac (Apple M5, macOS 27.2, Xcode 27.3, Swift 6.4.4), in the iPhone 17 Simulator.
 
 ## S0: trial build of the upstream framework (2026-12-22)
 
@@ -79,4 +79,41 @@ For the packaging script (S3b):
 ### Privacy manifest
 
 - The binary uses `stat`, `fstat`, `lstat` (file metadata) and `statfs`, `fstatfs` (disk space), and nothing from Apple's "system boot time" list. The manifest now declares the first two and no longer the third.
-- `statfs` comes from Askar. The likely user is SQLite, which asks for the type of file system, not for free space. Apple has no reason for that; `E174.1` (enough space to write) is the nearest. S3b can probably remove the call with an SQLite build option, and then the entry goes too.
+- `statfs` comes from Askar. The likely user is SQLite, which asks for the type of file system, not for free space. Apple has no reason for that; `E174.1` (enough space to write) is the nearest. SQLite makes the call on every Apple system, whatever its build options, so the entry stays.
+
+## S3: the sample app against staging (2026-12-22)
+
+`infra/smoke/sdk-ios.ts` drives the sample app (`sdk-ios/sample`) in the iPhone 17 Simulator, iOS 27.3. The organisation's side goes through the public API and signed webhooks. All 19 steps passed on commit `481229b`, over two runs: 1–6 in the first, 7–19 in the second, after a timing mistake in the script was fixed. One unbroken run is still to come, on the prebuilt package.
+
+| Step | Result |
+|---|---|
+| 1 fresh install | Ready after 2.5 s |
+| 2 connect | connected |
+| 3 expected offer, accepted | offer in the app after 1.9 s; 1 new card |
+| 4 offer pushed while the app is open, declined | abandoned |
+| 5 the open, idle app | 0 pickups in 60 s |
+| 6 offer without a push | collected 1.7 s after opening the app |
+| 7 push while another app is in front | collected in the background; a second offer inside the 30 s wake-up pause after 11.6 s, with 1 wake-up |
+| 8 proof shared; second one declined | verified; abandoned |
+| 9 cards suspended, then reinstated | read as revoked and not offered for a proof; then active and proven |
+| 10 offer, connection broken before sending | still pending, accepted again, 1 new card |
+| 11 offer, broken after sending, no second try | 1 new card |
+| 12 the same, second try at once | 1 new card |
+| 13 accepted twice at once | one sent, one `notFound`, 1 new card |
+| 14 proof request, broken before sending | still pending, shared again, verified |
+| 15 proof request, broken after sending | verified, gone from the list |
+| 16 decline, broken before sending | still pending, declined again, abandoned |
+| 17 app stopped while it stores a card | the card is there after the next start |
+| 18 restart | 7 cards, same mediator connection |
+| 19 wallet files gone, invitation already used | Ready after 33 s with a new invitation |
+
+**Pushes are not shown.** The Simulator refuses a silent push ("Notification has no user visible content"), so steps 4 and 7 run the code the app runs on a push. Whether iOS wakes a suspended or stopped app needs the iPhone and Apple's push service (S6).
+
+### Found on the way
+
+| Finding | What was done |
+|---|---|
+| An app does not read the SDK's `Package.resolved`. Three libraries that `peerdid-swift` brings in came in newer versions, one of which did not compile | All versions are exact in `Package.swift`. Resolving without a lock file gives the tested set |
+| Xcode 27.3 refuses to build an app with the prebuilt native libraries: their bundle ids contain an underscore. Building the SDK alone never shows this | Rebuilt libraries with valid ids (S3b). These runs used a patched copy on the Mac |
+| A push token needs the `aps-environment` entitlement | In the sample; goes into the guide |
+| A card valid until 21 January reads 22 January in Dhaka, because its last day ends at midnight UTC | The sample shows the day in UTC; goes into the guide |
