@@ -155,6 +155,8 @@ Two faults that Android found on the phone are in the iOS code too, because both
 
 `ci-sdk-ios.yml` on GitHub's Intel Macs, Xcode 26.6, iOS 26.5 Simulator, commit `c0abf34`: all tests, the list of public functions, the prebuilt package and the sample on it pass.
 
+**iOS 15 and 16:** the same sample app starts on iOS 15.0, 15.5 and 16.4 in the Simulator: every library loads, Askar makes the wallet key, and the app gets as far as asking for its wallet token. 15.0 was run once, with the version limit in its description raised, because it refuses a Mac newer than macOS 14; the check uses 15.5. Cards and proofs were not run on these versions.
+
 | Finding | What was done |
 |---|---|
 | GitHub gave no Apple Silicon Mac in 4 of 6 tries on 2026-12-22, a shortage it names itself | Intel runners. They also run the package's Intel half |
