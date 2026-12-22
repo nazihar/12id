@@ -34,4 +34,27 @@ The script ran twice with the drop at slightly different moments, with the same 
 ## S1: the changes (2026-12-22, cloud)
 - `:ariesframework:testReleaseUnitTest` **27/27** and `:sdk:testReleaseUnitTest` **89/89**; `:sdk:apiCheck` clean, so no public function changed. The wallet tests and the sample's debug build compile.
 - New unit tests: `AnswerMessagesTest` (no answer asks for its reply on the same connection; a stored request is read back as the same message), `ItemLocksTest` (a second tap waits; a failed answer frees the item) and one in `DeliverySchedulerTest` (the window after a proof ends with its confirmation).
-- `LostAnswerTest` (7, needs a device) and `infra/smoke/sdk-android-dropped.ts` (7 cases) are written, not run.
+
+## S2: wallet tests (2026-12-22, commit `05fa6f9`, Android 17 emulator on the Mac)
+**20/20 passed, none skipped:** `LostAnswerTest` 7, `CredentialsTest` 3, `ProofsTest` 8, `ProblemReportsTest` 2.
+
+The first run of `LostAnswerTest` failed 7 of 7 with `Pool timeout`, before reaching the changed code. The public BCovrin test ledger had replaced its four validators (`138.197.138.255` to `130.107.207.129`), and the bundled genesis listed only the old ones. It is refreshed from `https://test.bcovrin.vonx.io/genesis`. Our own ledger is not involved.
+
+## S3: phone smokes (2026-12-22, commit `05fa6f9`, Xiaomi 2109119DI, Android 14, over Wi-Fi, staging)
+**`sdk-android-dropped.ts` passed** (`sdk-dropped-1797928932228`). The sample app breaks only its own messages to the agent.
+
+| Case | Result |
+|---|---|
+| Offer, dropped before sending, accepted again | pending after the failure, then done, 1 new card (10.8 s) |
+| Offer, dropped after sending, no second try | done, 1 new card (9.2 s) |
+| Offer, dropped after sending, second try at once | done, 1 new card (8.7 s) |
+| Offer accepted twice at the same time | one sent, one `NotFound`, 1 new card (9.3 s) |
+| Proof request, dropped before sending, shared again | pending after the failure, then done and verified (13.8 s) |
+| Proof request, dropped after sending, no second try | done and verified (11.8 s) |
+| Offer declined, dropped before sending, declined again | pending after the failure, then abandoned (10.0 s) |
+
+An earlier run (`sdk-dropped-1797928400577`) had the same outcome in all seven cases but ended as failed, with one invalid signature: a webhook for another wallet arrived before the script had its signing secret. The receiver now ignores webhooks until it has one (`platform-common.ts`). This change is not yet run against staging.
+
+**`sdk-android.ts` passed** (`sdk-1797928525335`): onboarding, connect, offers, idle (0 pickups in 60 s), offline delivery, proofs, revocation, restart and a spent invitation. Skipped in it: a proof template that lists an old and a new card definition (`OLD_CRED_DEF_ID` was not set).
+
+**Not run:** `sdk-android-refused.ts` (the edge refuses messages with 429). It needs the agent's limit on staging lowered for the run, which is a staging deploy and needs the owner's word.

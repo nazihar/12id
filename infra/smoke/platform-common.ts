@@ -144,6 +144,13 @@ export function startReceiver(port: number, options: ReceiverOptions) {
       let body = ''
       request.on('data', (chunk) => (body += chunk))
       request.on('end', () => {
+        // Until the run has set the endpoint up there is no secret to check with. What arrives then is
+        // left over from an earlier run, so it is not recorded and can't count as a bad signature.
+        if (options.secret() === '') {
+          console.log(`  [${now()}] webhook ignored: it arrived before the signing secret`)
+          response.writeHead(200).end('ok')
+          return
+        }
         const header = String(request.headers['x-12id-signature'] ?? '')
         // Several v1 values during a secret rotation (review M9): any match is valid.
         const parts = header.split(',').map((p) => p.split('=') as [string, string])
