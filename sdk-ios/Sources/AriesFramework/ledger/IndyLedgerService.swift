@@ -28,9 +28,13 @@ public class IndyLedgerService: LedgerService {
         }
 
         Task {
-            try await self.pool?.refresh()
-            let status = try await self.pool?.getStatus()
-            logger.debug("Pool status: \(status.debugDescription)")
+            do {
+                try await self.pool?.refresh()
+                let status = try await self.pool?.getStatus()
+                logger.debug("Pool status: \(status.debugDescription)")
+            } catch {
+                logger.warning("Pool refresh failed: \(error)")
+            }
         }
     }
 

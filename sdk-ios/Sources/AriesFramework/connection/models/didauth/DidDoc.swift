@@ -17,6 +17,10 @@ extension DidDoc: Codable {
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
+        // It can also be a list, or absent; both are read as the default.
+        if let received = try? container.decode(String.self, forKey: .context) {
+            context = received
+        }
         id = try container.decode(String.self, forKey: .id)
         service = try container.decode([DidDocService].self, forKey: .service)
         authentication = try container.decode([Authentication].self, forKey: .authentication)
