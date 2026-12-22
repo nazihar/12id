@@ -150,3 +150,14 @@ Two faults that Android found on the phone are in the iOS code too, because both
 - Indy VDR's network thread can end while offline. Every later read then failed until the app was restarted.
 
 `LedgerUnreachableTest` ends the thread in the real library, with a genesis file whose address cannot be connected to. It showed two things that reading the code had not: a request can be sent only once, so the second try needs a new one; and closing or freeing such a pool panics in the library, or waits for ever. The waiting showed only on GitHub's slower Mac; on Linux a pause of one second before the close repeats it. It would have kept a wallet from closing. A pool is therefore never closed; what is left behind is two sleeping threads. With the fix, 6 of 6 pass on Linux, and `WalletCoreTest` 10 of 10. Without keeping the dead pool, the test never finished. In the Simulator on `00be943`: 253 passed, 0 failed, 1 skipped, this test included. Not yet seen: a real spell offline on a phone. `smoke:sdk-ios` on the same code: 19 of 19 in one run.
+
+## S4: the checks on GitHub
+
+`ci-sdk-ios.yml` on GitHub's Intel Macs, Xcode 26.6, iOS 26.5 Simulator, commit `c0abf34`: all tests, the list of public functions, the prebuilt package and the sample on it pass.
+
+| Finding | What was done |
+|---|---|
+| GitHub gave no Apple Silicon Mac in 4 of 6 tries on 2026-12-22, a shortage it names itself | Intel runners. They also run the package's Intel half |
+| The runner's home folder is in every build, because Rust's own library was built on such a runner | The check for home folders is skipped there |
+| Xcode 26 cannot verify the interface of a dependency whose type is named like its module | That verification is off; ours is checked by the sample |
+| Apple offers iOS 15 only as an installer package | The check unpacks it itself |
