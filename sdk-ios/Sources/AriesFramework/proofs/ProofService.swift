@@ -157,7 +157,7 @@ public class ProofService {
 
         proofRecord.isVerified = try await verifyProof(proofRequest: indyProofRequest, proof: indyProofJson)
 
-        try await agent.didCommMessageRepository.saveAgentMessage(
+        try await agent.didCommMessageRepository.saveOrUpdateAgentMessage(
             role: .Receiver,
             agentMessage: presentationMessage,
             associatedRecordId: proofRecord.id)
