@@ -66,3 +66,25 @@ The agent's limit on staging was lowered to 2 requests per 10 s for each run, an
 | 2 (`sdk-refused-1797930349041`), the script accepts again after a refusal | **Passed.** Three cards `done` and stored, 27.4 s after the first of 2 accepts; the edge refused 10 agent requests |
 
 The same check passed with a single accept on 2026-10-08. The likely reason (from the code, not proven): the card no longer comes back on the accept's own connection, so the accepts follow each other faster and compete with the acknowledgements for the 2 slots, and the SDK sends a refused message again only twice. Nothing is lost, but under such a limit the user taps accept a second time. The real limit is 100 times higher, so the SDK stays as it is.
+
+## Without a network at all: SDK 0.6.4 (2026-12-22)
+SDK 0.6.3 was released, and the 12iD Demo app was then tested on it with its network blocked. That showed three faults the smokes had missed, because they break only messages to the agent and never the ledger. All three are fixed in 0.6.4 (F14).
+
+| Fault | Seen as | Cause | Fix |
+|---|---|---|---|
+| Wrong error | Demo: "Could not approve: Pool timeout: Request was interrupted", back on Home | An answer reads the ledger before it is sent; that failure was `Internal` | It is `NetworkUnavailable`; the request stays pending |
+| Crash | Opened offline, the app closed after about 20 s (`FATAL EXCEPTION … PoolTimeout`), on 0.6.3 | The pool's first refresh ran where nobody catches its error. In the code since the first release | The error is caught and logged |
+| Stuck until a restart | After an offline spell every accept failed with `Internal: Resource error: Error sending networker event` | The network thread of Indy VDR's pool had ended, and the SDK never opened the pool again | The pool is opened again and the read made once more |
+
+The first version of the third fix (`36045d0`) would not have worked: Indy VDR takes a request only once, so the second read needs a new one. The iOS work found this with the real library. `DeadPoolTest` now covers it with the real library too.
+
+**Tests at `68a65fc`:**
+- Unit tests 33/33 (`:ariesframework`) and 89/89 (`:sdk`), `apiCheck` clean.
+- Emulator: `DeadPoolTest` passed. Of 22 other wallet tests, 21 passed; `testAProofRequestSurvivesAFailedSend` ran into its one-minute limit while the Mac was also building, and its class passed 7/7 when run again alone.
+- Phone, sample app: a card accepted offline, then again online, **8 of 8 rounds** in one process (offline for up to 3 min). Each offline accept ended with `NetworkUnavailable` after 23 to 61 s with the offer still pending.
+- Phone, Demo app: connection lost at Approve, then approved again, 2 of 2; opened offline, no crash (on `78b0e1f`); a normal transfer approved.
+- Phone, staging: `sdk-android-dropped.ts` passed, 7 cases (`sdk-dropped-1797937115875`); `sdk-android.ts` passed (`sdk-1797938130455`; without `OLD_CRED_DEF_ID`).
+
+**Not shown:** that the phone itself used the reopened pool. The old error did not come back in the 8 rounds, and the sample's log cannot show the framework's lines. The proof is `DeadPoolTest`.
+
+**Left as it is:** an accept without a network takes up to a minute to fail, which is Indy VDR's own limit. The Demo app opened offline says "Could not set up your wallet" until it is opened again.
