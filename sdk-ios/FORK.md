@@ -7,7 +7,7 @@
 |---|---|
 | Upstream base | `42639b25e16f9a93d9e5c500e1169f29aa63fb38` |
 | Vendored on | 2026-12-22 |
-| Not taken over | The sample app, `AgentTest` and the JavaScript test agents (they need servers on the developer's machine) |
+| Not taken over | The sample app, `AgentTest`, `LedgerServiceTest` and the JavaScript test agents (they need servers or a ledger on the developer's machine) |
 
 ## Changes against upstream
 
