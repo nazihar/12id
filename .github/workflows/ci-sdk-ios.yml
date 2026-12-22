@@ -12,7 +12,6 @@ on:
 
 permissions:
   contents: read
-  actions: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -23,10 +22,76 @@ env:
   SIMULATOR: platform=iOS Simulator,name=iPhone 17,OS=26.5
 
 jobs:
+  check:
+    # Intel, because GitHub often has no Apple Silicon runner free (implement/39). It also tests the package's Intel half,
+    # which the Mac that builds the releases never runs.
+    runs-on: macos-26-intel
+    timeout-minutes: 240
+    defaults:
+      run:
+        working-directory: sdk-ios
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      # Built from source only when the pinned inputs or the script change: that takes over half an hour. Saved at once,
+      # so a failing test does not lose it.
+      - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        id: native
+        with:
+          path: sdk-ios/native/out
+          key: sdk-ios-native-intel-xcode26.6-${{ hashFiles('sdk-android/native/versions.env', 'sdk-ios/native/build.sh', 'sdk-ios/native/bindings/**') }}
+      - name: Native libraries
+        if: steps.native.outputs.cache-hit != 'true'
+        run: native/build.sh
+      - uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        if: steps.native.outputs.cache-hit != 'true'
+        with:
+          path: sdk-ios/native/out
+          key: ${{ steps.native.outputs.cache-primary-key }}
+      - name: Build the tests
+        run: xcodebuild build-for-testing -quiet -scheme holder-sdk-ios -destination "$SIMULATOR" -derivedDataPath DerivedData -disableAutomaticPackageResolution
+      - name: Start the Simulator
+        timeout-minutes: 10
+        run: xcrun simctl bootstatus "$(xcrun simctl list devices available -j | jq -r '.devices["com.apple.CoreSimulator.SimRuntime.iOS-26-5"][] | select(.name == "iPhone 17") | .udid')" -b
+      # A test that hangs is stopped after two minutes and named.
+      - name: Tests
+        timeout-minutes: 30
+        run: |
+          set -o pipefail
+          xcodebuild test-without-building -scheme holder-sdk-ios -destination "$SIMULATOR" -derivedDataPath DerivedData \
+            -parallel-testing-enabled NO -test-timeouts-enabled YES -default-test-execution-time-allowance 120 -maximum-test-execution-time-allowance 120 2>&1 \
+            | tee "$RUNNER_TEMP/tests.log" | grep --line-buffered -E "^Test (Case|Suite)|error:|Executed|xceeded|Restarting|\\*\\*"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: failure()
+        with:
+          name: tests-log
+          path: ${{ runner.temp }}/tests.log
+          retention-days: 3
+      - name: Public functions
+        run: api/public-api.py check x86_64-apple-ios15.0-simulator "$(xcrun --sdk iphonesimulator --show-sdk-path)" DerivedData/Build/Products/Debug-iphonesimulator
+      - name: Prebuilt package
+        run: package/build.sh
+      - name: The sample builds on it
+        working-directory: sdk-ios/sample
+        run: |
+          xcodebuild build -quiet -scheme Sample -destination "$SIMULATOR" -derivedDataPath DerivedData
+          xcodebuild build -quiet -scheme Sample -configuration Release -destination 'generic/platform=iOS' -derivedDataPath DerivedData CODE_SIGNING_ALLOWED=NO
+      - name: The sample for the older Simulators
+        working-directory: sdk-ios/sample
+        run: |
+          xcodebuild build -quiet -scheme Sample -destination 'generic/platform=iOS Simulator' -derivedDataPath DerivedDataOldest \
+            SAMPLE_BACKEND_URL=https://127.0.0.1:1/sdk
+          ditto -c -k --keepParent DerivedDataOldest/Build/Products/Debug-iphonesimulator/Sample.app "$RUNNER_TEMP/Sample.zip"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: sample
+          path: ${{ runner.temp }}/Sample.zip
+          retention-days: 3
+
   # iOS 15 and 16 need an older runner, which starts the app that was built above. The app has no
   # wallet token here (its backend is an address nobody listens on). Reaching that error shows that every library
   # loaded, that Askar made the wallet key and that the Secure Enclave code wrapped it.
   start:
+    needs: check
     runs-on: macos-15-intel
     timeout-minutes: 60
     env:
@@ -34,24 +99,19 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - {ios: '15.0', package: 15_0-15.0.1.1633542405}
-          - {ios: '15.5', package: 15_5-15.5.1.1653527639}
+        ios: ['15.5', '16.4']
     steps:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: sample
-          run-id: 51141318706
-          github-token: ${{ github.token }}
       - run: ditto -x -k Sample.zip .
       # Apple still offers iOS 15 only as an installer package, which xcodebuild does not download and which does not know
-      # where its files go.
+      # where its files go. 15.0 refuses a Mac this new.
       - name: iOS 15 for the Simulator
         if: startsWith(matrix.ios, '15.')
         working-directory: ${{ runner.temp }}
         run: |
-          df -h /
-          curl -sSf --retry 3 -o runtime.dmg https://devimages-cdn.apple.com/downloads/xcode/simulators/com.apple.pkg.iPhoneSimulatorSDK${{ matrix.package }}.dmg
+          curl -sSf --retry 3 -o runtime.dmg https://devimages-cdn.apple.com/downloads/xcode/simulators/com.apple.pkg.iPhoneSimulatorSDK15_5-15.5.1.1653527639.dmg
           hdiutil attach -quiet -nobrowse -readonly -mountpoint "$PWD/runtime" runtime.dmg
           pkgutil --expand-full runtime/*.pkg expanded
           hdiutil detach -quiet "$PWD/runtime"
@@ -60,7 +120,6 @@ jobs:
           runtimes=/Library/Developer/CoreSimulator/Profiles/Runtimes
           sudo mkdir -p "$runtimes"
           sudo mv "$(dirname "$contents")" "$runtimes/iOS ${{ matrix.ios }}.simruntime"
-          plutil -convert xml1 -o - "$runtimes/iOS ${{ matrix.ios }}.simruntime/Contents/Resources/profile.plist"
           sudo chown -R root:wheel "$runtimes/iOS ${{ matrix.ios }}.simruntime"
       - name: iOS 16 for the Simulator
         if: startsWith(matrix.ios, '16.')
@@ -73,15 +132,9 @@ jobs:
           done
       - name: Start the Simulator
         run: |
-          xcrun simctl list runtimes -v
-          if xcrun simctl list runtimes | grep -q "iOS ${{ matrix.ios }}.*unavailable"; then
-            sudo plutil -replace maxHostVersion -string 15.99.0 "/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS ${{ matrix.ios }}.simruntime/Contents/Resources/profile.plist"
-            sudo killall -9 com.apple.CoreSimulator.CoreSimulatorService || true
-            sleep 10
-            xcrun simctl list runtimes -v
-          fi
+          xcrun simctl list runtimes
           device="$(xcrun simctl create oldest 'iPhone 13' "com.apple.CoreSimulator.SimRuntime.iOS-$(echo '${{ matrix.ios }}' | tr . -)")"
-          xcrun simctl bootstatus "$device" -b
+          xcrun simctl bootstatus "$device" -b | tail -1
           echo "DEVICE=$device" >> "$GITHUB_ENV"
       - name: The app starts, and gets as far as asking for its wallet token
         run: |
