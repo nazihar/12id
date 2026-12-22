@@ -212,6 +212,11 @@ class DeliveryTest: XCTestCase {
         XCTAssertTrue(waiting.isEmpty)
         let credentials = await alice.credentialRepository.getAll()
         XCTAssertEqual(credentials.count, 1)
+        // The last acknowledgement, so that the wallets do not close under it.
+        let issued = try await AsyncWaiter.wait(timeout: 10) {
+            try await self.faber.credentialExchangeRepository.getByThreadAndConnectionId(threadId: record.threadId, connectionId: nil).state == .Done
+        }
+        XCTAssertTrue(issued)
     }
 
     func testMessagesHandledTwiceHaveOneEffect() async throws {
