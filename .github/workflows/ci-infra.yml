@@ -6,9 +6,9 @@ name: ci-infra
 on:
   push:
     branches: [master]
-    paths: ['infra/compose/**', 'infra/scripts/**', 'infra/env/**', '.github/workflows/ci-infra.yml']
+    paths: ['infra/compose/**', 'infra/scripts/**', 'infra/ci/**', 'infra/env/**', '.github/workflows/ci-infra.yml']
   pull_request:
-    paths: ['infra/compose/**', 'infra/scripts/**', 'infra/env/**', '.github/workflows/ci-infra.yml']
+    paths: ['infra/compose/**', 'infra/scripts/**', 'infra/ci/**', 'infra/env/**', '.github/workflows/ci-infra.yml']
   workflow_dispatch:
 
 permissions:
@@ -28,9 +28,9 @@ jobs:
         run: bash infra/scripts/check-secrets-list.sh
       - name: Script syntax
         run: |
-          for f in infra/scripts/*.sh; do bash -n "$f"; done
+          for f in infra/scripts/*.sh infra/ci/*.sh; do bash -n "$f"; done
           # shellcheck is on the runner image; errors only (style findings do not block).
-          shellcheck -S error infra/scripts/*.sh
+          shellcheck -S error infra/scripts/*.sh infra/ci/*.sh
       - name: Every stack renders
         env:
           RUN_SECRETS: /opt/12id/run-secrets

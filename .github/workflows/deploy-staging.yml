@@ -1,0 +1,96 @@
+# Deploys to staging (implement/42, infra/runbooks/staging-from-github.md). Started by hand only: Actions → deploy-staging →
+# Run workflow. Every run needs the owner's go-ahead. Nothing here deploys on a push or a tag.
+# While the repository is public, the `staging` environment also holds each run until the owner approves it, and the
+# log is public: the scripts print names and versions, never settings' values.
+#   version       a platform release that release-images.yml built, e.g. 0.16.0-rc.1. An older one is a rollback.
+#   settings      whether infra/env/staging (not its secrets) is installed from master, or only compared
+#   demo_backend  also update the Demo backend (reference/backend) from master, after the platform
+name: deploy-staging
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Platform version, e.g. 0.16.0-rc.1 (empty: leave the platform alone)'
+        type: string
+        default: ''
+      settings:
+        description: 'Staging settings on the VM: keep them, or install those of master'
+        type: choice
+        options: [keep, install]
+        default: keep
+      demo_backend:
+        description: Update the Demo backend from master
+        type: boolean
+        default: false
+
+permissions: {}
+
+# Shared with smoke-staging.yml: no test runs while a deploy does.
+concurrency:
+  group: staging
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    # The required reviewer and the secrets (infra/ci/setup-deploy-key.sh). One job, so one approval.
+    environment: staging
+    permissions:
+      contents: read # the release's assets
+      packages: read # the images, pulled on the VM with this run's token
+    env:
+      VERSION: ${{ inputs.version }}
+      SETTINGS: ${{ inputs.settings }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Connect to staging
+        env:
+          STAGING_DEPLOY_SSH_KEY: ${{ secrets.STAGING_DEPLOY_SSH_KEY }}
+        run: bash infra/ci/remote.sh setup
+      - name: The release's bundle and image digests
+        if: inputs.version != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?$ ]] || { echo "::error::a version looks like 0.16.0-rc.1"; exit 1; }
+          mkdir -p platform/bundle platform/settings && chmod 700 platform
+          gh release download "v$VERSION" --pattern "12id-bundle-$VERSION.tar.gz" --pattern "release-$VERSION.env" --dir assets
+          tar -xzf "assets/12id-bundle-$VERSION.tar.gz" -C platform/bundle
+          cp "assets/release-$VERSION.env" platform/release.env
+          git archive HEAD infra/env/staging.env infra/env/staging | tar -x -C platform/settings --strip-components=2 --exclude='infra/env/staging/secrets'
+          cp infra/ci/install-release.sh infra/ci/detached.sh platform/
+          (umask 077 && printf '%s' "$GH_TOKEN" > platform/ghcr-token)
+      - name: Deploy the platform
+        if: inputs.version != ''
+        run: bash infra/ci/remote.sh run platform bash install-release.sh "$VERSION" "$SETTINGS"
+      - name: Check from outside
+        if: inputs.version != ''
+        run: |
+          failed=0
+          check() { # expected-status url
+            local got
+            got="$(curl -s -o /dev/null -m 15 --retry 5 --retry-delay 5 --retry-all-errors -w '%{http_code}' "$2" || true)"
+            echo "$got $2"
+            if [ "$got" != "$1" ]; then echo "::error::$2 answered $got, expected $1"; failed=1; fi
+          }
+          d=12id.naziharitsolution.com
+          check 200 "https://api.$d/v1/health"
+          check 200 "https://api.$d/v1/ledger"
+          check 200 "https://agent.$d/readyz"
+          check 200 "https://$d/api/health"
+          check 200 "https://genesis.$d/v1/pool_transactions_genesis"
+          check 404 "https://api.$d/admin/tenants"
+          if [ "$failed" = 0 ]; then echo "Staging runs $VERSION." >> "$GITHUB_STEP_SUMMARY"; fi
+          exit "$failed"
+      - name: Update the Demo backend
+        if: inputs.demo_backend
+        run: |
+          mkdir demo && chmod 700 demo
+          git archive HEAD reference/backend | tar -x -C demo --strip-components=1
+          cp infra/ci/update-reference.sh infra/ci/detached.sh demo/
+          bash infra/ci/remote.sh run demo bash update-reference.sh
+          curl -fsS -m 15 --retry 5 --retry-delay 5 --retry-all-errors https://demo.12id.naziharitsolution.com/healthz
+          echo "The Demo backend runs ${GITHUB_SHA::7}." >> "$GITHUB_STEP_SUMMARY"

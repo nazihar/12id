@@ -49,7 +49,7 @@ Edit `ACCESS_CODE` in `/opt/12id-reference/backend/.env`, then `docker compose u
 
 ## Updating the backend
 
-Run step 2 again, then `docker compose up -d --force-recreate` in `/opt/12id-reference/backend`. Users and their connections are in `data/store.json` and survive.
+From GitHub: [`staging-from-github.md`](staging-from-github.md). By hand: run step 2 again, then `docker compose up -d --force-recreate` in `/opt/12id-reference/backend`. Users and their connections are in `data/store.json` and survive.
 
 ## Pointing it at another tenant
 
