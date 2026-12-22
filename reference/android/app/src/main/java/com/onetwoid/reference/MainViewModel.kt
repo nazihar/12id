@@ -61,6 +61,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var waiting: Job? = null
     private var actionId: String? = null
 
+    /** An approval could not be sent, but the organisation may still have received it (see [notSent]). */
+    private var approvalInDoubt = false
+
     init {
         viewModelScope.launch { wallet.events.collect(::onEvent) }
         if (backend.signedIn) setUp()
@@ -105,7 +108,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val offer = _ui.value.offer ?: return@task
         if (wallet.needsFaceCheck(offer) && !faceCheck(activity, offer.id)) return@task
         _ui.update { it.copy(offer = null, screen = Screen.Working("Receiving your card…")) }
-        wallet.accept(offer)
+        try {
+            wallet.accept(offer)
+        } catch (e: OneTwoIdException) {
+            if (e.isConnection) return@task notSent(Screen.Home)
+            // A second try after the first one arrived: the offer is gone because the card is here.
+            refresh()
+            if (e is OneTwoIdException.NotFound && _ui.value.card != null) return@task show(Screen.Home)
+            throw e
+        }
         giveUpAfter(60, "Your card did not arrive. Try again.")
     }
 
@@ -113,7 +124,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val offer = _ui.value.offer ?: return@task
         waiting?.cancel()
         _ui.update { it.copy(offer = null, screen = Screen.Home) }
-        wallet.decline(offer)
+        try {
+            wallet.decline(offer)
+        } catch (e: OneTwoIdException) {
+            if (!e.isConnection) throw e
+            notSent(Screen.Home)
+        }
     }
 
     fun openActionForm() = show(Screen.ActionForm)
@@ -127,6 +143,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /** Asks the backend to start the action and tells the wallet that a proof request is coming. */
     fun startAction(details: Map<String, String>) = task("Could not start") {
         show(Screen.ActionWaiting(details, "Asking ${skin.organisation}…"))
+        approvalInDoubt = false
         // A request left over from an earlier attempt would be mistaken for this one.
         wallet.pendingRequest()?.let { wallet.decline(it) }
         _ui.update { it.copy(request = null) }
@@ -141,13 +158,27 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (wallet.needsFaceCheck(request) && !faceCheck(activity, request.id)) return@task
         waiting?.cancel()
         _ui.update { it.copy(request = null, screen = screen.copy(message = "Sending your approval…")) }
-        if (!wallet.approve(request)) return@task fail("Your card cannot answer this request.")
+        val secondTry = approvalInDoubt
+        approvalInDoubt = false
+        try {
+            if (!wallet.approve(request)) return@task fail("Your card cannot answer this request.")
+        } catch (e: OneTwoIdException) {
+            if (e.isConnection) {
+                approvalInDoubt = true
+                return@task notSent(screen)
+            }
+            // A second try after the first one arrived: the request is gone because it is answered.
+            if (!(secondTry && e is OneTwoIdException.NotFound)) throw e
+        }
+        awaitDecision(screen.details)
+    }
 
-        // The proof goes to 12id, which checks it and tells the backend; the app reads the backend's decision.
-        val id = actionId ?: return@task
+    /** The proof goes to 12id, which checks it and tells the backend; the app reads the backend's decision. */
+    private suspend fun awaitDecision(details: Map<String, String>) {
+        val id = actionId ?: return
         repeat(60) {
             val result = backend.action(id)
-            if (result.state != "pending") return@task show(Screen.ActionDone(result.state == "approved", screen.details, result.disclosed))
+            if (result.state != "pending") return show(Screen.ActionDone(result.state == "approved", details, result.disclosed))
             delay(1_000)
         }
         fail("${skin.organisation} did not answer. Try again.")
@@ -158,7 +189,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val screen = _ui.value.screen as? Screen.ActionWaiting
         waiting?.cancel()
         _ui.update { it.copy(request = null, screen = Screen.ActionDone(false, screen?.details.orEmpty(), emptyMap())) }
-        wallet.decline(request)
+        try {
+            wallet.decline(request)
+        } catch (e: OneTwoIdException) {
+            if (!e.isConnection) throw e
+            notSent(screen ?: Screen.Home)
+        }
+    }
+
+    /**
+     * The connection broke while the user's answer was on its way. The SDK keeps the offer or the request until
+     * its answer is sent, so the same question is shown again. The answer may have arrived all the same; the SDK
+     * finds out by itself within half a minute, and [onEvent] then moves on without another tap.
+     */
+    private suspend fun notSent(screen: Screen) {
+        _ui.update { it.copy(screen = screen, error = "Your answer could not be sent. Check your connection and try again.") }
+        refresh()
     }
 
     /**
@@ -222,7 +268,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             is WalletEvent.CredentialStored -> {
                 waiting?.cancel()
                 refresh()
+                _ui.update { it.copy(error = null) }
                 if (_ui.value.screen is Screen.Working) show(Screen.Home)
+            }
+            is WalletEvent.ProofSent -> {
+                val screen = _ui.value.screen as? Screen.ActionWaiting
+                if (!approvalInDoubt || screen == null) return
+                approvalInDoubt = false
+                _ui.update { it.copy(request = null, error = null, screen = screen.copy(message = "Sending your approval…")) }
+                task("Could not approve") { awaitDecision(screen.details) }
             }
             is WalletEvent.ExchangeFailed -> {
                 refresh()
@@ -305,6 +359,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
     }
+
+    /** The network's fault, not the answer's: the offer or the request is still pending, and trying again helps. */
+    private val OneTwoIdException.isConnection
+        get() = this is OneTwoIdException.NetworkUnavailable || this is OneTwoIdException.LedgerUnavailable
 
     private companion object {
         const val TAG = "reference-app"
