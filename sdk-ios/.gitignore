@@ -3,5 +3,7 @@
 DerivedData*/
 xcuserdata/
 *.xcresult
-# Every version is pinned in Package.swift.
-sample/**/Package.resolved
+native/.work/
+native/out/
+package/.work/
+package/OneTwoIdSDK.xcframework/

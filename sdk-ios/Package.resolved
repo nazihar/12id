@@ -1,15 +1,6 @@
 {
   "pins" : [
     {
-      "identity" : "aries-uniffi-wrappers",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/hyperledger/aries-uniffi-wrappers",
-      "state" : {
-        "revision" : "01def706b44a4095032cd42f0480a5bdfb809961",
-        "version" : "0.2.1"
-      }
-    },
-    {
       "identity" : "collectionconcurrencykit",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/JohnSundell/CollectionConcurrencyKit",

@@ -9,7 +9,6 @@ let package = Package(
         .library(name: "OneTwoIdSDK", type: .dynamic, targets: ["OneTwoIdSDK"])
     ],
     dependencies: [
-        .package(url: "https://github.com/hyperledger/aries-uniffi-wrappers", exact: "0.2.1"),
         .package(url: "https://github.com/bhsw/concurrent-ws", exact: "0.5.0"),
         .package(url: "https://github.com/JohnSundell/CollectionConcurrencyKit", exact: "0.2.0"),
         .package(url: "https://github.com/groue/Semaphore", exact: "0.0.8"),
@@ -29,15 +28,15 @@ let package = Package(
             dependencies: [
                 "OneTwoIdSDK",
                 "AriesFramework",
-                .product(name: "Anoncreds", package: "aries-uniffi-wrappers")
+                "Anoncreds"
             ],
             resources: [.copy("Resources/genesis")]),
         .target(
             name: "AriesFramework",
             dependencies: [
-                .product(name: "Anoncreds", package: "aries-uniffi-wrappers"),
-                .product(name: "Askar", package: "aries-uniffi-wrappers"),
-                .product(name: "IndyVdr", package: "aries-uniffi-wrappers"),
+                "Anoncreds",
+                "Askar",
+                "IndyVdr",
                 .product(name: "WebSockets", package: "concurrent-ws"),
                 .product(name: "PeerDID", package: "peerdid-swift"),
                 "CollectionConcurrencyKit",
@@ -47,8 +46,15 @@ let package = Package(
             name: "AriesFrameworkTests",
             dependencies: [
                 "AriesFramework",
-                .product(name: "Anoncreds", package: "aries-uniffi-wrappers")
+                "Anoncreds"
             ],
-            resources: [.copy("resources/local-genesis.txn")])
+            resources: [.copy("resources/local-genesis.txn")]),
+        // The native libraries and their generated bindings. `native/build.sh` makes `native/out`.
+        .target(name: "Anoncreds", dependencies: ["anoncreds_uniffiFFI"], path: "native/bindings/Anoncreds"),
+        .target(name: "Askar", dependencies: ["askar_uniffiFFI"], path: "native/bindings/Askar"),
+        .target(name: "IndyVdr", dependencies: ["indy_vdr_uniffiFFI"], path: "native/bindings/IndyVdr"),
+        .binaryTarget(name: "anoncreds_uniffiFFI", path: "native/out/anoncreds_uniffiFFI.xcframework"),
+        .binaryTarget(name: "askar_uniffiFFI", path: "native/out/askar_uniffiFFI.xcframework"),
+        .binaryTarget(name: "indy_vdr_uniffiFFI", path: "native/out/indy_vdr_uniffiFFI.xcframework")
     ]
 )

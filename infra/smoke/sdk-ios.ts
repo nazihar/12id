@@ -8,7 +8,8 @@
  *
  * Plumbing and env as sdk-android.ts: the tunnel `ssh -N -R 3200:127.0.0.1:3201 12id-staging`, PLATFORM_API_KEY,
  * PLATFORM_TENANT_ID, CRED_DEF_ID (optional). Build the app and start a Simulator first:
- *   cd sdk-ios/sample && xcodebuild build -scheme Sample -destination 'platform=iOS Simulator,name=iPhone 17' -derivedDataPath DerivedData
+ *   cd sdk-ios && native/build.sh && package/build.sh
+ *   cd sample && xcodebuild build -scheme Sample -destination 'platform=iOS Simulator,name=iPhone 17' -derivedDataPath DerivedData
  *   xcrun simctl boot 'iPhone 17'
  * SIMULATOR picks the device (default: booted), APP_PATH the built app. ONLY=7,8 runs those steps after 1 and 2.
  *
