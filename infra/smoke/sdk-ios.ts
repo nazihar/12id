@@ -268,6 +268,7 @@ try {
     await wakeUp(events)
     await action('KEEP_RUNNING')
     await toBackground()
+    await waitForDump('the app in the background', (d) => d.inBackground === true, 10_000)
     await action('PUSH')
     const dump = await waitForDump('the offer, collected in the background', (d) => d.offers?.length === 1, 20_000)
     expect(dump.inBackground === true, 'the app is not in the background')

@@ -141,12 +141,13 @@ enum DebugCommands {
         }
     }
 
+    @MainActor private static var backgroundTask = UIBackgroundTaskIdentifier.invalid
+
     @MainActor
     private static func keepRunning() {
-        var task = UIBackgroundTaskIdentifier.invalid
-        task = UIApplication.shared.beginBackgroundTask {
+        backgroundTask = UIApplication.shared.beginBackgroundTask {
             SampleLog.write("background time is over")
-            UIApplication.shared.endBackgroundTask(task)
+            UIApplication.shared.endBackgroundTask(backgroundTask)
         }
     }
 

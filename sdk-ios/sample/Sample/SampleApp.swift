@@ -37,11 +37,16 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
      Collects queued messages after a push: your backend sends one with `content-available` when it receives
      `wallet.sync_requested`. iOS may start the app in the background for it, so the wallet is opened here too.
     */
-    func application(_ application: UIApplication, didReceiveRemoteNotification userInfo: [AnyHashable: Any]) async -> UIBackgroundFetchResult {
+    func application(
+        _ application: UIApplication,
+        didReceiveRemoteNotification userInfo: [AnyHashable: Any],
+        fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void) {
+
         guard userInfo["type"] as? String == "wallet.sync_requested" else {
-            return .noData
+            completionHandler(.noData)
+            return
         }
-        return await AppDelegate.collect()
+        Task { completionHandler(await AppDelegate.collect()) }
     }
 
     static func collect() async -> UIBackgroundFetchResult {
@@ -52,7 +57,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             SampleLog.write("sync offers=\(result.offersReceived) proofRequests=\(result.proofRequestsReceived) "
                 + "stored=\(result.credentialsStored) drained=\(result.drained)")
             // The SDK checks the mediator again for a while (a message queued right after this push gets no push of its own).
-            // iOS suspends the app soon after this function returns, so wait for those checks.
+            // iOS suspends the app soon after the push is reported as handled, so wait for those checks.
             await OneTwoId.awaitDelivery()
             return .newData
         } catch {
