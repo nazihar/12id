@@ -7,6 +7,8 @@ class DeliveryTest: XCTestCase {
     private final class InboxTransport: OutboundTransport {
         let subject: Agent
         var isDown = false
+        /// The message arrives, but the sender does not learn it, as after a timeout.
+        var losesAnswers = false
         var beforeDelivery: (() -> Void)?
         var delivered = [EncryptedMessage]()
 
@@ -21,6 +23,9 @@ class DeliveryTest: XCTestCase {
             delivered.append(package.payload)
             beforeDelivery?()
             await subject.mediationRecipient.inbox.receive([package.payload])
+            if losesAnswers {
+                throw AriesFrameworkError.frameworkError("timeout")
+            }
         }
     }
 
@@ -87,10 +92,64 @@ class DeliveryTest: XCTestCase {
         } catch {}
         let pending = try await state(record)
         XCTAssertEqual(pending, .OfferReceived)
+        let first = try await alice.didCommMessageRepository.getAgentMessage(associatedRecordId: record.id, messageType: RequestCredentialMessage.type)
 
         toFaber.isDown = false
         _ = try await alice.credentials.acceptOffer(options: AcceptOfferOptions(credentialRecordId: record.id, autoAcceptCredential: .always))
         try await waitForState(record, .Done)
+        let received = try await faber.didCommMessageRepository.getAgentMessage(
+            associatedRecordId: try await faber.credentialExchangeRepository.getByThreadAndConnectionId(threadId: record.threadId, connectionId: nil).id,
+            messageType: RequestCredentialMessage.type)
+        XCTAssertEqual(try id(received), try id(first), "the same request must be sent again")
+    }
+
+    private func id(_ message: String) throws -> String {
+        return try MessageReceiver.decodeAgentMessage(plaintextMessage: message).id
+    }
+
+    /// The issuer got the request although the send failed: the credential arrives without a retry, or after one.
+    func testACredentialForARequestThatSeemedLostIsStored() async throws {
+        for retries in [false, true] {
+            faber.agentConfig.autoAcceptCredential = .never
+            let record = try await offer()
+            let options = AcceptOfferOptions(credentialRecordId: record.id, autoAcceptCredential: .always)
+            toFaber.losesAnswers = true
+            do {
+                _ = try await alice.credentials.acceptOffer(options: options)
+                XCTFail("The send failed, so accepting must fail")
+            } catch {}
+            toFaber.losesAnswers = false
+            let pending = try await state(record)
+            XCTAssertEqual(pending, .OfferReceived)
+            if retries {
+                _ = try await alice.credentials.acceptOffer(options: options)
+            }
+
+            let issuing = try await faber.credentialExchangeRepository.getByThreadAndConnectionId(threadId: record.threadId, connectionId: nil)
+            _ = try await faber.credentials.acceptRequest(options: AcceptRequestOptions(credentialRecordId: issuing.id))
+            try await waitForState(record, .Done)
+        }
+    }
+
+    func testAnAcknowledgementForAPresentationThatSeemedLostSettlesTheRequest() async throws {
+        alice.agentConfig.autoAcceptCredential = .always
+        try await waitForState(try await offer(), .Done)
+        faber.agentConfig.autoAcceptProof = .never
+
+        let faberRecord = try await faber.proofs.requestProof(connectionId: faberConnection.id, proofRequest: try proofRequest())
+        let record = try await alice.proofRepository.getByThreadAndConnectionId(threadId: faberRecord.threadId, connectionId: nil)
+        let retrieved = try await alice.proofs.getRequestedCredentialsForProofRequest(proofRecordId: record.id)
+        let selected = try await alice.proofService.autoSelectCredentialsForProofRequest(retrievedCredentials: retrieved)
+        toFaber.losesAnswers = true
+        do {
+            _ = try await alice.proofs.acceptRequest(proofRecordId: record.id, requestedCredentials: selected)
+            XCTFail("The send failed, so presenting must fail")
+        } catch {}
+        toFaber.losesAnswers = false
+
+        _ = try await faber.proofs.acceptPresentation(proofRecordId: faberRecord.id)
+        let settled = try await alice.proofRepository.getById(record.id)
+        XCTAssertEqual(settled.state, .Done)
     }
 
     func testAnOfferCanBeDeclinedAgainAfterAFailedSend() async throws {

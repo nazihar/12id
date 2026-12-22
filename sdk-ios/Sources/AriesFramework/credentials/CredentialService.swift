@@ -158,6 +158,16 @@ public class CredentialService {
         try credentialRecord.assertProtocolVersion("v1")
         try credentialRecord.assertState(CredentialState.OfferReceived)
 
+        // 12id fork change (I7): an earlier send failed, and after a timeout the issuer may have that request. The same one
+        // is sent again: a new one would replace the secrets that the credential for the first needs.
+        if credentialRecord.indyRequestMetadata != nil, let earlier = try await agent.didCommMessageRepository.findAgentMessage(
+            associatedRecordId: credentialRecord.id,
+            messageType: RequestCredentialMessage.type) {
+            credentialRecord.autoAcceptCredential = options.autoAcceptCredential ?? credentialRecord.autoAcceptCredential
+            try await updateState(credentialRecord: &credentialRecord, newState: .RequestSent)
+            return try JSONDecoder().decode(RequestCredentialMessage.self, from: Data(earlier.utf8))
+        }
+
         let offerMessageJson = try await agent.didCommMessageRepository.getAgentMessage(
             associatedRecordId: credentialRecord.id,
             messageType: OfferCredentialMessage.type)
