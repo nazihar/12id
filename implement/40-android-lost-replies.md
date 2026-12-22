@@ -57,7 +57,7 @@ All of it is in the SDK. The platform, the mediator and the console do not chang
 | S1 | Changes 1 to 8, with tests | Cloud | Unit tests and `apiCheck` pass in CI |
 | S2 | Wallet tests: send fails; reply arrives but the answer is lost; double tap; card arrives before the send returns | Mac (emulator or phone: they need the native libraries) | Every case ends with one stored card or one answered request |
 | S3 | New smoke `sdk-android-dropped.ts`: the connection to the agent is cut before and after the reply arrives, then the user tries again. Also `smoke:sdk-android` and `smoke:sdk-android-refused` | Phone, staging | Every card reaches `done` and is in the app |
-| S4 | Release SDK `0.6.3` with an upgrade note, then the 12iD Demo app | The owner's word; the rule on production keys for SDK releases | Published |
+| S4 | Release SDK `0.6.3`, then put the upgrade note back into `sdk-android/docs/integration.md`, then the 12iD Demo app | The owner's word; the rule on production keys for SDK releases | Published |
 
 ## Size
 Small in code: about ten source files and no server change. Most of the effort is S2 and S3, because the failures have to be produced on a real phone. It is somewhat larger than first described: change 4 is new, and declining is a third flow.
@@ -65,3 +65,5 @@ Small in code: about ten source files and no server change. Most of the effort i
 ## Decided by the owner, 2026-12-22
 1. Build it (S1 to S3). The release (S4) waits for the owner's word.
 2. A failed send is reported as `NetworkUnavailable` (change 8).
+
+**The upgrade note waits for the release.** A push to master that changes `sdk-android/docs/` publishes docs.12id.com, which would tell customers to use a version they can't download. The note was written in the commit "Android SDK 0.6.3: an offer or proof request is not lost…" (section "Upgrading from 0.6.2"); restore the file from there when `0.6.3` is out.
