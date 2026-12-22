@@ -1,6 +1,6 @@
 # Lost cards and proof requests on Android: plan
 
-**Status:** approved by the owner 2026-12-22, with all eight changes. S1 is done (SDK `0.6.3`, not released); S2 and S3 need the Mac and the phone. Evidence: [`41-android-lost-replies-findings.md`](41-android-lost-replies-findings.md).
+**Status:** approved by the owner 2026-12-22, with all eight changes. S1 and S2 are done (SDK `0.6.3`, not released). S3 passed, except `smoke:sdk-android-refused`, which is not run: it needs a staging deploy. Evidence: [`41-android-lost-replies-findings.md`](41-android-lost-replies-findings.md).
 
 ## Context
 This closes the open item of fork change F10 in [`19-phase-9-production-findings.md`](19-phase-9-production-findings.md) ("The SDK on a refused request", Still open). iOS has the same bug as I7 in `38-ios-sdk.md`, and the two SDKs should behave the same.
