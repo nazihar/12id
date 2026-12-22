@@ -1,0 +1,39 @@
+# sdk-ios: fork record
+
+`Sources/AriesFramework` is a vendored fork of
+[`LF-Decentralized-Trust-labs/aries-framework-swift`](https://github.com/LF-Decentralized-Trust-labs/aries-framework-swift) (Apache-2.0, `LICENSE`).
+
+| | |
+|---|---|
+| Upstream base | `42639b25e16f9a93d9e5c500e1169f29aa63fb38` |
+| Vendored on | 2026-12-22 |
+| Not taken over | The sample app, `AgentTest` and the JavaScript test agents (they need servers on the developer's machine) |
+
+## Changes against upstream
+
+Changes are marked in the source with `12id fork change (I…)`, except removals. Keep this table in step.
+
+| # | File | Change | Why |
+|---|---|---|---|
+| I1 | `oob/messages/OutOfBandInvitation.swift`, `connection/messages/ConnectionInvitationMessage.swift` | `label` defaults to `""` | RFC 0434 makes it optional and our mediator's invitation has none (Android F1) |
+| I2 | `connection/models/didauth/DidDoc.swift` | `@context` is `https://www.w3.org/ns/did/v1`, and is sent | Upstream sent none; Credo's check wants it (Android F2) |
+| I3 | `routing/MediationRecipient.swift`, `agent/AgentDelegate.swift` | An interval of 0 or less starts no polling; `onPickupCompleted(messageCount:)` | The SDK decides when to poll and must know when the queue is empty (Android F4, F9) |
+| I4 | `agent/transport/AgentHttpClient.swift` (new), `HttpOutboundTransport.swift`, `oob/util/InvitationUrlParser.swift` | A status outside 2xx is a failed send; a 429 is sent again after its `Retry-After`, twice at most | Upstream counted a refusal as delivered (Android F10) |
+| I5 | `anoncreds/AnoncredsService.swift` | Several restrictions are joined with `$or` | Only the last one counted (Android F11) |
+| I6 | `proofs/TailsFile.swift` (new), `proofs/RevocationService.swift` | Tails files are limited to 50 MB, checked against `tailsHash`, and renamed into place | A corrupted file made every proof fail without an error (Android F12) |
+| I7 | `proofs/ProofCommand.swift`, `credentials/CredentialsCommand.swift` | When a reply cannot be sent, the offer or request is pending again | Upstream marked it answered, so the user could not retry |
+| I8 | `routing/MessageInbox.swift`, `routing/repository/InboundMessageRecord.swift` (new), `agent/MessageReceiver.swift`, `credentials/CredentialService.swift`, `proofs/ProofService.swift` | Messages are saved before they are handled and tried again later; handling one twice has one effect | The mediator has already deleted them; a lost connection or iOS stopping the app lost a credential for good |
+| I9 | `agent/Dispatcher.swift` | A failed automatic reply is logged and sent once more | Upstream dropped the error |
+| I10 | `oob/util/AsyncWaiter.swift`, `routing/KeylistConfirmations.swift` (new) and their callers | Waits ask for the state instead of waiting for a signal | An answer that came before the wait was lost, and the wait ran to its timeout |
+| I11 | `proofs/RevocationService.swift`, `proofs/ProofService.swift` | Locks around dictionaries filled by parallel tasks | Data races |
+| I12 | `agent/AgentConfig.swift`, `wallet/Wallet.swift` | The wallet and tails files live in `Application Support` (or `storageDirectory`), outside backups; the "created" marker and the link secret's id are kept with the wallet | `Documents` is visible to the user in some apps and backed up; `UserDefaults` is restored on a new phone without the wallet |
+| I13 | `agent/Agent.swift`, `agent/MessageSender.swift`, `Package.swift` | Bluetooth transport removed, with `BlueSwift` | Unused, and it makes Apple ask for a Bluetooth permission text |
+| I14 | `agent/AgentLogger.swift` (new) and every logger | Log lines go to one sink, which is off by default; a line below its level is not built | Upstream wrote message contents to the phone's log |
+| I15 | `wallet/Wallet.swift` | Creating a wallet starts from an empty folder; "database is locked" and "disk I/O error" are tried again for 2 seconds | About one test run in a hundred failed to create the wallet |
+| I16 | `wallet/Wallet.swift` and its users | A closed wallet throws | Upstream crashed the app when a task outlived the wallet |
+
+Tests: `Tests/AriesFrameworkTests/fork/` and `WalletTest`. `FakeLedgerService` replaces the Indy ledger, so upstream's issuance, proof and revocation tests run without one.
+
+## Updating from upstream
+
+Diff upstream `main` against the base commit, apply the table above, run the tests, then change the base commit here and in `services/VERSIONS.md`.
