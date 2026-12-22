@@ -117,8 +117,7 @@ class LedgerService(val agent: Agent) {
 
     suspend fun getSchema(schemaId: String): Pair<String, Int> {
         logger.debug("Get Schema with id: $schemaId")
-        val request = ledger.buildGetSchemaRequest(null, schemaId)
-        val res = submitReadRequest(request)
+        val res = submitReadRequest { ledger.buildGetSchemaRequest(null, schemaId) }
         val response = jsonIgnoreUnknown.decodeFromString<SchemaResponse>(res)
         val seqNo = response.result.seqNo
             ?: throw Exception("Invalid schema response: $res")
@@ -178,8 +177,7 @@ class LedgerService(val agent: Agent) {
 
     suspend fun getCredentialDefinition(id: String): String {
         logger.debug("Get CredentialDefinition with id: $id")
-        val request = ledger.buildGetCredDefRequest(null, id)
-        val response = submitReadRequest(request)
+        val response = submitReadRequest { ledger.buildGetCredDefRequest(null, id) }
         val json = Json.decodeFromString<JsonObject>(response)
         val result = json.get("result") as JsonObject?
         val data = result?.get("data")
@@ -265,8 +263,7 @@ class LedgerService(val agent: Agent) {
 
     suspend fun getRevocationRegistryDefinition(id: String): String {
         logger.debug("Get RevocationRegistryDefinition with id: $id")
-        val request = ledger.buildGetRevocRegDefRequest(null, id)
-        val response = submitReadRequest(request)
+        val response = submitReadRequest { ledger.buildGetRevocRegDefRequest(null, id) }
         val json = Json.decodeFromString<JsonObject>(response)
         val result = json["result"] as JsonObject?
             ?: throw Exception("Invalid rev reg def response")
@@ -288,8 +285,7 @@ class LedgerService(val agent: Agent) {
         from: Int = 0,
     ): Pair<String, Int> {
         logger.debug("Get RevocationRegistryDelta with id: $id")
-        val request = ledger.buildGetRevocRegDeltaRequest(null, id, from.toLong(), to.toLong())
-        val res = submitReadRequest(request)
+        val res = submitReadRequest { ledger.buildGetRevocRegDeltaRequest(null, id, from.toLong(), to.toLong()) }
         val response = jsonIgnoreUnknown.decodeFromString<RevRegDeltaResponse>(res)
         val value = response.result.data.value
         val revocationRegistryDelta = RevocationRegistryDelta(
@@ -305,8 +301,7 @@ class LedgerService(val agent: Agent) {
 
     suspend fun getRevocationRegistry(id: String, timestamp: Int): Pair<String, Int> {
         logger.debug("Get RevocationRegistry with id: $id, timestamp: $timestamp")
-        val request = ledger.buildGetRevocRegRequest(null, id, timestamp.toLong())
-        val response = submitReadRequest(request)
+        val response = submitReadRequest { ledger.buildGetRevocRegRequest(null, id, timestamp.toLong()) }
         val json = Json.decodeFromString<JsonObject>(response)
         val result = json.get("result") as JsonObject?
         val data = result?.get("data") as JsonObject?
@@ -374,10 +369,11 @@ class LedgerService(val agent: Agent) {
         validateResponse(response)
     }
 
-    suspend fun submitReadRequest(request: Request): String {
+    /** [build] makes the request: the library takes a request out when it is submitted, so a second try needs a new one. */
+    suspend fun submitReadRequest(build: () -> Request): String {
         val current = pool ?: throw Exception("Pool is not initialized")
 
-        val response = reachingLedger(current, ::reopen) { it.submitRequest(request) }
+        val response = reachingLedger(current, ::reopen) { it.submitRequest(build()) }
         validateResponse(response)
         return response
     }
