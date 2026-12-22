@@ -62,6 +62,7 @@ public class MessageSender {
             logger.error("Cannot find services for message of type \(agentMessage.type)")
         }
 
+        var lastError: Error?
         for service in services {
             if endpointPrefix != nil && !service.serviceEndpoint.hasPrefix(endpointPrefix!) {
                 continue
@@ -78,11 +79,14 @@ public class MessageSender {
                     connectionId: message.connection.id)
                 return
             } catch {
-                logger.warning("Sending outbound message to service \(service.serviceEndpoint) failed with the following error: \(error.localizedDescription)")
+                lastError = error
+                logger.warning("Sending outbound message to service \(service.serviceEndpoint) failed: \(error)")
             }
         }
 
-        throw AriesFrameworkError.frameworkError("Message is undeliverable to connection \(message.connection.id)")
+        // 12id fork change (I9): the reason is part of the error; upstream only logged it.
+        let reason = lastError.map { "\($0)" } ?? "no supported endpoint"
+        throw AriesFrameworkError.frameworkError("Message is undeliverable to connection \(message.connection.id): \(reason)")
     }
 
     func findDidCommServices(connection: ConnectionRecord) throws -> [DidDocService] {

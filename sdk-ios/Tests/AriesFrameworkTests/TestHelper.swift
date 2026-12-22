@@ -37,6 +37,7 @@ class TestHelper {
     }
 
     static func getBaseConfig(name: String, useLedgerService: Bool = false) throws -> AgentConfig {
+        AgentLog.setSink(minLevel: .warning) { level, category, message in print("[\(level)] \(category): \(message)") }
         let key = "HfyxAyKK8Z2xVzWbXXy2erY32B9Bnr8WFgR5HfzjAnGx"
         guard let genesisUrl = Bundle.module.url(forResource: "local-genesis", withExtension: "txn") else {
             throw AriesFrameworkError.frameworkError("Cannot find local-genesis.txn")

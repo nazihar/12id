@@ -164,7 +164,12 @@ class ForkChangesTest: XCTestCase {
 
     func testLogLinesGoToTheSinkOnly() {
         var lines = [String]()
-        AgentLog.setSink { level, category, message in lines.append("\(level) \(category) \(message)") }
+        AgentLog.setSink { level, category, message in
+            // Agents of earlier tests may still be logging.
+            if category == "Test" {
+                lines.append("\(level) \(message)")
+            }
+        }
         let logger = AgentLogger(category: "Test")
         var built = false
         func secret() -> String {
@@ -174,7 +179,7 @@ class ForkChangesTest: XCTestCase {
         logger.debug(secret())
         logger.info("one")
         logger.error("two")
-        XCTAssertEqual(lines, ["info Test one", "error Test two"])
+        XCTAssertEqual(lines, ["info one", "error two"])
         XCTAssertFalse(built, "a debug line must not even be built")
     }
 }

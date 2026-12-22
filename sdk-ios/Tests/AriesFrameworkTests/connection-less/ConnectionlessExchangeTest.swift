@@ -69,7 +69,6 @@ class ConnectionlessExchangeTest: XCTestCase {
         XCTAssertEqual(connection?.state, .Complete)
         XCTAssertNotNil(oob)
 
-        try await Task.sleep(nanoseconds: UInt64(5 * SECOND))
         try await validateState(for: holderAgent, threadId: record.threadId, state: CredentialState.Done)
         try await validateState(for: issuerAgent, threadId: record.threadId, state: CredentialState.Done)
 
@@ -96,17 +95,22 @@ class ConnectionlessExchangeTest: XCTestCase {
         XCTAssertEqual(connectionForProofExchange?.state, .Complete)
         XCTAssertNotNil(oobForProofExchange)
 
-        try await Task.sleep(nanoseconds: UInt64(5 * SECOND))
         try await validateState(for: holderAgent, threadId: proofExchangeRecord.threadId, state: ProofState.Done)
         try await validateState(for: verifierAgent, threadId: proofExchangeRecord.threadId, state: ProofState.Done)
     }
 
     func validateState(for agent: Agent, threadId: String, state: CredentialState) async throws {
+        _ = try await AsyncWaiter.wait {
+            try await agent.credentialExchangeRepository.getByThreadAndConnectionId(threadId: threadId, connectionId: nil).state == state
+        }
         let record = try await agent.credentialExchangeRepository.getByThreadAndConnectionId(threadId: threadId, connectionId: nil)
         XCTAssertEqual(record.state, state, "agent=\(agent.agentConfig.label)")
     }
 
     func validateState(for agent: Agent, threadId: String, state: ProofState) async throws {
+        _ = try await AsyncWaiter.wait {
+            try await agent.proofRepository.getByThreadAndConnectionId(threadId: threadId, connectionId: nil).state == state
+        }
         let record = try await agent.proofRepository.getByThreadAndConnectionId(threadId: threadId, connectionId: nil)
         XCTAssertEqual(record.state, state, "agent=\(agent.agentConfig.label)")
     }
