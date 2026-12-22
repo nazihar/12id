@@ -11,6 +11,7 @@ class LedgerUnreachableException(message: String, cause: Throwable) : Exception(
 /**
  * Runs a ledger read and tells a network failure from an answer that says no. `Resource` means that the [pool] itself
  * has stopped working: the read is made once more on the pool that [reopen] returns.
+ * [read] must build its request each time: a request can be submitted only once.
  */
 internal suspend fun <P, T> reachingLedger(pool: P, reopen: suspend (P) -> P, read: suspend (P) -> T): T = try {
     try {
