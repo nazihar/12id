@@ -8,6 +8,7 @@ The 1·2 iD holder SDK for iOS (iOS 15 and later). Plan: [`implement/38-ios-sdk.
 | `Tests/OneTwoIdSDKTests` | Its tests, with a mediator, an issuer and a verifier in memory |
 | `native/` | Askar, AnonCreds and Indy VDR, rebuilt for iOS 15 ([`native/README.md`](native/README.md)) |
 | `package/` | What customers get: one prebuilt framework, made by `build.sh` |
+| `docs/integration.md` | The guide for customers |
 | `sample/` | Example app, on the prebuilt framework like a customer's. Its debug build is driven by `infra/smoke/sdk-ios.ts`, against staging, in the Simulator (see the script's header) |
 | `api/` | The list of public functions, and the script that checks it |
 | `Sources/AriesFramework` | The wallet framework: a vendored fork of `aries-framework-swift`. Every change is in [`FORK.md`](FORK.md) |
