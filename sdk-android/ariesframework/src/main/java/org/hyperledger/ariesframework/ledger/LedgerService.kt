@@ -12,6 +12,8 @@ import indy_vdr_uniffi.openPool
 import indy_vdr_uniffi.setProtocolVersion
 import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -43,7 +45,8 @@ class RevocationRegistryDefinitionTemplate(
 
 class LedgerService(val agent: Agent) {
     private val logger = LoggerFactory.getLogger(LedgerService::class.java)
-    private var pool: Pool? = null
+    @Volatile private var pool: Pool? = null
+    private val reopening = Mutex()
     private val ledger = Ledger()
     private val issuer = Issuer()
     private val jsonIgnoreUnknown = Json { ignoreUnknownKeys = true }
@@ -56,8 +59,12 @@ class LedgerService(val agent: Agent) {
         }
 
         setProtocolVersion(2)
-        try {
-            pool = openPool(agent.agentConfig.genesisPath, null, null)
+        pool = open()
+    }
+
+    private fun open(): Pool {
+        val opened = try {
+            openPool(agent.agentConfig.genesisPath, null, null)
         } catch (e: Exception) {
             throw Exception("Pool opening failed: ${e.message}")
         }
@@ -65,12 +72,25 @@ class LedgerService(val agent: Agent) {
         GlobalScope.launch {
             // 12id fork change (F14): without a network this fails, and nobody would catch it. Reads work without it.
             try {
-                pool?.refresh()
-                logger.debug("Pool status after refresh: ${pool?.getStatus()}")
+                opened.refresh()
+                logger.debug("Pool status after refresh: ${opened.getStatus()}")
             } catch (e: Exception) {
                 logger.warn("Pool refresh failed: ${e.message}")
             }
         }
+        return opened
+    }
+
+    /**
+     * 12id fork change (F14): the pool's own network thread can end while the phone is offline, and every later
+     * request then fails with `Resource`. Only a new pool helps. The dead one is left to the garbage collector:
+     * closing it would wait for that thread, and other reads may still hold it.
+     */
+    private suspend fun reopen(dead: Pool): Pool = reopening.withLock {
+        val current = pool
+        if (current != null && current !== dead) return@withLock current
+        logger.warn("The ledger pool's network thread has ended; opening the pool again")
+        open().also { pool = it }
     }
 
     suspend fun registerSchema(did: DidInfo, schemaTemplate: SchemaTemplate): String {
@@ -355,11 +375,9 @@ class LedgerService(val agent: Agent) {
     }
 
     suspend fun submitReadRequest(request: Request): String {
-        if (pool == null) {
-            throw Exception("Pool is not initialized")
-        }
+        val current = pool ?: throw Exception("Pool is not initialized")
 
-        val response = reachingLedger { pool!!.submitRequest(request) }
+        val response = reachingLedger(current, ::reopen) { it.submitRequest(request) }
         validateResponse(response)
         return response
     }
