@@ -34,7 +34,7 @@ dependencyResolutionManagement {
 
 // app/build.gradle.kts
 dependencies {
-    implementation("com.12id:holder-sdk-android:0.6.3")
+    implementation("com.12id:holder-sdk-android:0.6.4")
 }
 android {
     splits { abi { isEnable = true; reset(); include("arm64-v8a", "armeabi-v7a", "x86_64"); isUniversalApk = false } }  // or an App Bundle
@@ -127,6 +127,16 @@ connection succeeds. Add it to your app's network security config, scoped to tho
 
 The SDK's connections (platform API, genesis, mediator, organisations' agents) use the app's
 configuration.
+
+## Upgrading from 0.6.3
+
+Update soon: 0.6.4 fixes three faults of earlier versions on a phone without a network. Your code does not change.
+
+- **Crash:** an app opened without a network closed after about 20 seconds.
+- **Wrong error:** answering an offer or a proof request without a network threw `Internal`. It is now
+  `NetworkUnavailable`, and the item stays pending, as after a failed send. The call can take up to a minute to fail.
+- **Stuck until a restart:** after a time offline, accepting or sharing could fail until the app was restarted. The
+  SDK now repairs its ledger connection by itself.
 
 ## Upgrading from 0.6.2
 
@@ -430,8 +440,8 @@ requests need it; the camera screen comes from a **capture add-on** for the orga
 
 ```groovy
 dependencies {
-    implementation "com.12id:holder-sdk-android:0.6.3"
-    implementation "com.12id:holder-sdk-android-biometrics-aws:0.6.3"   // AWS Rekognition Face Liveness
+    implementation "com.12id:holder-sdk-android:0.6.4"
+    implementation "com.12id:holder-sdk-android-biometrics-aws:0.6.4"   // AWS Rekognition Face Liveness
 }
 
 android {
@@ -464,7 +474,7 @@ For organisations on Prism face verification (often run on the organisation's ow
 
 ```groovy
 dependencies {
-    implementation "com.12id:holder-sdk-android-biometrics-prism:0.6.3"   // brings com.12id:prism-sdk-android
+    implementation "com.12id:holder-sdk-android-biometrics-prism:0.6.4"   // brings com.12id:prism-sdk-android
 }
 ```
 
