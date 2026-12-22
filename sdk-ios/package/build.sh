@@ -72,7 +72,8 @@ for framework in "$output"/*/OneTwoIdSDK.framework; do
     problem "$name: test-coverage code"
   fi
   [ "$(otool -arch all -l "$binary" | awk '$1 == "minos" { print $2 }' | sort -u)" = "$minimum" ] || problem "$name: not built for iOS $minimum"
-  if grep -r -q -a -F "$HOME/" "$(dirname "$framework")"; then
+  # Rust's own library is built on a GitHub runner and names that home folder, which is nobody's.
+  if [ "$HOME" != /Users/runner ] && grep -r -q -a -F "$HOME/" "$(dirname "$framework")"; then
     problem "$name: names your home folder"
   fi
   # Everything but Apple's own libraries must be inside.

@@ -127,7 +127,8 @@ for binary in "$out"/*.xcframework/*/*.framework/*FFI; do
     echo "$binary needs iOS ${newest:-unknown}; $IPHONEOS_DEPLOYMENT_TARGET is the oldest we support" >&2
     fail=1
   fi
-  if grep -q -a -F "$HOME/" "$binary"; then
+  # Rust's own library is built on a GitHub runner and names that home folder, which is nobody's.
+  if [ "$HOME" != /Users/runner ] && grep -q -a -F "$HOME/" "$binary"; then
     echo "$binary names your home folder" >&2
     fail=1
   fi
