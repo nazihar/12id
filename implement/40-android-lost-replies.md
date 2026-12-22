@@ -1,6 +1,6 @@
 # Lost cards and proof requests on Android: plan
 
-**Status:** approved by the owner 2026-12-22, with all eight changes. S1 to S3 are done. S4 (release on top of staging, as before: there is no production yet) was asked for by the owner on 2026-12-22. Evidence: [`41-android-lost-replies-findings.md`](41-android-lost-replies-findings.md).
+**Status:** approved by the owner 2026-12-22, with all eight changes. S1 to S3 are done. S4 (release on top of staging, as before: there is no production yet) was asked for by the owner on 2026-12-22. SDK `0.6.4` follows with three fixes for a phone without any network, found while testing the Demo app (findings, last section). Evidence: [`41-android-lost-replies-findings.md`](41-android-lost-replies-findings.md).
 
 ## Context
 This closes the open item of fork change F10 in [`19-phase-9-production-findings.md`](19-phase-9-production-findings.md) ("The SDK on a refused request", Still open). iOS has the same bug as I7 in `38-ios-sdk.md`, and the two SDKs should behave the same.
