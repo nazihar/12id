@@ -16,6 +16,8 @@ import anoncreds_uniffi.RevocationStatusList
 import anoncreds_uniffi.Schema
 import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.hyperledger.ariesframework.AckStatus
 import org.hyperledger.ariesframework.InboundMessageContext
 import org.hyperledger.ariesframework.agent.Agent
@@ -48,6 +50,9 @@ class CredentialService(val agent: Agent) {
     private val logger = LoggerFactory.getLogger(CredentialService::class.java)
     private val ledgerService = agent.ledgerService
     private val credentialExchangeRepository = agent.credentialExchangeRepository
+
+    // 12id fork change (F13): state changes read and write a record as one step.
+    private val stateLock = Mutex()
 
     /**
      * Create a ``ProposeCredentialMessage`` not bound to an existing credential record.
@@ -195,6 +200,10 @@ class CredentialService(val agent: Agent) {
     /**
      * Create a ``RequestCredentialMessage`` as response to a received credential offer.
      *
+     * 12id fork change (F13): the record stays in ``OfferReceived``; call ``markAnswered`` once the message is sent.
+     * Until then this returns the same request again. The issuer may have the first one although its send failed,
+     * and the credential for it can only be opened with the metadata of that request.
+     *
      * @param options options for the request.
      * @return request message.
      */
@@ -202,6 +211,17 @@ class CredentialService(val agent: Agent) {
         val credentialRecord = credentialExchangeRepository.getById(options.credentialRecordId)
         credentialRecord.assertProtocolVersion(CredentialsConstants.PROTOCOL_VERSION_V1)
         credentialRecord.assertState(CredentialState.OfferReceived)
+
+        if (credentialRecord.indyRequestMetadata != null) {
+            val earlier = agent.didCommMessageRepository.findAgentMessage(credentialRecord.id, RequestCredentialMessage.type)
+            if (earlier != null) {
+                if (options.autoAcceptCredential != null && options.autoAcceptCredential != credentialRecord.autoAcceptCredential) {
+                    credentialRecord.autoAcceptCredential = options.autoAcceptCredential
+                    credentialExchangeRepository.update(credentialRecord)
+                }
+                return MessageSerializer.decodeFromString(earlier) as RequestCredentialMessage
+            }
+        }
 
         val offerMessageJson = agent.didCommMessageRepository.getAgentMessage(
             credentialRecord.id,
@@ -249,12 +269,13 @@ class CredentialService(val agent: Agent) {
         credentialRecord.autoAcceptCredential =
             options.autoAcceptCredential ?: credentialRecord.autoAcceptCredential
 
-        agent.didCommMessageRepository.saveAgentMessage(
+        // The message first: metadata on the record means that the stored message belongs to it.
+        agent.didCommMessageRepository.saveOrUpdateAgentMessage(
             DidCommMessageRole.Sender,
             requestMessage,
             credentialRecord.id,
         )
-        updateState(credentialRecord, CredentialState.RequestSent)
+        credentialExchangeRepository.update(credentialRecord)
 
         return requestMessage
     }
@@ -480,8 +501,6 @@ class CredentialService(val agent: Agent) {
         credentialRecord.assertProtocolVersion("v1")
         credentialRecord.assertState(CredentialState.OfferReceived)
 
-        updateState(credentialRecord, CredentialState.Declined)
-
         return CredentialProblemReportMessage(credentialRecord.threadId)
     }
 
@@ -509,9 +528,32 @@ class CredentialService(val agent: Agent) {
         return connection.did
     }
 
+    /**
+     * 12id fork change (F13): moves an offer on after its answer was sent, unless it has moved on already (the
+     * credential can arrive before the send returns).
+     *
+     * @return the record as it is now.
+     */
+    suspend fun markAnswered(credentialRecordId: String, newState: CredentialState): CredentialExchangeRecord {
+        var moved = false
+        val credentialRecord = stateLock.withLock {
+            credentialExchangeRepository.getById(credentialRecordId).also {
+                if (it.state == CredentialState.OfferReceived) {
+                    it.state = newState
+                    credentialExchangeRepository.update(it)
+                    moved = true
+                }
+            }
+        }
+        if (moved) agent.eventBus.publish(AgentEvents.CredentialEvent(credentialRecord.copy()))
+        return credentialRecord
+    }
+
     suspend fun updateState(credentialRecord: CredentialExchangeRecord, newState: CredentialState) {
-        credentialRecord.state = newState
-        credentialExchangeRepository.update(credentialRecord)
+        stateLock.withLock {
+            credentialRecord.state = newState
+            credentialExchangeRepository.update(credentialRecord)
+        }
         agent.eventBus.publish(AgentEvents.CredentialEvent(credentialRecord.copy()))
     }
 }

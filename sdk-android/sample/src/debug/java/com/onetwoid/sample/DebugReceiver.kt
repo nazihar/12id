@@ -5,7 +5,11 @@ import android.content.Context
 import android.content.Intent
 import android.util.Log
 import com.onetwoid.sdk.OneTwoId
+import com.onetwoid.sdk.OneTwoIdException
 import com.onetwoid.sdk.WalletState
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
@@ -29,6 +33,22 @@ class DebugReceiver : BroadcastReceiver() {
                     "EXPECT" -> OneTwoId.expectMessages(intent.getIntExtra("seconds", 30).seconds)
                     "CONNECT" -> OneTwoId.connect(requireNotNull(intent.getStringExtra("url")) { "missing --es url" })
                     "ACCEPT_OFFERS" -> OneTwoId.pendingOffers().forEach { OneTwoId.acceptOffer(it.id) }
+                    // Accept again at once when the request could not be sent, as an impatient user does.
+                    "ACCEPT_RETRY" -> OneTwoId.pendingOffers().forEach { offer ->
+                        try {
+                            OneTwoId.acceptOffer(offer.id)
+                        } catch (e: OneTwoIdException.NetworkUnavailable) {
+                            Log.i(SampleApp.TAG, "accepting again after ${e.message}")
+                            OneTwoId.acceptOffer(offer.id)
+                        }
+                    }
+                    "ACCEPT_TWICE" -> coroutineScope {
+                        val id = OneTwoId.pendingOffers().first().id
+                        val outcomes = List(2) { async { runCatching { OneTwoId.acceptOffer(id) }.exceptionOrNull()?.javaClass?.simpleName ?: "sent" } }.awaitAll()
+                        Log.i(SampleApp.TAG, "double tap: ${outcomes.sorted()}")
+                    }
+                    // The next [count] messages to an organisation fail: before they are sent, or after they arrived.
+                    "DROP" -> FaultyTransport.install(intent.getIntExtra("count", 1), delivered = intent.getStringExtra("when") == "after")
                     "DECLINE_OFFERS" -> OneTwoId.pendingOffers().forEach { OneTwoId.declineOffer(it.id) }
                     "RESPOND_PROOFS" -> OneTwoId.pendingProofRequests().forEach { request ->
                         val selection = OneTwoId.proofRequestOptions(request.id).defaultSelection()

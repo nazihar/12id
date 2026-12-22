@@ -30,3 +30,8 @@ The script ran twice with the drop at slightly different moments, with the same 
 - `processCredential` does not check the record's state, so a late card is stored. `processAck` requires `PresentationSent`.
 - `ProofSent` is mapped from `PresentationSent`, so it is emitted before the send.
 - `MessageReceiver.receiveMessage` logs and drops any failure, and `processBatchMessage` goes on to the next message. A card that cannot be stored is not tried again.
+
+## S1: the changes (2026-12-22, cloud)
+- `:ariesframework:testReleaseUnitTest` **27/27** and `:sdk:testReleaseUnitTest` **89/89**; `:sdk:apiCheck` clean, so no public function changed. The wallet tests and the sample's debug build compile.
+- New unit tests: `AnswerMessagesTest` (no answer asks for its reply on the same connection; a stored request is read back as the same message), `ItemLocksTest` (a second tap waits; a failed answer frees the item) and one in `DeliverySchedulerTest` (the window after a proof ends with its confirmation).
+- `LostAnswerTest` (7, needs a device) and `infra/smoke/sdk-android-dropped.ts` (7 cases) are written, not run.

@@ -10,13 +10,16 @@ import kotlinx.coroutines.launch
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
+/** Ends the window a proof answer opened. Internal: apps see [WalletEvent.ProofSent]. */
+internal data class ProofAcknowledged(val requestId: String)
+
 /**
  * When the wallet asks the mediator for messages (on-demand delivery, 2026-10-05). Nothing polls while
  * the app is idle: every message comes from something the customer's backend started, so either the app
  * knows a reply is coming (a window) or the backend relays `wallet.sync_requested` as a push (sync).
  *
- * - **Windows**: after `connect`, `acceptOffer` or `expectMessages`, poll every second for five polls,
- *   then every two seconds, until the expected event arrives or the window times out.
+ * - **Windows**: after `connect`, `acceptOffer`, `respondToProofRequest` or `expectMessages`, poll every
+ *   second for five polls, then every two seconds, until the expected event arrives or the window times out.
  * - **Foreground drain**: one drain each time the app comes to the foreground, for anything a missed
  *   push left queued.
  * - **Sync tail**: three polls in the 32 s after a sync. The platform sends at most one
@@ -29,7 +32,7 @@ internal class DeliveryScheduler(
     private val pickups: Pickups,
     private val idlePollInterval: Duration? = null,
 ) {
-    private class Window(val match: (WalletEvent) -> Boolean) {
+    private class Window(val match: (Any) -> Boolean) {
         var deadline: Job? = null
     }
 
@@ -42,7 +45,7 @@ internal class DeliveryScheduler(
     private var idle: Job? = null
 
     /** Polls until an event matching [match] arrives, or for at most [timeout]. */
-    fun open(timeout: Duration, match: (WalletEvent) -> Boolean) {
+    fun open(timeout: Duration, match: (Any) -> Boolean) {
         val window = Window(match)
         synchronized(lock) {
             windows += window
@@ -56,8 +59,8 @@ internal class DeliveryScheduler(
         }
     }
 
-    /** Ends every window waiting for [event]. Called for each event the wallet emits. */
-    fun signal(event: WalletEvent) {
+    /** Ends every window waiting for [event]: each event the wallet emits, and [ProofAcknowledged]. */
+    fun signal(event: Any) {
         val done = synchronized(lock) { windows.filter { it.match(event) }.also { windows.removeAll(it) } }
         done.forEach { it.deadline?.cancel() }
     }

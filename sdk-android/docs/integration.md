@@ -34,7 +34,7 @@ dependencyResolutionManagement {
 
 // app/build.gradle.kts
 dependencies {
-    implementation("com.12id:holder-sdk-android:0.6.2")
+    implementation("com.12id:holder-sdk-android:0.6.3")
 }
 android {
     splits { abi { isEnable = true; reset(); include("arm64-v8a", "armeabi-v7a", "x86_64"); isUniversalApk = false } }  // or an App Bundle
@@ -127,6 +127,26 @@ connection succeeds. Add it to your app's network security config, scoped to tho
 
 The SDK's connections (platform API, genesis, mediator, organisations' agents) use the app's
 configuration.
+
+## Upgrading from 0.6.2
+
+0.6.3 no longer loses an offer or proof request when the connection breaks while the user answers it.
+
+- **It stays pending until its answer is sent.** When `acceptOffer`, `respondToProofRequest`, `declineOffer` or
+  `declineProofRequest` cannot send, it is still in `pendingOffers()` or `pendingProofRequests()`. Let the user
+  try again with the same call. Before, it disappeared.
+- **A failed send is now `OneTwoIdException.NetworkUnavailable`.** It was `Internal`. Change your code if it
+  checks for `Internal` after these calls or after `connect`.
+- **The organisation may have the answer although the call failed.** The SDK looks for its reply for up to
+  30 seconds. The credential is then stored (`CredentialStored`), or the proof request leaves the list
+  (`ProofSent`), without another call. Refresh your list on these events.
+- **An item is still listed while its answer is being sent.** Show progress until the call returns. A second call
+  for the same item waits for the first, then throws `NotFound`.
+- `ProofSent` now comes after the proof was sent, not before.
+- Your backend may get one more `wallet.sync_requested` per credential and per proof, because the organisation's
+  reply now always goes through the mediator (still at most one per wallet every 30 seconds).
+
+Offers and requests that an earlier version already lost do not come back.
 
 ## Upgrading from 0.6.1
 
@@ -410,8 +430,8 @@ requests need it; the camera screen comes from a **capture add-on** for the orga
 
 ```groovy
 dependencies {
-    implementation "com.12id:holder-sdk-android:0.6.2"
-    implementation "com.12id:holder-sdk-android-biometrics-aws:0.6.2"   // AWS Rekognition Face Liveness
+    implementation "com.12id:holder-sdk-android:0.6.3"
+    implementation "com.12id:holder-sdk-android-biometrics-aws:0.6.3"   // AWS Rekognition Face Liveness
 }
 
 android {
@@ -444,7 +464,7 @@ For organisations on Prism face verification (often run on the organisation's ow
 
 ```groovy
 dependencies {
-    implementation "com.12id:holder-sdk-android-biometrics-prism:0.6.2"   // brings com.12id:prism-sdk-android
+    implementation "com.12id:holder-sdk-android-biometrics-prism:0.6.3"   // brings com.12id:prism-sdk-android
 }
 ```
 

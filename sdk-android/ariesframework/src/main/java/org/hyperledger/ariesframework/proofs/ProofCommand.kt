@@ -14,6 +14,7 @@ import org.hyperledger.ariesframework.proofs.messages.PresentationMessage
 import org.hyperledger.ariesframework.proofs.messages.RequestPresentationMessage
 import org.hyperledger.ariesframework.proofs.models.AutoAcceptProof
 import org.hyperledger.ariesframework.proofs.models.ProofRequest
+import org.hyperledger.ariesframework.proofs.models.ProofState
 import org.hyperledger.ariesframework.proofs.models.RequestedCredentials
 import org.hyperledger.ariesframework.proofs.models.RetrievedCredentials
 import org.hyperledger.ariesframework.proofs.repository.ProofExchangeRecord
@@ -83,7 +84,7 @@ class ProofCommand(val agent: Agent, private val dispatcher: Dispatcher) {
         comment: String? = null,
     ): ProofExchangeRecord {
         val record = agent.proofRepository.getById(proofRecordId)
-        val (message, proofRecord) = agent.proofService.createPresentation(
+        val (message, _) = agent.proofService.createPresentation(
             record,
             requestedCredentials,
             comment,
@@ -92,7 +93,8 @@ class ProofCommand(val agent: Agent, private val dispatcher: Dispatcher) {
         val connection = agent.connectionRepository.getById(record.connectionId)
         agent.messageSender.send(OutboundMessage(message, connection))
 
-        return proofRecord
+        // 12id fork change (F13): only now, so a request whose answer could not be sent can be answered again.
+        return agent.proofService.markAnswered(proofRecordId, ProofState.PresentationSent)
     }
 
     /**
@@ -106,12 +108,12 @@ class ProofCommand(val agent: Agent, private val dispatcher: Dispatcher) {
         proofRecordId: String,
     ): ProofExchangeRecord {
         val record = agent.proofRepository.getById(proofRecordId)
-        val (message, proofRecord) = agent.proofService.createPresentationDeclinedProblemReport(record)
+        val (message, _) = agent.proofService.createPresentationDeclinedProblemReport(record)
 
         val connection = agent.connectionRepository.getById(record.connectionId)
         agent.messageSender.send(OutboundMessage(message, connection))
 
-        return proofRecord
+        return agent.proofService.markAnswered(proofRecordId, ProofState.Declined)
     }
 
     /**

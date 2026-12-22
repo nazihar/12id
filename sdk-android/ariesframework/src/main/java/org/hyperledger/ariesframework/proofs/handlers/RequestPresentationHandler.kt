@@ -17,17 +17,17 @@ class RequestPresentationHandler(val agent: Agent) : MessageHandler {
         if (proofRecord.autoAcceptProof == AutoAcceptProof.Always ||
             agent.agentConfig.autoAcceptProof == AutoAcceptProof.Always
         ) {
-            return createPresentation(proofRecord, messageContext)
+            sendPresentation(proofRecord)
         }
 
         return null
     }
 
-    suspend fun createPresentation(record: ProofExchangeRecord, messageContext: InboundMessageContext): OutboundMessage? {
+    private suspend fun sendPresentation(record: ProofExchangeRecord) {
         val retrievedCredentials = agent.proofs.getRequestedCredentialsForProofRequest(record.id)
         val requestedCredentials = agent.proofService.autoSelectCredentialsForProofRequest(retrievedCredentials)
 
-        val (message, _) = agent.proofService.createPresentation(record, requestedCredentials)
-        return OutboundMessage(message, messageContext.connection!!)
+        // 12id fork change (F13): the command sends the presentation and moves the record on afterwards.
+        agent.proofs.acceptRequest(record.id, requestedCredentials)
     }
 }

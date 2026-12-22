@@ -20,4 +20,9 @@ class RequestCredentialMessage(
     fun getRequestAttachmentById(id: String): Attachment? {
         return requestAttachments.firstOrNull { it.id == id }
     }
+
+    /** 12id fork change (F13): the answer comes through the mediator. On this connection it would be lost if the connection dropped. */
+    override fun requestResponse(): Boolean {
+        return false
+    }
 }
