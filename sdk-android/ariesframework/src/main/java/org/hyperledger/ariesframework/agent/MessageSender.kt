@@ -1,5 +1,6 @@
 package org.hyperledger.ariesframework.agent
 
+import kotlinx.coroutines.CancellationException
 import org.hyperledger.ariesframework.EnvelopeKeys
 import org.hyperledger.ariesframework.OutboundMessage
 import org.hyperledger.ariesframework.OutboundPackage
@@ -13,6 +14,10 @@ import org.hyperledger.ariesframework.connection.repository.ConnectionRecord
 import org.hyperledger.ariesframework.routing.messages.BatchPickupMessage
 import org.hyperledger.ariesframework.routing.messages.ForwardMessage
 import org.slf4j.LoggerFactory
+
+/** 12id fork change (F13): no endpoint of the connection took the message. [cause] is the last failure, null when there was no endpoint to try. */
+class MessageUndeliverableException(connectionId: String, cause: Exception?) :
+    Exception("Message is undeliverable to connection $connectionId", cause)
 
 class MessageSender(val agent: Agent) {
     private val logger = LoggerFactory.getLogger(MessageSender::class.java)
@@ -80,6 +85,7 @@ class MessageSender(val agent: Agent) {
             logger.error("Cannot find services for message of type ${agentMessage.type}")
         }
 
+        var failure: Exception? = null
         for (service in services) {
             if (endpointPrefix != null && !service.serviceEndpoint.startsWith(endpointPrefix)) {
                 continue
@@ -92,12 +98,15 @@ class MessageSender(val agent: Agent) {
             try {
                 sendMessageToService(agentMessage, service, message.connection.verkey, message.connection.id)
                 return
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
+                failure = e
                 logger.debug("Sending outbound message to service ${service.serviceEndpoint} failed with the following error: ${e.message}")
             }
         }
 
-        throw Exception("Message is undeliverable to connection ${message.connection.id}")
+        throw MessageUndeliverableException(message.connection.id, failure)
     }
 
     private fun findDidCommServices(connection: ConnectionRecord): List<DidComm> {

@@ -24,4 +24,9 @@ class PresentationMessage(
         val attachment = getPresentationAttachmentById(INDY_PROOF_ATTACHMENT_ID)
         return attachment?.getDataAsString() ?: throw Exception("Presentation attachment not found")
     }
+
+    /** 12id fork change (F13): the answer comes through the mediator. On this connection it would be lost if the connection dropped. */
+    override fun requestResponse(): Boolean {
+        return false
+    }
 }

@@ -8,7 +8,10 @@ public sealed class OneTwoIdException(message: String, cause: Throwable? = null)
     /** The platform rejected the wallet token, also after asking the token provider again. Get a new token from your backend. */
     public class WalletTokenRejected : OneTwoIdException("the platform rejected the wallet token")
 
-    /** The platform, ledger or mediator could not be reached. Retry later. */
+    /**
+     * The platform, ledger, mediator or an organisation could not be reached, or refused the message. Retry later:
+     * an offer or proof request whose answer was not sent is still pending.
+     */
     public class NetworkUnavailable(cause: Throwable? = null) : OneTwoIdException("network unavailable", cause)
 
     /** The platform answered with an unexpected status. */

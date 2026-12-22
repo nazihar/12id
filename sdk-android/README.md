@@ -7,7 +7,7 @@
 | `native/` | The rebuilt UniFFI wrappers (Askar, AnonCreds, Indy VDR) and their bindings (`native/README.md`) | `com.12id:holder-sdk-native` (comes with the SDK) |
 | `biometrics-aws/`, `biometrics-mock/` | Face-capture add-ons (Phase 6) | `com.12id:holder-sdk-android-biometrics-{aws,mock}` |
 | `third_party/java-multibase/` | Vendored `java-multibase` (only on JitPack), compiled into the SDK | — |
-| `sample/` | Example app; consumes the SDK from the local Maven repository like a customer would; its debug build is driven by `infra/smoke/sdk-android.ts` | — |
+| `sample/` | Example app; consumes the SDK from the local Maven repository like a customer would; its debug build is driven by `infra/smoke/sdk-android.ts` and `sdk-android-dropped.ts` (connections that break) | — |
 
 ## Build
 

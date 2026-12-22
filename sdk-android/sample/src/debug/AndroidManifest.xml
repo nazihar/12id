@@ -10,6 +10,9 @@
                 <action android:name="com.onetwoid.sample.EXPECT" />
                 <action android:name="com.onetwoid.sample.CONNECT" />
                 <action android:name="com.onetwoid.sample.ACCEPT_OFFERS" />
+                <action android:name="com.onetwoid.sample.ACCEPT_RETRY" />
+                <action android:name="com.onetwoid.sample.ACCEPT_TWICE" />
+                <action android:name="com.onetwoid.sample.DROP" />
                 <action android:name="com.onetwoid.sample.DECLINE_OFFERS" />
                 <action android:name="com.onetwoid.sample.RESPOND_PROOFS" />
                 <action android:name="com.onetwoid.sample.DECLINE_PROOFS" />

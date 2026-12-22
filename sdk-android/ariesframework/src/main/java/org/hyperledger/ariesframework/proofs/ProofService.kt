@@ -47,6 +47,9 @@ import kotlin.math.max
 class ProofService(val agent: Agent) {
     private val logger = LoggerFactory.getLogger(ProofService::class.java)
 
+    // 12id fork change (F13): state changes read and write a record as one step.
+    private val stateLock = Mutex()
+
     companion object {
         /**
          * Generates 80-bit numbers that can be used as a nonce for proof request.
@@ -124,6 +127,9 @@ class ProofService(val agent: Agent) {
     /**
      * Create a ``PresentationMessage`` as response to a received presentation request.
      *
+     * 12id fork change (F13): the record stays in ``RequestReceived``; call ``markAnswered`` once the message is sent.
+     * Calling this again builds a new presentation: the verifier takes only the first one it receives.
+     *
      * @param proofRecord the proof record for which to create the presentation.
      * @param requestedCredentials the requested credentials object specifying which credentials to use for the proof.
      * @param comment a comment to include in the presentation.
@@ -145,8 +151,7 @@ class ProofService(val agent: Agent) {
         val presentationMessage = PresentationMessage(comment, listOf(attachment))
         presentationMessage.thread = ThreadDecorator(proofRecord.threadId)
 
-        agent.didCommMessageRepository.saveAgentMessage(DidCommMessageRole.Sender, presentationMessage, proofRecord.id)
-        updateState(proofRecord, ProofState.PresentationSent)
+        agent.didCommMessageRepository.saveOrUpdateAgentMessage(DidCommMessageRole.Sender, presentationMessage, proofRecord.id)
 
         return Pair(presentationMessage, proofRecord)
     }
@@ -204,7 +209,6 @@ class ProofService(val agent: Agent) {
         proofRecord.assertState(ProofState.RequestReceived)
 
         val probMessage = PresentationProblemReportMessage(proofRecord.threadId)
-        updateState(proofRecord, ProofState.Declined)
 
         return Pair(probMessage, proofRecord)
     }
@@ -219,7 +223,14 @@ class ProofService(val agent: Agent) {
         val ackMessage = MessageSerializer.decodeFromString(messageContext.plaintextMessage)
         val connection = messageContext.assertReadyConnection()
 
-        val proofRecord = agent.proofRepository.getByThreadAndConnectionId(ackMessage.threadId, connection.id)
+        var proofRecord = agent.proofRepository.getByThreadAndConnectionId(ackMessage.threadId, connection.id)
+        // 12id fork change (F13): the verifier can have the presentation although its send failed; its answer settles the request.
+        if (
+            proofRecord.state == ProofState.RequestReceived &&
+            agent.didCommMessageRepository.findAgentMessage(proofRecord.id, PresentationMessage.type) != null
+        ) {
+            proofRecord = markAnswered(proofRecord.id, ProofState.PresentationSent)
+        }
         proofRecord.assertState(ProofState.PresentationSent)
 
         updateState(proofRecord, ProofState.Done)
@@ -479,9 +490,32 @@ class ProofService(val agent: Agent) {
         return revocationRegistryDefinitions
     }
 
+    /**
+     * 12id fork change (F13): moves a proof request on after its answer was sent, unless it has moved on already (the
+     * acknowledgement can arrive before the send returns).
+     *
+     * @return the record as it is now.
+     */
+    suspend fun markAnswered(proofRecordId: String, newState: ProofState): ProofExchangeRecord {
+        var moved = false
+        val proofRecord = stateLock.withLock {
+            agent.proofRepository.getById(proofRecordId).also {
+                if (it.state == ProofState.RequestReceived) {
+                    it.state = newState
+                    agent.proofRepository.update(it)
+                    moved = true
+                }
+            }
+        }
+        if (moved) agent.eventBus.publish(AgentEvents.ProofEvent(proofRecord.copy()))
+        return proofRecord
+    }
+
     suspend fun updateState(proofRecord: ProofExchangeRecord, newState: ProofState) {
-        proofRecord.state = newState
-        agent.proofRepository.update(proofRecord)
+        stateLock.withLock {
+            proofRecord.state = newState
+            agent.proofRepository.update(proofRecord)
+        }
         agent.eventBus.publish(AgentEvents.ProofEvent(proofRecord.copy()))
     }
 }

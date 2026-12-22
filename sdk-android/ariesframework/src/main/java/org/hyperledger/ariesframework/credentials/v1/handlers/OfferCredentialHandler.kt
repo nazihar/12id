@@ -19,8 +19,8 @@ class OfferCredentialHandler(val agent: Agent) : MessageHandler {
         if (credentialRecord.autoAcceptCredential == AutoAcceptCredential.Always ||
             agent.agentConfig.autoAcceptCredential == AutoAcceptCredential.Always
         ) {
-            val message = agent.credentialService.createRequest(AcceptOfferOptions(credentialRecord.id))
-            return OutboundMessage(message, messageContext.connection!!)
+            // 12id fork change (F13): the command sends the request and moves the record on afterwards.
+            agent.credentials.acceptOffer(AcceptOfferOptions(credentialRecord.id))
         }
 
         return null

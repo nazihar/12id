@@ -73,6 +73,19 @@ class DeliverySchedulerTest {
     }
 
     @Test
+    fun `a proof answer's window ends with its acknowledgement, not with the event for the app`() = runTest {
+        val pickups = FakePickups(this)
+        val delivery = scheduler(pickups)
+        pickups.onBatch = { n ->
+            if (n == 1) delivery.signal(WalletEvent.ProofSent("p"))
+            if (n == 2) delivery.signal(ProofAcknowledged("p"))
+        }
+        delivery.open(30.seconds) { it is ProofAcknowledged && it.requestId == "p" }
+        advanceTimeBy(RUN_OUT)
+        assertEquals(listOf(1_000L, 2_000L), pickups.times("window"))
+    }
+
+    @Test
     fun `an unrelated event leaves the window open`() = runTest {
         val pickups = FakePickups(this)
         val delivery = scheduler(pickups)

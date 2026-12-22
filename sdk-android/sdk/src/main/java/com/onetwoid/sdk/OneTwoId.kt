@@ -15,12 +15,14 @@ import com.onetwoid.sdk.internal.CaptureModuleDto
 import com.onetwoid.sdk.internal.checkIdlePollInterval
 import com.onetwoid.sdk.internal.DeliveryScheduler
 import com.onetwoid.sdk.internal.GenesisCache
+import com.onetwoid.sdk.internal.ItemLocks
 import com.onetwoid.sdk.internal.KeystoreKeyWrapper
 import com.onetwoid.sdk.internal.Mappers
 import com.onetwoid.sdk.internal.MediatorInvitationPolicy
 import com.onetwoid.sdk.internal.PickupRunner
 import com.onetwoid.sdk.internal.PlatformClient
 import com.onetwoid.sdk.internal.PlatformRefusal
+import com.onetwoid.sdk.internal.ProofAcknowledged
 import com.onetwoid.sdk.internal.SdkLog
 import com.onetwoid.sdk.internal.SdkStore
 import kotlinx.coroutines.CancellationException
@@ -45,6 +47,7 @@ import org.hyperledger.ariesframework.agent.AgentConfig
 import org.hyperledger.ariesframework.agent.AgentEvents
 import org.hyperledger.ariesframework.agent.MediatorPickupStrategy
 import org.hyperledger.ariesframework.agent.MessageSerializer
+import org.hyperledger.ariesframework.agent.MessageUndeliverableException
 import org.hyperledger.ariesframework.connection.models.ConnectionState
 import org.hyperledger.ariesframework.credentials.models.AcceptOfferOptions
 import org.hyperledger.ariesframework.credentials.models.AutoAcceptCredential
@@ -211,22 +214,31 @@ public object OneTwoId {
         records.map { offer(s, it).copy(biometric = requirements[it.threadId]) }
     }
 
-    /** Requests the credential; it is stored when the organisation issues it ([WalletEvent.CredentialStored]). */
+    /**
+     * Requests the credential; it is stored when the organisation issues it ([WalletEvent.CredentialStored]).
+     *
+     * When the request cannot be sent ([OneTwoIdException.NetworkUnavailable]) the offer stays pending: call this
+     * again. The organisation may have received it all the same; the credential then arrives without another call.
+     */
     public suspend fun acceptOffer(id: String): Unit = withSession { s ->
-        val record = requireOffer(s, id)
-        BiometricMapping.guard(id, requirementsByThread(s, listOf(record.threadId))[record.threadId])
-        // The per-record Always makes the framework store and acknowledge the credential when it arrives.
-        s.agent.credentials.acceptOffer(AcceptOfferOptions(credentialRecordId = id, autoAcceptCredential = AutoAcceptCredential.Always))
-        // The issued credential comes back through the mediator.
-        s.delivery.open(WINDOW) {
-            (it is WalletEvent.CredentialStored && it.offerId == id) || (it is WalletEvent.ExchangeFailed && it.exchangeId == id)
+        s.answers.withLock(id) {
+            val record = requireOffer(s, id)
+            BiometricMapping.guard(id, requirementsByThread(s, listOf(record.threadId))[record.threadId])
+            // The issued credential comes back through the mediator.
+            sendAnswer(s, { (it is WalletEvent.CredentialStored && it.offerId == id) || (it is WalletEvent.ExchangeFailed && it.exchangeId == id) }) {
+                // The per-record Always makes the framework store and acknowledge the credential when it arrives.
+                s.agent.credentials.acceptOffer(AcceptOfferOptions(credentialRecordId = id, autoAcceptCredential = AutoAcceptCredential.Always))
+            }
         }
     }
 
+    /** Declines the offer. It stays pending when the organisation could not be told ([OneTwoIdException.NetworkUnavailable]). */
     public suspend fun declineOffer(id: String): Unit = withSession { s ->
-        requireOffer(s, id)
-        s.agent.credentials.declineOffer(AcceptOfferOptions(credentialRecordId = id))
-        Unit
+        s.answers.withLock(id) {
+            requireOffer(s, id)
+            s.agent.credentials.declineOffer(AcceptOfferOptions(credentialRecordId = id))
+            Unit
+        }
     }
 
     public suspend fun pendingProofRequests(): List<ProofRequest> = withSession { s ->
@@ -249,20 +261,32 @@ public object OneTwoId {
         Mappers.proofRequestOptions(id, s.agent.proofs.getRequestedCredentialsForProofRequest(id))
     }
 
-    /** Sends a proof built from the chosen credentials. */
+    /**
+     * Sends a proof built from the chosen credentials ([WalletEvent.ProofSent]).
+     *
+     * When it cannot be sent ([OneTwoIdException.NetworkUnavailable]) the request stays pending: call this again.
+     * The organisation may have received it all the same; the request then leaves the list without another call.
+     */
     public suspend fun respondToProofRequest(id: String, selection: ProofSelection): Unit = withSession { s ->
-        val threadId = requireProofRequest(s, id)
-        // Before building the proof: a presentation sent without a pass is withheld by the platform anyway.
-        BiometricMapping.guard(id, requirementsByThread(s, listOf(threadId))[threadId])
-        val requested = Mappers.requestedCredentials(s.agent.proofs.getRequestedCredentialsForProofRequest(id), selection)
-        s.agent.proofs.acceptRequest(id, requested)
-        Unit
+        s.answers.withLock(id) {
+            val threadId = requireProofRequest(s, id)
+            // Before building the proof: a presentation sent without a pass is withheld by the platform anyway.
+            BiometricMapping.guard(id, requirementsByThread(s, listOf(threadId))[threadId])
+            val requested = Mappers.requestedCredentials(s.agent.proofs.getRequestedCredentialsForProofRequest(id), selection)
+            // The acknowledgement comes back through the mediator.
+            sendAnswer(s, { (it is ProofAcknowledged && it.requestId == id) || (it is WalletEvent.ExchangeFailed && it.exchangeId == id) }) {
+                s.agent.proofs.acceptRequest(id, requested)
+            }
+        }
     }
 
+    /** Declines the request. It stays pending when the organisation could not be told ([OneTwoIdException.NetworkUnavailable]). */
     public suspend fun declineProofRequest(id: String): Unit = withSession { s ->
-        requireProofRequest(s, id)
-        s.agent.proofs.declineRequest(id)
-        Unit
+        s.answers.withLock(id) {
+            requireProofRequest(s, id)
+            s.agent.proofs.declineRequest(id)
+            Unit
+        }
     }
 
     /**
@@ -560,6 +584,10 @@ public object OneTwoId {
                     WalletEvent.ProofRequested(event.record.id)
                 }
                 ProofState.PresentationSent -> WalletEvent.ProofSent(event.record.id)
+                ProofState.Done -> {
+                    s.delivery.signal(ProofAcknowledged(event.record.id))
+                    null
+                }
                 else -> null
             }
             is AgentEvents.ProblemReportEvent -> {
@@ -584,6 +612,20 @@ public object OneTwoId {
             ?: s.agent.proofRepository.findByQuery(tagQuery("threadId", threadId)).firstOrNull()?.id
     }.getOrNull()
 
+    /**
+     * Sends an answer, then polls for the reply until [settled]. Also after a failed send: when the connection
+     * dropped, the organisation may have the answer, and its reply settles the item.
+     */
+    private suspend fun sendAnswer(s: Session, settled: (Any) -> Boolean, send: suspend () -> Unit) {
+        try {
+            send()
+        } catch (e: MessageUndeliverableException) {
+            s.delivery.open(WINDOW, settled)
+            throw e
+        }
+        s.delivery.open(WINDOW, settled)
+    }
+
     // --- helpers ---------------------------------------------------------------------------------
 
     private suspend fun <T> withSession(block: suspend (Session) -> T): T {
@@ -595,6 +637,10 @@ public object OneTwoId {
                 throw e
             } catch (e: OneTwoIdException) {
                 throw e
+            } catch (e: MessageUndeliverableException) {
+                s.log(LogLevel.Error, "a message could not be sent", e)
+                // Without a cause there was no address to send to: trying again does not help.
+                throw if (e.cause != null) OneTwoIdException.NetworkUnavailable(e) else OneTwoIdException.Internal(e.message ?: "undeliverable", e)
             } catch (e: Throwable) {
                 s.log(LogLevel.Error, "wallet operation failed", e)
                 throw OneTwoIdException.Internal(e.message ?: e.javaClass.simpleName, e)
@@ -660,6 +706,7 @@ public object OneTwoId {
         val credentialsStored = AtomicInteger()
         val pickups = PickupRunner(send = { agent.mediationRecipient.pickupMessages() }, events = agent.eventBus.events)
         val delivery = DeliveryScheduler(scope, pickups, config.idlePollInterval)
+        val answers = ItemLocks()
 
         @Volatile var lifecycleObserver: DefaultLifecycleObserver? = null
 

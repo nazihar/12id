@@ -18,4 +18,9 @@ class CredentialProblemReportMessage private constructor() : BaseProblemReportMe
     companion object {
         const val type = "https://didcomm.org/issue-credential/1.0/problem-report"
     }
+
+    /** 12id fork change (F13): nothing answers a decline, and an exchange the other side no longer has must not make it fail. */
+    override fun requestResponse(): Boolean {
+        return false
+    }
 }

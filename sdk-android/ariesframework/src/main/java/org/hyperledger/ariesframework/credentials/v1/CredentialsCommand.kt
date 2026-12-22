@@ -9,6 +9,7 @@ import org.hyperledger.ariesframework.credentials.models.AcceptCredentialOptions
 import org.hyperledger.ariesframework.credentials.models.AcceptOfferOptions
 import org.hyperledger.ariesframework.credentials.models.AcceptRequestOptions
 import org.hyperledger.ariesframework.credentials.models.CredentialPreviewAttribute
+import org.hyperledger.ariesframework.credentials.models.CredentialState
 import org.hyperledger.ariesframework.credentials.repository.CredentialExchangeRecord
 import org.hyperledger.ariesframework.credentials.v1.handlers.CredentialAckHandler
 import org.hyperledger.ariesframework.credentials.v1.handlers.IssueCredentialHandler
@@ -93,14 +94,13 @@ class CredentialsCommand(val agent: Agent, private val dispatcher: Dispatcher) {
      */
     suspend fun acceptOffer(options: AcceptOfferOptions): CredentialExchangeRecord {
         val message = agent.credentialService.createRequest(options)
-        val credentialRecord = agent.credentialExchangeRepository.getById(options.credentialRecordId)
-        val connection = agent.connectionRepository.getById(credentialRecord.connectionId)
-
-        // printAttributesOfCredential(credentialRecord.credentialAttributes);
-
+        val connection = agent.connectionRepository.getById(
+            agent.credentialExchangeRepository.getById(options.credentialRecordId).connectionId,
+        )
         agent.messageSender.send(OutboundMessage(message, connection))
 
-        return credentialRecord
+        // 12id fork change (F13): only now, so an offer whose answer could not be sent can be accepted again.
+        return agent.credentialService.markAnswered(options.credentialRecordId, CredentialState.RequestSent)
     }
 
     /**
@@ -111,11 +111,12 @@ class CredentialsCommand(val agent: Agent, private val dispatcher: Dispatcher) {
      */
     suspend fun declineOffer(options: AcceptOfferOptions): CredentialExchangeRecord {
         val message = agent.credentialService.createOfferDeclinedProblemReport(options)
-        val credentialRecord = agent.credentialExchangeRepository.getById(options.credentialRecordId)
-        val connection = agent.connectionRepository.getById(credentialRecord.connectionId)
+        val connection = agent.connectionRepository.getById(
+            agent.credentialExchangeRepository.getById(options.credentialRecordId).connectionId,
+        )
         agent.messageSender.send(OutboundMessage(message, connection))
 
-        return credentialRecord
+        return agent.credentialService.markAnswered(options.credentialRecordId, CredentialState.Declined)
     }
 
     /**
