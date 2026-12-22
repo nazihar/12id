@@ -14,13 +14,16 @@
  *
  * Steps: 1 fresh install → Ready; 2 connect; 3 expected offer → pending → accept → done; 4 offer pushed while the app is
  * open → declined; 5 the open, idle app sends no pickups for 60 s; 6 an offer without a push is collected when the app
- * opens; 7 push to the suspended app: offer collected in the background, a second one inside the 30 s wake-up debounce by
- * the follow-up checks; 8 push to an app that is not running; 9 proof → verified, second one declined; 10 suspended
- * credential offers no candidate, reinstated one proves again; 11–17 the connection breaks while the user answers
- * (implement/40); 18 the app is stopped while it stores a card, and has the card after the next start (I8); 19 restart
- * keeps the mediator connection and the credentials; 20 a wiped wallet with a spent invitation recovers.
+ * opens; 7 push while another app is in front: offer collected in the background, a second one inside the 30 s wake-up
+ * debounce by the follow-up checks; 8 proof → verified, second one declined; 9 suspended credential offers no candidate,
+ * reinstated one proves again; 10–16 the connection breaks while the user answers (implement/40); 17 the app is stopped
+ * while it stores a card, and has the card after the next start (I8); 18 restart keeps the mediator connection and the
+ * credentials; 19 a wiped wallet with a spent invitation recovers.
+ *
+ * The Simulator refuses silent pushes ("no user visible content"), so 4 and 7 run what the app does on a push. That iOS
+ * wakes a suspended or stopped app for one needs an iPhone and a push key (S6).
  */
-import { execFile, spawn } from 'node:child_process'
+import { execFile } from 'node:child_process'
 import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { promisify } from 'node:util'
 
@@ -43,6 +46,7 @@ const simctl = async (...args: string[]) => (await execFileAsync('xcrun', ['simc
 
 interface Dump {
   state: string
+  inBackground?: boolean
   error?: string
   connections?: { id: string; label: string; status: string }[]
   credentials?: { id: string; attributes: Record<string, string> }[]
@@ -65,15 +69,6 @@ const toBackground = () => simctl('launch', device, 'com.apple.Preferences')
 const appLog = () => (existsSync(`${folder}/app.log`) ? readFileSync(`${folder}/app.log`, 'utf8') : '')
 /** The SDK logs one line per mediator pickup. */
 const pickups = () => appLog().split('\n').filter((l) => l.includes('mediator pickup ('))
-
-async function push() {
-  const child = spawn('xcrun', ['simctl', 'push', device, APP, '-'], { stdio: ['pipe', 'ignore', 'pipe'] })
-  let stderr = ''
-  child.stderr.on('data', (chunk) => (stderr += chunk))
-  child.stdin.end(JSON.stringify({ aps: { 'content-available': 1 }, type: 'wallet.sync_requested' }))
-  const code = await new Promise((resolve) => child.on('close', resolve))
-  if (code !== 0) throw new Error(`simctl push failed: ${stderr.trim()}`)
-}
 
 /** Gives the app a command and returns its answer: the app's state, or the error. */
 async function tell(name: string, extras: Record<string, unknown> = {}, timeoutMs = 60_000): Promise<Dump> {
@@ -235,7 +230,7 @@ try {
     const events = receiver.events.length
     const id = await offer('declined')
     await wakeUp(events)
-    await push()
+    await action('PUSH')
     await waitForDump('the pushed offer', (d) => d.offers?.length === 1)
     await action('DECLINE_OFFERS')
     const state = await final('credential', id)
@@ -265,37 +260,29 @@ try {
     await action('DECLINE_OFFERS')
     return `collected ${seconds} s after opening`
   })
-  /** An offer arrives by push while another app is in front; the user then opens the app and accepts. */
-  const pushedInBackground = async (secondOffer: boolean) => {
+  await step(7, 'push while another app is in front', async () => {
+    await pastTheDebounce()
     const events = receiver.events.length
-    const ids = [await offer('offline')]
+    const first = await offer('background')
     await wakeUp(events)
-    await push()
-    await waitForDump('the offer, collected in the background', (d) => d.offers?.length === 1, 45_000)
-    let tail = ''
-    if (secondOffer) {
-      const sentAt = Date.now()
-      ids.push(await offer('offline-2'))
-      await waitForDump('the second offer, collected by the follow-up checks', (d) => d.offers?.length === 2, 25_000)
-      tail = `second one by the follow-up checks after ${((Date.now() - sentAt) / 1000).toFixed(1)} s, ${wakeUps(events)} wake-up(s); `
-    }
+    await action('KEEP_RUNNING')
+    await toBackground()
+    await action('PUSH')
+    const dump = await waitForDump('the offer, collected in the background', (d) => d.offers?.length === 1, 20_000)
+    expect(dump.inBackground === true, 'the app is not in the background')
+    // Inside the platform's 30 s debounce: no wake-up of its own.
+    const sentAt = Date.now()
+    const second = await offer('background-2')
+    const later = await waitForDump('the second offer, collected by the follow-up checks', (d) => d.offers?.length === 2, 25_000)
+    expect(later.inBackground === true, 'the app is not in the background')
+    const seconds = ((Date.now() - sentAt) / 1000).toFixed(1)
+    const count = wakeUps(events)
     await launch()
     const before = await cards()
     await action('ACCEPT_OFFERS')
-    return `collected in the background; ${tail}${await stored(ids, before)}`
-  }
-  await step(7, 'push to the suspended app', async () => {
-    await toBackground()
-    await pastTheDebounce()
-    return pushedInBackground(true)
+    return `collected in the background; second one by the follow-up checks after ${seconds} s, ${count} wake-up(s); ${await stored([first, second], before)}`
   })
-  await step(8, 'push to an app that is not running', async () => {
-    await toBackground()
-    await terminate()
-    await pastTheDebounce()
-    return pushedInBackground(false)
-  })
-  await step(9, 'proof shared, second one declined', async () => {
+  await step(8, 'proof shared, second one declined', async () => {
     const id = await proofRequest()
     await action('RESPOND_PROOFS')
     const shared = await verified(id)
@@ -305,7 +292,7 @@ try {
     expect(state !== 'done', 'the declined proof is done')
     return `${shared}; declined → ${state}`
   })
-  await step(10, 'suspended, then reinstated', async () => {
+  await step(9, 'suspended, then reinstated', async () => {
     if (!issued.length) await verified(await proofRequest().then(async (id) => (await action('RESPOND_PROOFS'), id)))
     const ids = [...issued]
     for (const id of ids) {
@@ -335,7 +322,7 @@ try {
     return `${ids.length} card(s): revoked and no candidate, then active and proven`
   })
 
-  await step(11, 'offer, dropped before sending, accepted again', async () => {
+  await step(10, 'offer, dropped before sending, accepted again', async () => {
     const before = await cards()
     const id = await expectedOffer('dropped-before')
     await drop('before')
@@ -344,28 +331,28 @@ try {
     await action('ACCEPT_OFFERS')
     return `still pending after the failure; ${await stored([id], before)}`
   })
-  await step(12, 'offer, dropped after sending, no second try', async () => {
+  await step(11, 'offer, dropped after sending, no second try', async () => {
     const before = await cards()
     const id = await expectedOffer('dropped-after')
     await drop('after')
     await failsAsUnavailable('ACCEPT_OFFERS')
     return stored([id], before)
   })
-  await step(13, 'offer, dropped after sending, a second try at once', async () => {
+  await step(12, 'offer, dropped after sending, a second try at once', async () => {
     const before = await cards()
     const id = await expectedOffer('dropped-after-retry')
     await drop('after')
     await action('ACCEPT_RETRY')
     return stored([id], before)
   })
-  await step(14, 'offer accepted twice at the same time', async () => {
+  await step(13, 'offer accepted twice at the same time', async () => {
     const before = await cards()
     const id = await expectedOffer('double-tap')
     const { outcomes } = await action('ACCEPT_TWICE')
     expect(outcomes?.length === 2 && outcomes[0]!.startsWith('notFound') && outcomes[1] === 'sent', `expected one sent and one notFound: ${outcomes}`)
     return `one sent, one notFound; ${await stored([id], before)}`
   })
-  await step(15, 'proof request, dropped before sending, shared again', async () => {
+  await step(14, 'proof request, dropped before sending, shared again', async () => {
     const id = await proofRequest()
     await drop('before')
     await failsAsUnavailable('RESPOND_PROOFS')
@@ -373,13 +360,13 @@ try {
     await action('RESPOND_PROOFS')
     return `still pending after the failure; ${await verified(id)}`
   })
-  await step(16, 'proof request, dropped after sending, no second try', async () => {
+  await step(15, 'proof request, dropped after sending, no second try', async () => {
     const id = await proofRequest()
     await drop('after')
     await failsAsUnavailable('RESPOND_PROOFS')
     return verified(id)
   })
-  await step(17, 'offer declined, dropped before sending, declined again', async () => {
+  await step(16, 'offer declined, dropped before sending, declined again', async () => {
     const id = await expectedOffer('declined-dropped')
     await drop('before')
     await failsAsUnavailable('DECLINE_OFFERS')
@@ -390,7 +377,7 @@ try {
     return `still pending after the failure; ${state}`
   })
 
-  await step(18, 'the app is stopped while it stores a card', async () => {
+  await step(17, 'the app is stopped while it stores a card', async () => {
     const before = await cards()
     const id = await expectedOffer('stopped')
     // Storing a card starts with reading its schema from the ledger. The mediator has deleted the message by then.
@@ -406,7 +393,7 @@ try {
     await waitReady()
     return `stopped with the card in hand; after the next start: ${await stored([id], before)}`
   })
-  await step(19, 'restart', async () => {
+  await step(18, 'restart', async () => {
     const before = await cards()
     const events = receiver.events.length
     const tokens = tokenRequests.count
@@ -419,7 +406,7 @@ try {
     expect(dump.credentials?.length === before, `${dump.credentials?.length} of ${before} card(s) after the restart`)
     return `${before} card(s), same mediator connection`
   })
-  await step(20, 'wallet wiped, SDK state kept (spent invitation)', async () => {
+  await step(19, 'wallet wiped, SDK state kept (spent invitation)', async () => {
     await action('WIPE_WALLET_KEEP_STATE').catch(() => undefined)
     await terminate()
     const tokens = tokenRequests.count

@@ -13,7 +13,11 @@ let package = Package(
         .package(url: "https://github.com/bhsw/concurrent-ws", exact: "0.5.0"),
         .package(url: "https://github.com/JohnSundell/CollectionConcurrencyKit", exact: "0.2.0"),
         .package(url: "https://github.com/groue/Semaphore", exact: "0.0.8"),
-        .package(url: "https://github.com/beatt83/peerdid-swift", exact: "3.0.0")
+        .package(url: "https://github.com/beatt83/peerdid-swift", exact: "3.0.0"),
+        // Of peerdid-swift, which accepts versions it does not compile with. An app's build does not read our Package.resolved.
+        .package(url: "https://github.com/beatt83/didcore-swift.git", exact: "2.0.0"),
+        .package(url: "https://github.com/swift-libp2p/swift-bases.git", exact: "0.0.3"),
+        .package(url: "https://github.com/swift-libp2p/swift-multibase.git", exact: "0.0.2")
     ],
     targets: [
         .target(

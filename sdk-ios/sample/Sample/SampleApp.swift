@@ -41,6 +41,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         guard userInfo["type"] as? String == "wallet.sync_requested" else {
             return .noData
         }
+        return await AppDelegate.collect()
+    }
+
+    static func collect() async -> UIBackgroundFetchResult {
         SampleLog.write("push received")
         await SampleWallet.initialize()
         do {
