@@ -28,8 +28,22 @@ A real SSH server in a container stood in for the VM, with the key restricted as
 
 `actionlint` and `shellcheck` pass on the new files.
 
-## Not proven until the first real run
+## First real runs, 2026-12-22
 
-- That the workflow's token may pull all nine image packages.
-- The connection from GitHub's machines to the VM.
-- GitHub's own behaviour: the approval, and the environment's secrets.
+GitHub held each run until the owner approved it.
+
+**Deploy** ([run 51027776399](https://github.com/nazihar/12id/actions/runs/51027776399)), `0.15.0-rc.1` over itself: 98 s in all, 86 s for the deploy step. The registry accepted the workflow's token for every image. Every container healthy, 0 of 33 secret values in `docker inspect`, the public addresses answer as expected. The images were already on the VM, so a full download with this token has not been seen yet. The Demo backend was not updated in this run.
+
+**Checks** ([run 51030034296](https://github.com/nazihar/12id/actions/runs/51030034296)), 17 min 42 s:
+
+| Check | Result |
+|---|---|
+| `console-feedback-check` | 36/36 |
+| `conditional-gate-check` | 7/7 |
+| `approvals-check` | 19/19 |
+| `platform-credo` | passed |
+| `revocation-credo` | 15/15 |
+| `biometric-credo` | 30/30 |
+| `issuance-approval-check` | **17/18**: "every signature was valid" failed, 1 bad signature |
+
+**The bad signature was not the platform's.** The event was about connection `bd3c33e6…`, which belongs to the phone tests' tenant and dates from 09:52. All smoke tenants use the same webhook address. That tenant's delivery had failed when the phone test closed its tunnel, was retried, and reached this run at 10:33, signed with its own tenant's secret. `startReceiver` now ignores events of another tenant; a bad signature on the run's own tenant still fails.
