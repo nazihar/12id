@@ -10,6 +10,7 @@ class DeliveryTest: XCTestCase {
         /// The message arrives, but the sender does not learn it, as after a timeout.
         var losesAnswers = false
         var beforeDelivery: (() -> Void)?
+        var delay: UInt64 = 0
         var delivered = [EncryptedMessage]()
 
         init(subject: Agent) {
@@ -17,6 +18,7 @@ class DeliveryTest: XCTestCase {
         }
 
         func sendPackage(_ package: OutboundPackage) async throws {
+            try await Task.sleep(nanoseconds: delay)
             if isDown {
                 throw AriesFrameworkError.frameworkError("no connection")
             }
@@ -29,6 +31,16 @@ class DeliveryTest: XCTestCase {
         }
     }
 
+    /// The states the app is told about.
+    private final class Events: AgentDelegate {
+        var credentials = [CredentialState]()
+        var proofs = [ProofState]()
+
+        func onCredentialStateChanged(credentialRecord: CredentialExchangeRecord) { credentials.append(credentialRecord.state) }
+        func onProofStateChanged(proofRecord: ProofExchangeRecord) { proofs.append(proofRecord.state) }
+    }
+
+    private let events = Events()
     private var faber: Agent!
     private var alice: Agent!
     private var faberConnection: ConnectionRecord!
@@ -43,6 +55,7 @@ class DeliveryTest: XCTestCase {
         toFaber = InboxTransport(subject: faber)
         faber.setOutboundTransport(toAlice)
         alice.setOutboundTransport(toFaber)
+        alice.agentDelegate = events
         faber.agentConfig.autoAcceptCredential = .always
         faber.agentConfig.autoAcceptProof = .always
         credDefId = try await TestHelper.prepareForIssuance(faber, ["name", "age"])
@@ -92,6 +105,7 @@ class DeliveryTest: XCTestCase {
         } catch {}
         let pending = try await state(record)
         XCTAssertEqual(pending, .OfferReceived)
+        XCTAssertEqual(events.credentials, [.OfferReceived], "nothing was sent, so nothing may be reported")
         let first = try await alice.didCommMessageRepository.getAgentMessage(associatedRecordId: record.id, messageType: RequestCredentialMessage.type)
 
         toFaber.isDown = false
@@ -150,6 +164,7 @@ class DeliveryTest: XCTestCase {
         _ = try await faber.proofs.acceptPresentation(proofRecordId: faberRecord.id)
         let settled = try await alice.proofRepository.getById(record.id)
         XCTAssertEqual(settled.state, .Done)
+        XCTAssertEqual(events.proofs, [.RequestReceived, .PresentationSent, .Done])
     }
 
     func testAnOfferCanBeDeclinedAgainAfterAFailedSend() async throws {
@@ -184,6 +199,7 @@ class DeliveryTest: XCTestCase {
         } catch {}
         let pending = try await alice.proofRepository.getById(record.id)
         XCTAssertEqual(pending.state, .RequestReceived)
+        XCTAssertEqual(events.proofs, [.RequestReceived], "nothing was sent, so nothing may be reported")
 
         toFaber.isDown = false
         _ = try await alice.proofs.acceptRequest(proofRecordId: record.id, requestedCredentials: selected)
@@ -191,6 +207,23 @@ class DeliveryTest: XCTestCase {
         XCTAssertTrue(done)
         let verified = try await faber.proofRepository.getById(faberRecord.id)
         XCTAssertEqual(verified.isVerified, true)
+    }
+
+    /// The offer stays pending until the request is out, so a stop in between does not lose it, and a second tap is refused.
+    func testAnOfferIsPendingWhileItsAnswerIsBeingSent() async throws {
+        let record = try await offer()
+        toFaber.delay = 1_000_000_000
+        async let accepted = alice.credentials.acceptOffer(options: AcceptOfferOptions(credentialRecordId: record.id, autoAcceptCredential: .always))
+        try await Task.sleep(nanoseconds: 500_000_000)
+        let during = try await state(record)
+        XCTAssertEqual(during, .OfferReceived)
+        do {
+            _ = try await alice.credentials.declineOffer(credentialRecordId: record.id)
+            XCTFail("A second answer must be refused")
+        } catch {}
+
+        _ = try await accepted
+        try await waitForState(record, .Done)
     }
 
     // MARK: I8

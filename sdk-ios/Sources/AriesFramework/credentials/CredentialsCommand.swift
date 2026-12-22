@@ -4,6 +4,7 @@ import Foundation
 public class CredentialsCommand {
     let agent: Agent
     let logger = AgentLogger(category: "CredentialsCommand")
+    private let answers = AnswerGuard()
 
     init(agent: Agent, dispatcher: Dispatcher) {
         self.agent = agent
@@ -56,31 +57,19 @@ public class CredentialsCommand {
      - Returns: credential record associated with the sent credential request message.
     */
     public func acceptOffer(options: AcceptOfferOptions) async throws -> CredentialExchangeRecord {
-        let message = try await agent.credentialService.createRequest(options: options)
-        let credentialRecord = try await agent.credentialExchangeRepository.getById(options.credentialRecordId)
-        try await sendReply(message, to: credentialRecord)
-
-        return credentialRecord
+        // 12id fork change (I7): the offer is answered once the request is sent. Upstream marked it first, so a failed send, or
+        // iOS stopping the app at that moment, lost the offer.
+        return try await answers.answering(options.credentialRecordId) {
+            let message = try await agent.credentialService.createRequest(options: options, markSent: false)
+            return try await sendAnswer(message, credentialRecordId: options.credentialRecordId, newState: .RequestSent)
+        }
     }
 
-    /**
-     12id fork change (I7): sends the holder's reply to an offer. When the send fails the offer is pending
-     again, so the user can retry; upstream left it marked as answered.
-    */
-    private func sendReply(_ message: AgentMessage, to record: CredentialExchangeRecord) async throws {
-        do {
-            let connection = try await agent.connectionRepository.getById(record.connectionId)
-            try await agent.messageSender.send(message: OutboundMessage(payload: message, connection: connection))
-        } catch {
-            logger.warning("The reply to offer \(record.id) was not sent; it is pending again")
-            var pending = try await agent.credentialExchangeRepository.getById(record.id)
-            // Unless the issuer did get it and has answered meanwhile.
-            if pending.state == .RequestSent || pending.state == .Declined {
-                pending.state = .OfferReceived
-                try await agent.credentialExchangeRepository.update(pending)
-            }
-            throw error
-        }
+    private func sendAnswer(_ message: AgentMessage, credentialRecordId: String, newState: CredentialState) async throws -> CredentialExchangeRecord {
+        let credentialRecord = try await agent.credentialExchangeRepository.getById(credentialRecordId)
+        let connection = try await agent.connectionRepository.getById(credentialRecord.connectionId)
+        try await agent.messageSender.send(message: OutboundMessage(payload: message, connection: connection))
+        return try await agent.credentialService.settleOffer(id: credentialRecordId, newState: newState)
     }
 
     /**
@@ -90,11 +79,10 @@ public class CredentialsCommand {
      - Returns: credential record that was declined.
     */
     public func declineOffer(credentialRecordId: String) async throws -> CredentialExchangeRecord {
-        let message = try await agent.credentialService.createOfferDeclinedProblemReport(credentialRecordId: credentialRecordId)
-        let credentialRecord = try await agent.credentialExchangeRepository.getById(credentialRecordId)
-        try await sendReply(message, to: credentialRecord)
-
-        return credentialRecord
+        return try await answers.answering(credentialRecordId) {
+            let message = try await agent.credentialService.createOfferDeclinedProblemReport(credentialRecordId: credentialRecordId, markSent: false)
+            return try await sendAnswer(message, credentialRecordId: credentialRecordId, newState: .Declined)
+        }
     }
 
     /**

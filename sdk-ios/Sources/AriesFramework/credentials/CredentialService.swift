@@ -1,8 +1,11 @@
 
 import Foundation
+import Semaphore
 import Anoncreds
 
 public class CredentialService {
+    /// 12id fork change (I7): one write to an exchange record at a time.
+    private let recordWrites = AsyncSemaphore(value: 1)
     let agent: Agent
     let credentialExchangeRepository: CredentialExchangeRepository
     var ledgerService: LedgerService { agent.ledgerService }
@@ -150,10 +153,12 @@ public class CredentialService {
     /**
      Create a ``RequestCredentialMessage`` as response to a received credential offer.
 
-     - Parameter options: options for the request.
+     - Parameters:
+       - options: options for the request.
+       - markSent: false leaves the offer pending until ``settleOffer(id:newState:)``, after the send (12id fork change, I7).
      - Returns: request message.
     */
-    public func createRequest(options: AcceptOfferOptions) async throws -> RequestCredentialMessage {
+    public func createRequest(options: AcceptOfferOptions, markSent: Bool = true) async throws -> RequestCredentialMessage {
         var credentialRecord = try await credentialExchangeRepository.getById(options.credentialRecordId)
         try credentialRecord.assertProtocolVersion("v1")
         try credentialRecord.assertState(CredentialState.OfferReceived)
@@ -163,8 +168,10 @@ public class CredentialService {
         if credentialRecord.indyRequestMetadata != nil, let earlier = try await agent.didCommMessageRepository.findAgentMessage(
             associatedRecordId: credentialRecord.id,
             messageType: RequestCredentialMessage.type) {
-            credentialRecord.autoAcceptCredential = options.autoAcceptCredential ?? credentialRecord.autoAcceptCredential
-            try await updateState(credentialRecord: &credentialRecord, newState: .RequestSent)
+            if markSent || options.autoAcceptCredential != nil {
+                credentialRecord.autoAcceptCredential = options.autoAcceptCredential ?? credentialRecord.autoAcceptCredential
+                try await updateState(credentialRecord: &credentialRecord, newState: markSent ? .RequestSent : .OfferReceived)
+            }
             return try JSONDecoder().decode(RequestCredentialMessage.self, from: Data(earlier.utf8))
         }
 
@@ -214,7 +221,7 @@ public class CredentialService {
             role: DidCommMessageRole.Sender,
             agentMessage: requestMessage,
             associatedRecordId: credentialRecord.id)
-        try await updateState(credentialRecord: &credentialRecord, newState: .RequestSent)
+        try await updateState(credentialRecord: &credentialRecord, newState: markSent ? .RequestSent : .OfferReceived)
 
         return requestMessage
     }
@@ -443,13 +450,15 @@ public class CredentialService {
      - Parameter credentialRecordId: credential record that was declined
      - Returns: credential-problem-report message.
     */
-    public func createOfferDeclinedProblemReport(credentialRecordId: String) async throws -> CredentialProblemReportMessage {
+    public func createOfferDeclinedProblemReport(credentialRecordId: String, markSent: Bool = true) async throws -> CredentialProblemReportMessage {
         var credentialRecord = try await credentialExchangeRepository.getById(credentialRecordId)
         try credentialRecord.assertProtocolVersion("v1")
         try credentialRecord.assertState(CredentialState.OfferReceived)
 
         let message = CredentialProblemReportMessage(threadId: credentialRecord.threadId)
-        try await updateState(credentialRecord: &credentialRecord, newState: .Declined)
+        if markSent {
+            try await updateState(credentialRecord: &credentialRecord, newState: .Declined)
+        }
 
         return message
     }
@@ -460,8 +469,27 @@ public class CredentialService {
     }
 
     func updateState(credentialRecord: inout CredentialExchangeRecord, newState: CredentialState) async throws {
+        let changed = credentialRecord.state != newState
         credentialRecord.state = newState
+        await recordWrites.wait()
+        defer { recordWrites.signal() }
         try await credentialExchangeRepository.update(credentialRecord)
-        agent.agentDelegate?.onCredentialStateChanged(credentialRecord: credentialRecord)
+        if changed {
+            agent.agentDelegate?.onCredentialStateChanged(credentialRecord: credentialRecord)
+        }
+    }
+
+    /// 12id fork change (I7): the answer to an offer was sent. The credential can arrive before the send returns, so the
+    /// record is read again and moved on only while it is still pending.
+    func settleOffer(id: String, newState: CredentialState) async throws -> CredentialExchangeRecord {
+        await recordWrites.wait()
+        defer { recordWrites.signal() }
+        var credentialRecord = try await credentialExchangeRepository.getById(id)
+        if credentialRecord.state == .OfferReceived {
+            credentialRecord.state = newState
+            try await credentialExchangeRepository.update(credentialRecord)
+            agent.agentDelegate?.onCredentialStateChanged(credentialRecord: credentialRecord)
+        }
+        return credentialRecord
     }
 }

@@ -28,6 +28,12 @@ public class AgentMessage: Codable {
         return true
     }
 
+    /// 12id fork change (I7): whether the answer may come back on the connection that carries this message. A credential or an
+    /// acknowledgement written into a connection that dropped is lost, so those come through the mediator.
+    func acceptsAnswerOnSameConnection() -> Bool {
+        return true
+    }
+
     public static func generateId() -> String {
         return UUID().uuidString
     }
