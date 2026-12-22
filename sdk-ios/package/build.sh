@@ -23,10 +23,13 @@ rsync -a --delete --exclude '/sample' --exclude '/package' --exclude '/DerivedDa
 slice() {
   echo "== $1"
   # Xcode's own scheme for a package adds test-coverage code to every configuration.
+  # Xcode 26 cannot verify the interface of BaseX, a dependency whose type has the module's own name. Nobody gets that
+  # interface; ours is checked by building the sample on the package.
   (cd "$work/src" && xcodebuild build -quiet -scheme holder-sdk-ios -configuration Release -destination "$2" \
     -derivedDataPath "$work/DerivedData" -disableAutomaticPackageResolution \
     BUILD_LIBRARY_FOR_DISTRIBUTION=YES CODE_SIGNING_ALLOWED=NO \
-    CLANG_ENABLE_CODE_COVERAGE=NO CLANG_COVERAGE_MAPPING=NO)
+    CLANG_ENABLE_CODE_COVERAGE=NO CLANG_COVERAGE_MAPPING=NO \
+    OTHER_SWIFT_FLAGS='$(inherited) -no-verify-emitted-module-interface')
   local products="$work/DerivedData/Build/Products/$3"
   local framework="$work/frameworks/$1/OneTwoIdSDK.framework"
   mkdir -p "$work/frameworks/$1"
