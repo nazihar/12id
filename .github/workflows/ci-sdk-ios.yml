@@ -18,12 +18,13 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  DEVELOPER_DIR: /Applications/Xcode_27.2.app
-  SIMULATOR: platform=iOS Simulator,name=iPhone 17,OS=27.2
+  DEVELOPER_DIR: /Applications/Xcode_26.6.app
+  SIMULATOR: platform=iOS Simulator,name=iPhone 17,OS=26.5
 
 jobs:
   check:
-    runs-on: xcode-27
+    # Not xcode-27: GitHub often had none free (implement/39). Releases are built on the Mac with Xcode 27.
+    runs-on: macos-26
     timeout-minutes: 150
     defaults:
       run:
@@ -36,7 +37,7 @@ jobs:
         id: native
         with:
           path: sdk-ios/native/out
-          key: sdk-ios-native-${{ hashFiles('sdk-android/native/versions.env', 'sdk-ios/native/build.sh', 'sdk-ios/native/bindings/**') }}
+          key: sdk-ios-native-xcode26.6-${{ hashFiles('sdk-android/native/versions.env', 'sdk-ios/native/build.sh', 'sdk-ios/native/bindings/**') }}
       - name: Native libraries
         if: steps.native.outputs.cache-hit != 'true'
         run: native/build.sh
@@ -49,7 +50,7 @@ jobs:
         run: xcodebuild build-for-testing -quiet -scheme holder-sdk-ios -destination "$SIMULATOR" -derivedDataPath DerivedData -disableAutomaticPackageResolution
       - name: Start the Simulator
         timeout-minutes: 10
-        run: xcrun simctl bootstatus "$(xcrun simctl list devices available -j | jq -r '.devices["com.apple.CoreSimulator.SimRuntime.iOS-27-2"][] | select(.name == "iPhone 17") | .udid')" -b
+        run: xcrun simctl bootstatus "$(xcrun simctl list devices available -j | jq -r '.devices["com.apple.CoreSimulator.SimRuntime.iOS-26-5"][] | select(.name == "iPhone 17") | .udid')" -b
       # A test that hangs is stopped after two minutes and named.
       - name: Tests
         timeout-minutes: 30
@@ -85,7 +86,7 @@ jobs:
           path: ${{ runner.temp }}/Sample.zip
           retention-days: 3
 
-  # iOS 15 and 16 do not run on a Mac with Xcode 27, so an older runner starts the app that was built above. The app has no
+  # iOS 15 and 16 need an older runner, which starts the app that was built above. The app has no
   # wallet token here (its backend is an address nobody listens on). Reaching that error shows that every library
   # loaded, that Askar made the wallet key and that the Secure Enclave code wrapped it.
   start:
