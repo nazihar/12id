@@ -9,6 +9,8 @@ class DeliveryTest: XCTestCase {
         var isDown = false
         /// The message arrives, but the sender does not learn it, as after a timeout.
         var losesAnswers = false
+        /// The message waits at the mediator.
+        var keepsMessages = false
         var beforeDelivery: (() -> Void)?
         var delay: UInt64 = 0
         var delivered = [EncryptedMessage]()
@@ -23,6 +25,9 @@ class DeliveryTest: XCTestCase {
                 throw AriesFrameworkError.frameworkError("no connection")
             }
             delivered.append(package.payload)
+            if keepsMessages {
+                return
+            }
             beforeDelivery?()
             await subject.mediationRecipient.inbox.receive([package.payload])
             if losesAnswers {
@@ -250,6 +255,36 @@ class DeliveryTest: XCTestCase {
             try await self.faber.credentialExchangeRepository.getByThreadAndConnectionId(threadId: record.threadId, connectionId: nil).state == .Done
         }
         XCTAssertTrue(issued)
+    }
+
+    /// The mediator has handed the offer over and deleted it, and the app shuts the wallet down before it arrives.
+    func testShuttingDownDuringAPickupLosesNothing() async throws {
+        toAlice.keepsMessages = true
+        let threadId = try await faber.credentials.offerCredential(options: CreateOfferOptions(
+            connection: faberConnection,
+            credentialDefinitionId: credDefId,
+            attributes: CredentialPreview.fromDictionary(["name": "John", "age": "99"]).attributes)).threadId
+        let batch = BatchMessage(messages: toAlice.delivered.suffix(1).map { BatchMessageMessage(id: "1", message: $0) })
+        let context = InboundMessageContext(
+            message: batch, plaintextMessage: batch.toJsonString(),
+            connection: TestHelper.getMockConnection(state: .Complete), senderVerkey: nil, recipientVerkey: nil)
+
+        XCTAssertTrue(alice.mediationRecipient.pickups.begin())
+        let arrival = Task {
+            try await Task.sleep(nanoseconds: 500_000_000)
+            try await self.alice.mediationRecipient.processBatchMessage(messageContext: context)
+        }
+        try await alice.shutdown()
+        try await arrival.value
+        XCTAssertFalse(alice.mediationRecipient.pickups.begin(), "no pickup may start while the wallet is closed")
+
+        try await alice.initialize()
+        let arrived = try await AsyncWaiter.wait(timeout: 10) {
+            try await self.alice.credentialExchangeRepository.findByThreadAndConnectionId(threadId: threadId, connectionId: nil)?.state == .OfferReceived
+        }
+        XCTAssertTrue(arrived)
+        XCTAssertTrue(alice.mediationRecipient.pickups.begin())
+        alice.mediationRecipient.pickups.end()
     }
 
     func testMessagesHandledTwiceHaveOneEffect() async throws {

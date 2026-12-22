@@ -39,6 +39,10 @@ actor MessageInbox {
         self.handle = handle
     }
 
+    var isIdle: Bool {
+        return handling.isEmpty
+    }
+
     /// Saves the whole batch, then handles it in order. One failing message does not stop the others.
     func receive(_ messages: [EncryptedMessage]) async {
         var records = [InboundMessageRecord]()

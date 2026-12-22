@@ -10,6 +10,7 @@ class MediationRecipient {
     let keylistConfirmations = KeylistConfirmations()
     /// 12id fork change (I8)
     let inbox: MessageInbox
+    let pickups = PickupTracker()
 
     init(agent: Agent, dispatcher: Dispatcher) {
         self.agent = agent
@@ -63,8 +64,25 @@ class MediationRecipient {
         }
     }
 
-    func close() {
+    /// 12id fork change (I8): stops new pickups and waits, 5 seconds at most, until what the mediator handed over is handled.
+    func close() async {
         pickupTimer?.invalidate()
+        pickupTimer = nil
+        pickups.setClosing(true)
+        let finished = try? await AsyncWaiter.wait(timeout: 5) { [pickups, inbox] in
+            if pickups.isWaiting {
+                return false
+            }
+            return await inbox.isIdle
+        }
+        if finished != true {
+            logger.warning("Shutting down while messages are still being received")
+        }
+        pickups.end()
+    }
+
+    func open() {
+        pickups.setClosing(false)
     }
 
     func assertInvitationUrl() async throws {
@@ -133,8 +151,16 @@ class MediationRecipient {
         try mediatorConnection.assertReady()
 
         if agent.agentConfig.mediatorPickupStrategy == .PickUpV1 {
+            guard pickups.begin() else {
+                return
+            }
             let message = OutboundMessage(payload: BatchPickupMessage(batchSize: 10), connection: mediatorConnection)
-            try await agent.messageSender.send(message: message)
+            do {
+                try await agent.messageSender.send(message: message)
+            } catch {
+                pickups.end()
+                throw error
+            }
         } else if agent.agentConfig.mediatorPickupStrategy == .Implicit {
             let message = OutboundMessage(payload: TrustPingMessage(comment: "pickup", responseRequested: false), connection: mediatorConnection)
             try await agent.messageSender.send(message: message, endpointPrefix: "ws")
@@ -221,6 +247,7 @@ class MediationRecipient {
         logger.debug("Get \(message.messages.count) batch messages")
         // 12id fork change (I8): the mediator has already deleted these, so save them all before handling the first.
         await inbox.receive(message.messages.map { $0.message })
+        pickups.end()
         agent.agentDelegate?.onPickupCompleted(messageCount: message.messages.count)
     }
 
