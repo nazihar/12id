@@ -5,7 +5,9 @@ import Anoncreds
 public class IndyLedgerService: LedgerService {
     let agent: Agent
     let logger = AgentLogger(category: "IndyLedgerService")
-    private var pool: Pool?
+    /// 12id fork change (I21): a read may replace the pool while others use it, so it is behind a lock.
+    private let lock = NSLock()
+    private var currentPool: Pool?
     private let ledger = Ledger()
     private let issuer = Issuer()
 
@@ -15,27 +17,71 @@ public class IndyLedgerService: LedgerService {
 
     public func initialize() async throws {
         logger.info("Initializing Pool")
-        if pool != nil {
-          logger.warning("Pool already initialized.")
-          try await close()
+        if (try? pool()) != nil {
+            logger.warning("Pool already initialized.")
+            try await close()
         }
 
         try setProtocolVersion(version: 2)
+        _ = takePool(replacement: try open())
+    }
+
+    private func open() throws -> Pool {
+        let opened: Pool
         do {
-            pool = try openPool(transactionsPath: agent.agentConfig.genesisPath, transactions: nil, nodeWeights: nil)
+            opened = try openPool(transactionsPath: agent.agentConfig.genesisPath, transactions: nil, nodeWeights: nil)
         } catch {
             throw LedgerOpenError(reason: error)
         }
 
-        Task {
+        Task { [logger] in
             do {
-                try await self.pool?.refresh()
-                let status = try await self.pool?.getStatus()
-                logger.debug("Pool status: \(status.debugDescription)")
+                try await opened.refresh()
+                let status = try await opened.getStatus()
+                logger.debug("Pool status: \(status)")
             } catch {
                 logger.warning("Pool refresh failed: \(error)")
             }
         }
+        return opened
+    }
+
+    private func pool() throws -> Pool {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let pool = currentPool else {
+            throw AriesFrameworkError.frameworkError("Pool is not initialized")
+        }
+        return pool
+    }
+
+    private func takePool(replacement: Pool?) -> Pool? {
+        lock.lock()
+        defer { lock.unlock() }
+        defer { currentPool = replacement }
+        return currentPool
+    }
+
+    /**
+     12id fork change (I21): the pool's own network thread can end while the phone is offline, and every later request
+     then fails with `Resource`. Only a new pool helps. The dead one is kept in memory on purpose: the library panics when
+     it frees a pool whose thread has panicked, and the generated `deinit` cannot handle that.
+    */
+    private func reopen(_ dead: Pool) throws -> Pool {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let current = currentPool else {
+            throw AriesFrameworkError.frameworkError("Pool is not initialized")
+        }
+        // Another read may have been first.
+        guard current === dead else {
+            return current
+        }
+        logger.warning("The ledger pool's network thread has ended; opening the pool again")
+        let opened = try open()
+        _ = Unmanaged.passRetained(dead)
+        currentPool = opened
+        return opened
     }
 
     public func registerSchema(did: DidInfo, schemaTemplate: SchemaTemplate) async throws -> String {
@@ -64,8 +110,7 @@ public class IndyLedgerService: LedgerService {
 
     public func getSchema(schemaId: String) async throws -> (String, Int) {
         logger.debug("Get Schema with id: \(schemaId)")
-        let request = try ledger.buildGetSchemaRequest(submitterDid: nil, schemaId: schemaId)
-        let res = try await submitReadRequest(request)
+        let res = try await submitReadRequest { try ledger.buildGetSchemaRequest(submitterDid: nil, schemaId: schemaId) }
         let response = try JSONDecoder().decode(SchemaResponse.self, from: res.data(using: .utf8)!)
         guard let seqNo = response.result.seqNo, let attrNames = response.result.data.attr_names else {
             logger.debug("response: \(res)")
@@ -120,8 +165,7 @@ public class IndyLedgerService: LedgerService {
 
     public func getCredentialDefinition(id: String) async throws -> String {
         logger.debug("Get CredentialDefinition with id: \(id)")
-        let request = try ledger.buildGetCredDefRequest(submitterDid: nil, credDefId: id)
-        let response = try await submitReadRequest(request)
+        let response = try await submitReadRequest { try ledger.buildGetCredDefRequest(submitterDid: nil, credDefId: id) }
         let json = try JSONSerialization.jsonObject(with: response.data(using: .utf8)!) as? [String: Any]
         guard let result = json?["result"] as? [String: Any],
               let data = result["data"] as? [String: Any],
@@ -199,8 +243,7 @@ public class IndyLedgerService: LedgerService {
 
     public func getRevocationRegistryDefinition(id: String) async throws -> String {
         logger.debug("Get RevocationRegistryDefinition with id: \(id)")
-        let request = try ledger.buildGetRevocRegDefRequest(submitterDid: nil, revRegId: id)
-        let response = try await submitReadRequest(request)
+        let response = try await submitReadRequest { try ledger.buildGetRevocRegDefRequest(submitterDid: nil, revRegId: id) }
         let json = try JSONSerialization.jsonObject(with: response.data(using: .utf8)!) as? [String: Any]
         guard let result = json?["result"] as? [String: Any],
               var data = result["data"] as? [String: Any] else {
@@ -214,8 +257,7 @@ public class IndyLedgerService: LedgerService {
 
     public func getRevocationRegistryDelta(id: String, to: Int = Int(Date().timeIntervalSince1970), from: Int = 0) async throws -> (String, Int) {
         logger.debug("Get RevocationRegistryDelta with id: \(id)")
-        let request = try ledger.buildGetRevocRegDeltaRequest(submitterDid: nil, revRegId: id, from: Int64(from), to: Int64(to))
-        let res = try await submitReadRequest(request)
+        let res = try await submitReadRequest { try ledger.buildGetRevocRegDeltaRequest(submitterDid: nil, revRegId: id, from: Int64(from), to: Int64(to)) }
         let response = try JSONDecoder().decode(RevRegDeltaResponse.self, from: res.data(using: .utf8)!)
         let revocationRegistryDelta = RevocationRegistryDelta(
             prevAccum: response.result.data.value.accum_from?.value.accum,
@@ -228,8 +270,7 @@ public class IndyLedgerService: LedgerService {
 
     public func getRevocationRegistry(id: String, timestamp: Int) async throws -> (String, Int) {
         logger.debug("Get RevocationRegistry with id: \(id), timestamp: \(timestamp)")
-        let request = try ledger.buildGetRevocRegRequest(submitterDid: nil, revRegId: id, timestamp: Int64(timestamp))
-        let response = try await submitReadRequest(request)
+        let response = try await submitReadRequest { try ledger.buildGetRevocRegRequest(submitterDid: nil, revRegId: id, timestamp: Int64(timestamp)) }
         let json = try JSONSerialization.jsonObject(with: response.data(using: .utf8)!) as? [String: Any]
         guard let result = json?["result"] as? [String: Any],
               let data = result["data"] as? [String: Any],
@@ -279,10 +320,6 @@ public class IndyLedgerService: LedgerService {
     }
 
     public func submitWriteRequest(_ request: Request, did: DidInfo) async throws {
-        if pool == nil {
-            throw AriesFrameworkError.frameworkError("Pool is not initialized")
-        }
-
         guard let signKey = try await agent.wallet.openSession().fetchKey(name: did.verkey, forUpdate: false) else {
             throw AriesFrameworkError.frameworkError("Key not found: \(did.verkey)")
         }
@@ -290,24 +327,23 @@ public class IndyLedgerService: LedgerService {
         let signature = try signKey.loadLocalKey().signMessage(message: signatureData, sigType: nil)
         try request.setSignature(signature: signature)
 
-        let response = try await pool!.submitRequest(request: request)
+        let response = try await pool().submitRequest(request: request)
         try validateResponse(response)
     }
 
-    public func submitReadRequest(_ request: Request) async throws -> String {
-        if pool == nil {
-            throw AriesFrameworkError.frameworkError("Pool is not initialized")
-        }
-
-        let response = try await pool!.submitRequest(request: request)
+    /// `request` builds it: the library takes a request only once, so a second try needs a new one.
+    func submitReadRequest(_ request: () throws -> Request) async throws -> String {
+        let response = try await reachingLedger(try pool(), reopen: reopen) { try await $0.submitRequest(request: try request()) }
         try validateResponse(response)
         return response
     }
 
     public func close() async throws {
-        if pool != nil {
-            try await pool!.close()
-            pool = nil
+        // 12id fork change (I21): closing a pool whose thread has panicked throws. That must not keep the wallet open.
+        do {
+            try await takePool(replacement: nil)?.close()
+        } catch {
+            logger.warning("Pool not closed: \(error)")
         }
     }
 }

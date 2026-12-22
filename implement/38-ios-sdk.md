@@ -1,6 +1,6 @@
 # iOS holder SDK: plan
 
-**Status:** approved by the owner 2026-12-22, with the recommendations below. S0 (trial build) passed; S1 and S2 done 2026-12-22 (`39-ios-sdk-findings.md`), S3 is next. This is W6 of [`18-phase-9-production.md`](18-phase-9-production.md) (go-live gate).
+**Status:** approved by the owner 2026-12-22, with the recommendations below. S0 (trial build) passed; S1, S2, S3 and S3b done 2026-12-22 (`39-ios-sdk-findings.md`); S4 is written and waits for its first green run. This is W6 of [`18-phase-9-production.md`](18-phase-9-production.md) (go-live gate).
 
 ## Context
 - The Mac is here; the iPhone is not. An Apple developer account is not confirmed.
@@ -43,19 +43,20 @@ Read from its source on 2026-12-22. "Android" is the matching row in `sdk-androi
 | I18 | Accepting an invitation waits up to 20 s for a reply that only comes when somebody asks the mediator, which is the SDK's job | Let the SDK continue once the request is sent | New |
 | I19 | A failed read looks like an empty wallet, and a wrong key like a busy database. The SDK could register a good wallet again, or tell the user it is lost | Separate errors | New |
 | I20 | Messages go through a WebSocket first. iOS cuts it when it suspends the app, and a message written into it is lost without an error | HTTP first | New |
+| I21 | Without a network a ledger read ends in an internal error, and after a spell offline the ledger connection can stay dead until the app is restarted (Android's F14) | Report it as no network; open the ledger connection again |
 
 Not needed on iOS: the bundled Let's Encrypt roots (F8), to be confirmed against staging, and the R8 rules (F6).
 
 ## The SDK
 - **Location:** `sdk-ios/`, laid out like `sdk-android/` (fork, SDK, sample, docs, `FORK.md`).
 - **Name:** module `OneTwoIdSDK`, main type `OneTwoId`. They must differ: a prebuilt Swift library whose module and type share a name fails to import.
-- **Minimum:** iOS 15.0, once the native libraries are rebuilt for it. iOS 15 and 16 are then checked on an old device or Simulator before the release; until that passes, the supported minimum is 17.2.
+- **Minimum:** iOS 15.0, once the native libraries are rebuilt for it. iOS 15 and 16 are then checked in their Simulators on an older GitHub runner (`check-sdk-ios-oldest.yml`), since Xcode 27 cannot run them; until that passes, the supported minimum is 17.2.
 - **API:** `async` functions named as on Android; `states` and `events` as an `AsyncStream`, plus a listener; `OneTwoIdError` as an enum with the Android cases. Times are `Date`. Nothing of the framework is public, which the compiler checks. The public functions are listed in `sdk-ios/api/OneTwoIdSDK.api`, and a change of them fails the check until the list is updated.
 - **Files:** everything is in one folder in `Application Support`, outside backups and readable after the first unlock, so a push can open the wallet on a locked phone.
 
 | Component | Why it is needed | What it costs |
 |---|---|---|
-| Fork with I1–I20 | Without I1 and I2 it is not expected to connect to our mediator | We maintain a second fork; upstream has had no commit since November 2024 |
+| Fork with I1–I21 | Without I1 and I2 it is not expected to connect to our mediator | We maintain a second fork; upstream has had no commit since November 2024 |
 | Wallet key protection | The key that opens the wallet must not leave the phone. It is encrypted by a Secure Enclave key, as Android does with Keystore. The encrypted key is a file beside the wallet, not a keychain entry | Small, and no dependency. No biometric prompt, so a push can open the wallet |
 | Rebuilt native libraries | The prebuilt ones are compiled for iOS 17.2 | Rust on the Mac and a build script; no change to the sources |
 | Delivery scheduler | On-demand collection, as in Android 0.2.0 | A port with its tests |

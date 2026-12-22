@@ -634,6 +634,8 @@ final class WalletCore: @unchecked Sendable {
             return .networkUnavailable(underlying: undeliverable)
         case let network as URLError:
             return .networkUnavailable(underlying: network)
+        case let ledger as LedgerUnreachableError:
+            return .networkUnavailable(underlying: ledger)
         case let wallet as WalletOpenError where wallet.isPermanent:
             return .walletKeyLost(underlying: wallet)
         case let ledger as LedgerOpenError:

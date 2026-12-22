@@ -15,16 +15,18 @@ here="$(cd "$(dirname "$0")" && pwd)"
 
 work="${NATIVE_WORK:-/Users/Shared/12id-native}"
 out="$here/out"
-# Downloaded crates too.
-export CARGO_HOME="$work/cargo"
 # Upstream leaves this unset, so OpenSSL, SQLite and ZeroMQ were compiled for the iOS version of the builder's Xcode.
 export IPHONEOS_DEPLOYMENT_TARGET=15.0
 device=(aarch64-apple-ios)
 simulator=(aarch64-apple-ios-sim x86_64-apple-ios)
 
 mkdir -p "$work"
+# The toolchain too: a crate keeps the path of the cargo that built it.
+export RUSTUP_HOME="$work/rustup"
 rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal >/dev/null
 rustup target add --toolchain "$RUST_TOOLCHAIN" "${device[@]}" "${simulator[@]}" >/dev/null
+# Downloaded crates too. Only now: rustup looks for itself in this folder.
+export CARGO_HOME="$work/cargo"
 
 # --- sources -------------------------------------------------------------------------------------
 src="$work/src"
