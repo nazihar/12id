@@ -17,7 +17,7 @@ android {
         ndk { abiFilters 'arm64-v8a', 'armeabi-v7a' }
         targetSdk 36
         versionCode((project.findProperty('appVersionCode') ?: '1') as int)
-        versionName project.findProperty('appVersionName') ?: '12'
+        versionName project.findProperty('appVersionName') ?: '14'
 
         // The 12id platform the SDK talks to, and this app's own backend (reference/backend).
         buildConfigField 'String', 'PLATFORM_API_URL', "\"${project.findProperty('platformApiUrl') ?: 'https://api.12id.naziharitsolution.com'}\""

@@ -57,4 +57,12 @@ An earlier run (`sdk-dropped-1797928400577`) had the same outcome in all seven c
 
 **`sdk-android.ts` passed** (`sdk-1797928525335`): onboarding, connect, offers, idle (0 pickups in 60 s), offline delivery, proofs, revocation, restart and a spent invitation. Skipped in it: a proof template that lists an old and a new card definition (`OLD_CRED_DEF_ID` was not set).
 
-**Not run:** `sdk-android-refused.ts` (the edge refuses messages with 429). It needs the agent's limit on staging lowered for the run, which is a staging deploy and needs the owner's word.
+### The edge refuses messages (429): `sdk-android-refused.ts`
+The agent's limit on staging was lowered to 2 requests per 10 s for each run, and put back to 200 afterwards (read from Caddy's running configuration). Three offers were accepted at once.
+
+| Run | Result |
+|---|---|
+| 1 | **Failed.** Two cards arrived; the third accept ended with `NetworkUnavailable` after about 10 s. Its offer was still pending, and accepted again under the normal limit the card arrived |
+| 2 (`sdk-refused-1797930349041`), the script accepts again after a refusal | **Passed.** Three cards `done` and stored, 27.4 s after the first of 2 accepts; the edge refused 10 agent requests |
+
+The same check passed with a single accept on 2026-10-08. The likely reason (from the code, not proven): the card no longer comes back on the accept's own connection, so the accepts follow each other faster and compete with the acknowledgements for the 2 slots, and the SDK sends a refused message again only twice. Nothing is lost, but under such a limit the user taps accept a second time. The real limit is 100 times higher, so the SDK stays as it is.

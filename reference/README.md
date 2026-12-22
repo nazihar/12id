@@ -158,7 +158,7 @@ cd android
 ./gradlew :app:assembleDebug -PbackendUrl=https://<your backend> -PplatformApiUrl=https://api.12id.com
 ```
 
-- The SDK version is one line in `android/gradle.properties` (now 0.6.2).
+- The SDK version is one line in `android/gradle.properties` (now 0.6.3).
 - The bank's name, the card's labels and the action's wording are one entry in `Skin.kt`; the screens are `Jubilee.kt`.
 - `-PdemoAccessCode=<code>` prints the access code as a hint on the sign-in screens, for a public demo whose users are not told the code. Without it (the default) no hint is shown; the release workflow takes it from the Actions variable `DEMO_ACCESS_CODE`.
 
