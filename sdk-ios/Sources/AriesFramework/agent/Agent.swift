@@ -87,6 +87,7 @@ public class Agent {
         }
 
         try await wallet.initialize()
+        mediationRecipient.open()
 
         if let publicDidSeed = agentConfig.publicDidSeed {
             try await wallet.initPublicDid(seed: publicDidSeed)
@@ -128,7 +129,7 @@ public class Agent {
      Shutdown the agent. This will close the wallet, disconnect from the ledger, disconnect from the mediator and close open websockets.
     */
     public func shutdown() async throws {
-        mediationRecipient.close()
+        await mediationRecipient.close()
         try await ledgerService.close()
         await messageSender.close()
         if wallet.session != nil {
