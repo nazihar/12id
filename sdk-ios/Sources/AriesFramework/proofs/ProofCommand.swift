@@ -3,6 +3,7 @@ import Foundation
 public class ProofCommand {
     let agent: Agent
     let logger = AgentLogger(category: "ProofCommand")
+    private let answers = AnswerGuard()
 
     init(agent: Agent, dispatcher: Dispatcher) {
         self.agent = agent
@@ -59,35 +60,23 @@ public class ProofCommand {
         requestedCredentials: RequestedCredentials,
         comment: String? = nil) async throws -> ProofExchangeRecord {
 
-        let record = try await agent.proofRepository.getById(proofRecordId)
-        let (message, proofRecord) = try await agent.proofService.createPresentation(
-            proofRecord: record,
-            requestedCredentials: requestedCredentials,
-            comment: comment)
-
-        try await sendReply(message, to: record)
-
-        return proofRecord
+        // 12id fork change (I7): the request is answered once the presentation is sent. Upstream marked it first, so a failed
+        // send, or iOS stopping the app at that moment, lost the request.
+        return try await answers.answering(proofRecordId) {
+            let record = try await agent.proofRepository.getById(proofRecordId)
+            let (message, _) = try await agent.proofService.createPresentation(
+                proofRecord: record,
+                requestedCredentials: requestedCredentials,
+                comment: comment,
+                markSent: false)
+            return try await sendAnswer(message, record: record, newState: .PresentationSent)
+        }
     }
 
-    /**
-     12id fork change (I7): sends the holder's reply to a request. When the send fails the request is pending
-     again, so the user can retry; upstream left it marked as answered.
-    */
-    private func sendReply(_ message: AgentMessage, to record: ProofExchangeRecord) async throws {
-        do {
-            let connection = try await agent.connectionRepository.getById(record.connectionId)
-            try await agent.messageSender.send(message: OutboundMessage(payload: message, connection: connection))
-        } catch {
-            logger.warning("The reply to proof request \(record.id) was not sent; it is pending again")
-            var pending = try await agent.proofRepository.getById(record.id)
-            // Unless the verifier did get it and has answered meanwhile.
-            if pending.state == .PresentationSent || pending.state == .Declined {
-                pending.state = .RequestReceived
-                try await agent.proofRepository.update(pending)
-            }
-            throw error
-        }
+    private func sendAnswer(_ message: AgentMessage, record: ProofExchangeRecord, newState: ProofState) async throws -> ProofExchangeRecord {
+        let connection = try await agent.connectionRepository.getById(record.connectionId)
+        try await agent.messageSender.send(message: OutboundMessage(payload: message, connection: connection))
+        return try await agent.proofService.settleRequest(id: record.id, newState: newState)
     }
 
     /**
@@ -98,11 +87,11 @@ public class ProofCommand {
      - Returns: proof record associated with the sent presentation problem report message.
     */
     public func declineRequest(proofRecordId: String) async throws -> ProofExchangeRecord {
-        let record = try await agent.proofRepository.getById(proofRecordId)
-        let (message, proofRecord) = try await agent.proofService.createPresentationDeclinedProblemReport(proofRecord: record)
-
-        try await sendReply(message, to: record)
-        return proofRecord
+        return try await answers.answering(proofRecordId) {
+            let record = try await agent.proofRepository.getById(proofRecordId)
+            let (message, _) = try await agent.proofService.createPresentationDeclinedProblemReport(proofRecord: record, markSent: false)
+            return try await sendAnswer(message, record: record, newState: .Declined)
+        }
     }
 
     /**

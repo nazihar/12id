@@ -1,9 +1,12 @@
 
 import Foundation
+import Semaphore
 import Anoncreds
 import CollectionConcurrencyKit
 
 public class ProofService {
+    /// 12id fork change (I7): one write to an exchange record at a time.
+    private let recordWrites = AsyncSemaphore(value: 1)
     let agent: Agent
     let logger = AgentLogger(category: "ProofService")
     let revocationService: RevocationService
@@ -97,7 +100,8 @@ public class ProofService {
     public func createPresentation(
         proofRecord: ProofExchangeRecord,
         requestedCredentials: RequestedCredentials,
-        comment: String? = nil) async throws -> (message: PresentationMessage, record: ProofExchangeRecord) {
+        comment: String? = nil,
+        markSent: Bool = true) async throws -> (message: PresentationMessage, record: ProofExchangeRecord) {
 
         var proofRecord = proofRecord
         try proofRecord.assertState(.RequestReceived)
@@ -120,7 +124,9 @@ public class ProofService {
             role: .Sender,
             agentMessage: presentationMessage,
             associatedRecordId: proofRecord.id)
-        try await updateState(proofRecord: &proofRecord, newState: .PresentationSent)
+        if markSent {
+            try await updateState(proofRecord: &proofRecord, newState: .PresentationSent)
+        }
 
         return (presentationMessage, proofRecord)
     }
@@ -166,11 +172,13 @@ public class ProofService {
      - Parameters proofRecord: the proof record for which to create the presentation problem report.
      - Returns: the presentation problem report message and an associated proof record.
     */
-    public func createPresentationDeclinedProblemReport(proofRecord: ProofExchangeRecord) async throws -> (message: PresentationProblemReportMessage, record: ProofExchangeRecord) {
+    public func createPresentationDeclinedProblemReport(proofRecord: ProofExchangeRecord, markSent: Bool = true) async throws -> (message: PresentationProblemReportMessage, record: ProofExchangeRecord) {
         var proofRecord = proofRecord
         try proofRecord.assertState(.RequestReceived)
         let message = PresentationProblemReportMessage(threadId: proofRecord.threadId)
-        try await updateState(proofRecord: &proofRecord, newState: .Declined)
+        if markSent {
+            try await updateState(proofRecord: &proofRecord, newState: .Declined)
+        }
 
         return (message, proofRecord)
     }
@@ -209,9 +217,11 @@ public class ProofService {
         let presentation = try await agent.didCommMessageRepository.findAgentMessage(
             associatedRecordId: proofRecord.id,
             messageType: PresentationMessage.type)
-        if proofRecord.state != .RequestReceived || presentation == nil {
-            try proofRecord.assertState(.PresentationSent)
+        if proofRecord.state == .RequestReceived && presentation != nil {
+            // Reported first, because it was sent after all.
+            try await updateState(proofRecord: &proofRecord, newState: .PresentationSent)
         }
+        try proofRecord.assertState(.PresentationSent)
 
         try await updateState(proofRecord: &proofRecord, newState: .Done)
 
@@ -489,7 +499,23 @@ public class ProofService {
 
     func updateState(proofRecord: inout ProofExchangeRecord, newState: ProofState) async throws {
         proofRecord.state = newState
+        await recordWrites.wait()
+        defer { recordWrites.signal() }
         try await agent.proofRepository.update(proofRecord)
         agent.agentDelegate?.onProofStateChanged(proofRecord: proofRecord)
+    }
+
+    /// 12id fork change (I7): the answer to a request was sent. The acknowledgement can arrive before the send returns, so the
+    /// record is read again and moved on only while it is still pending.
+    func settleRequest(id: String, newState: ProofState) async throws -> ProofExchangeRecord {
+        await recordWrites.wait()
+        defer { recordWrites.signal() }
+        var proofRecord = try await agent.proofRepository.getById(id)
+        if proofRecord.state == .RequestReceived {
+            proofRecord.state = newState
+            try await agent.proofRepository.update(proofRecord)
+            agent.agentDelegate?.onProofStateChanged(proofRecord: proofRecord)
+        }
+        return proofRecord
     }
 }

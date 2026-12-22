@@ -1,6 +1,17 @@
 
 import Foundation
 
+/// 12id fork change (I9): a send that failed. After a timeout the other side may still have the message.
+public struct MessageUndeliverableError: Error, CustomStringConvertible {
+    public let connectionId: String
+    /// The last endpoint's error, or nil when the connection has no endpoint we can use.
+    public let reason: Error?
+
+    public var description: String {
+        return "Message is undeliverable to connection \(connectionId): \(reason.map { "\($0)" } ?? "no supported endpoint")"
+    }
+}
+
 public class MessageSender {
     let agent: Agent
     var defaultOutboundTransport: OutboundTransport?
@@ -36,7 +47,7 @@ public class MessageSender {
             agentMessage.replaceNewDidCommPrefixWithLegacyDidSov()
         }
 
-        if agentMessage.transport == nil {
+        if agentMessage.transport == nil && (agentMessage.acceptsAnswerOnSameConnection() || !canBeReached(message.connection)) {
             agentMessage.transport = TransportDecorator(returnRoute: "all")
         }
 
@@ -53,6 +64,14 @@ public class MessageSender {
         }
 
         return agentMessage
+    }
+
+    /// Whether the other side has an address of ours to answer to: our mediator's, given to it in the handshake.
+    private func canBeReached(_ connection: ConnectionRecord) -> Bool {
+        if let invitation = connection.outOfBandInvitation, (invitation.handshakeProtocols ?? []).isEmpty {
+            return false
+        }
+        return connection.didDoc.didCommServices().contains { $0.serviceEndpoint.hasPrefix("http") || $0.serviceEndpoint.hasPrefix("ws") }
     }
 
     public func send(message: OutboundMessage, endpointPrefix: String? = nil) async throws {
@@ -85,8 +104,7 @@ public class MessageSender {
         }
 
         // 12id fork change (I9): the reason is part of the error; upstream only logged it.
-        let reason = lastError.map { "\($0)" } ?? "no supported endpoint"
-        throw AriesFrameworkError.frameworkError("Message is undeliverable to connection \(message.connection.id): \(reason)")
+        throw MessageUndeliverableError(connectionId: message.connection.id, reason: lastError)
     }
 
     func findDidCommServices(connection: ConnectionRecord) throws -> [DidDocService] {

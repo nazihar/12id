@@ -42,4 +42,8 @@ public class PresentationMessage: AgentMessage {
         }
         return try attachment.getDataAsString()
     }
+
+    override func acceptsAnswerOnSameConnection() -> Bool {
+        return false
+    }
 }

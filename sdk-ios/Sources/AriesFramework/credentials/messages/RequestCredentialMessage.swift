@@ -35,4 +35,8 @@ public class RequestCredentialMessage: AgentMessage {
     public func getRequestAttachmentById(_ id: String) -> Attachment? {
         return requestAttachments.first { $0.id == id }
     }
+
+    override func acceptsAnswerOnSameConnection() -> Bool {
+        return false
+    }
 }

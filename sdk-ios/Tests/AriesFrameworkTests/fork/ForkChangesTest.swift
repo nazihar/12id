@@ -86,6 +86,26 @@ class ForkChangesTest: XCTestCase {
         try await agent.wallet.delete()
     }
 
+    // MARK: I7
+
+    func testACredentialIsNotAskedForOnTheSameConnection() throws {
+        let agent = Agent(agentConfig: try TestHelper.getBaseConfig(name: "route"), agentDelegate: nil)
+        func route(_ message: AgentMessage, _ connection: ConnectionRecord) -> String? {
+            return agent.messageSender.decorateMessage(OutboundMessage(payload: message, connection: connection)).transport?.returnRoute
+        }
+        let request = { RequestCredentialMessage(id: nil, comment: nil, requestAttachments: []) }
+        let presentation = { PresentationMessage(comment: nil, presentationAttachments: []) }
+
+        var connection = TestHelper.getMockConnection(state: .Complete)
+        XCTAssertNil(route(request(), connection))
+        XCTAssertNil(route(presentation(), connection))
+        XCTAssertEqual(route(TrustPingMessage(comment: ""), connection), "all")
+
+        // Without an address of ours the same connection is the only way back.
+        connection.didDoc.service = [DidDocService.didComm(DidCommService(id: "s", serviceEndpoint: DID_COMM_TRANSPORT_QUEUE, recipientKeys: ["key-1"]))]
+        XCTAssertEqual(route(request(), connection), "all")
+    }
+
     // MARK: I9
 
     private final class CountingTransport: OutboundTransport {
