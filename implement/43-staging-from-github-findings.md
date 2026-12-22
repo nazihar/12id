@@ -46,4 +46,9 @@ GitHub held each run until the owner approved it.
 | `biometric-credo` | 30/30 |
 | `issuance-approval-check` | **17/18**: "every signature was valid" failed, 1 bad signature |
 
-**The bad signature was not the platform's.** The event was about connection `bd3c33e6…`, which belongs to the phone tests' tenant and dates from 09:52. All smoke tenants use the same webhook address. That tenant's delivery had failed when the phone test closed its tunnel, was retried, and reached this run at 10:33, signed with its own tenant's secret. `startReceiver` now ignores events of another tenant; a bad signature on the run's own tenant still fails.
+**The bad signature was not the platform's.** The event was about connection `bd3c33e6…`, which belongs to the phone tests' tenant and dates from 09:52. All smoke tenants use the same webhook address. That tenant's delivery had failed when the phone test closed its tunnel, was retried, and reached this run at 10:33, signed with its own tenant's secret. `startReceiver` now ignores events of another tenant; a bad signature on the run's own tenant still fails. Run again with the fix ([run 51044919691](https://github.com/nazihar/12id/actions/runs/51044919691)): **18/18**, with seven late events of another tenant ignored, in under 3 minutes.
+
+## Not tried yet
+
+- Updating the Demo backend from GitHub on the real server.
+- A deploy whose images are not on the VM yet.
