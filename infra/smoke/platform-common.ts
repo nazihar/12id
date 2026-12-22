@@ -158,6 +158,14 @@ export function startReceiver(port: number, options: ReceiverOptions) {
         const expected = createHmac('sha256', options.secret()).update(`${t}.${body}`).digest('hex')
         const signatureValid = parts.some(([key, value]) => key === 'v1' && typeof value === 'string' && value.length === expected.length && timingSafeEqual(Buffer.from(value), Buffer.from(expected)))
         const event = JSON.parse(body) as ReceivedEvent['event']
+        // Every smoke tenant's endpoint is this one address, and a delivery is retried for hours: one that failed
+        // for another tenant's run can arrive in this one, signed with that tenant's secret (implement/43).
+        const tenant = process.env.PLATFORM_TENANT_ID
+        if (tenant && event.tenantId !== tenant) {
+          console.log(`  [${now()}] webhook ignored: it is for another tenant`)
+          response.writeHead(200).end('ok')
+          return
+        }
         events.push({ receivedAt: now(), type: event.type, signatureValid, event })
         const summary = event.type === 'wallet.sync_requested' ? `wallet ${String(event.data.walletId).slice(0, 8)}` : `${String(event.data.id).slice(0, 8)} ${event.data.previousState ?? '·'} -> ${event.data.state}`
         console.log(`  [${now()}] webhook ${event.type} ${summary}${signatureValid ? '' : '  !! BAD SIGNATURE'}`)
