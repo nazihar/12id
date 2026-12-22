@@ -88,3 +88,10 @@ The first version of the third fix (`36045d0`) would not have worked: Indy VDR t
 **Not shown:** that the phone itself used the reopened pool. The old error did not come back in the 8 rounds, and the sample's log cannot show the framework's lines. The proof is `DeadPoolTest`.
 
 **Left as it is:** an accept without a network takes up to a minute to fail, which is Indy VDR's own limit. The Demo app opened offline says "Could not set up your wallet" until it is opened again.
+
+## Released (2026-12-22)
+| What | Tag | Checked |
+|---|---|---|
+| Android SDK 0.6.3 | `sdk-android-v0.6.3` (`939fc9a`) | on maven.12id.com |
+| Android SDK 0.6.4 | `sdk-android-v0.6.4` (`ca93cfb`) | on maven.12id.com, all four artifacts; the guide on docs.12id.com names it |
+| 12iD Demo app 14, on SDK 0.6.4 | `reference-app-v14` (`09439d6`) | the APK behind `https://demo.12id.naziharitsolution.com/app` is version 14 |
