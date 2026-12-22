@@ -63,9 +63,13 @@ class LedgerService(val agent: Agent) {
         }
 
         GlobalScope.launch {
-            pool?.refresh()
-            val status = pool?.getStatus()
-            logger.debug("Pool status after refresh: $status")
+            // 12id fork change (F14): without a network this fails, and nobody would catch it. Reads work without it.
+            try {
+                pool?.refresh()
+                logger.debug("Pool status after refresh: ${pool?.getStatus()}")
+            } catch (e: Exception) {
+                logger.warn("Pool refresh failed: ${e.message}")
+            }
         }
     }
 
@@ -355,7 +359,7 @@ class LedgerService(val agent: Agent) {
             throw Exception("Pool is not initialized")
         }
 
-        val response = pool!!.submitRequest(request)
+        val response = reachingLedger { pool!!.submitRequest(request) }
         validateResponse(response)
         return response
     }

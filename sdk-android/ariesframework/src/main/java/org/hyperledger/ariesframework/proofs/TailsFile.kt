@@ -2,6 +2,7 @@ package org.hyperledger.ariesframework.proofs
 
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import org.hyperledger.ariesframework.ledger.LedgerUnreachableException
 import org.hyperledger.ariesframework.util.Base58
 import java.io.File
 import java.io.IOException
@@ -36,7 +37,13 @@ internal object TailsFile {
         val partial = File(target.parentFile, "${target.name}.part")
         try {
             val digest = if (location.startsWith("http://") || location.startsWith("https://")) {
-                download(client, location, partial, maxBytes)
+                try {
+                    download(client, location, partial, maxBytes)
+                } catch (e: TailsFileException) {
+                    throw e
+                } catch (e: IOException) {
+                    throw LedgerUnreachableException("the tails file could not be fetched from $location: ${e.message}", e)
+                }
             } else {
                 File(location).inputStream().use { copy(it, partial, maxBytes) }
             }
