@@ -1,6 +1,8 @@
 # Checks for sdk-ios/ (implement/38, S4): the framework's and the SDK's tests in the Simulator, the list of public
-# functions (api/OneTwoIdSDK.api), the prebuilt package, and the sample built on it as a customer's app would be.
-# A macOS minute costs ten times a Linux one, so this runs on pull requests and by hand, not again on master.
+# functions (api/OneTwoIdSDK.api), the prebuilt package, the sample built on it as a customer's app would be, and that
+# sample started on the oldest iOS versions we support.
+# Free in a public repository; in a private one a macOS minute costs ten times a Linux one. So this runs on
+# pull requests and by hand, not again on master.
 name: ci-sdk-ios
 
 on:
@@ -22,14 +24,15 @@ env:
 jobs:
   check:
     runs-on: xcode-27
-    timeout-minutes: 90
+    timeout-minutes: 150
     defaults:
       run:
         working-directory: sdk-ios
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      # Built from source only when the pinned inputs or the script change.
-      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+      # Built from source only when the pinned inputs or the script change: that takes over half an hour. Saved at once,
+      # so a failing test does not lose it.
+      - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         id: native
         with:
           path: sdk-ios/native/out
@@ -37,6 +40,11 @@ jobs:
       - name: Native libraries
         if: steps.native.outputs.cache-hit != 'true'
         run: native/build.sh
+      - uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        if: steps.native.outputs.cache-hit != 'true'
+        with:
+          path: sdk-ios/native/out
+          key: ${{ steps.native.outputs.cache-primary-key }}
       - name: Tests
         run: xcodebuild test -quiet -scheme holder-sdk-ios -destination "$SIMULATOR" -derivedDataPath DerivedData -disableAutomaticPackageResolution
       - name: Public functions
@@ -48,3 +56,51 @@ jobs:
         run: |
           xcodebuild build -quiet -scheme Sample -destination "$SIMULATOR" -derivedDataPath DerivedData
           xcodebuild build -quiet -scheme Sample -configuration Release -destination 'generic/platform=iOS' -derivedDataPath DerivedData CODE_SIGNING_ALLOWED=NO
+      - name: The sample for the older Simulators
+        working-directory: sdk-ios/sample
+        run: |
+          xcodebuild build -quiet -scheme Sample -destination 'generic/platform=iOS Simulator' -derivedDataPath DerivedDataOldest \
+            SAMPLE_BACKEND_URL=https://127.0.0.1:1/sdk
+          ditto -c -k --keepParent DerivedDataOldest/Build/Products/Debug-iphonesimulator/Sample.app "$RUNNER_TEMP/Sample.zip"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: sample
+          path: ${{ runner.temp }}/Sample.zip
+          retention-days: 3
+
+  # iOS 15 and 16 do not run on a Mac with Xcode 27, so an older runner starts the app that was built above. The app has no
+  # wallet token here (its backend is an address nobody listens on). Reaching that error shows that every library
+  # loaded, that Askar made the wallet key and that the Secure Enclave code wrapped it.
+  start:
+    needs: check
+    runs-on: macos-15
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        ios: ['15.5', '16.4']
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: sample
+      - run: ditto -x -k Sample.zip .
+      - name: Simulator with iOS ${{ matrix.ios }}
+        run: |
+          xcodebuild -downloadPlatform iOS -buildVersion ${{ matrix.ios }}
+          device="$(xcrun simctl create oldest 'iPhone 13' "com.apple.CoreSimulator.SimRuntime.iOS-$(echo '${{ matrix.ios }}' | tr . -)")"
+          xcrun simctl boot "$device"
+          xcrun simctl bootstatus "$device"
+          echo "DEVICE=$device" >> "$GITHUB_ENV"
+      - name: The app starts, and gets as far as asking for its wallet token
+        run: |
+          xcrun simctl install "$DEVICE" Sample.app
+          xcrun simctl launch "$DEVICE" com.onetwoid.sample
+          log="$(xcrun simctl get_app_container "$DEVICE" com.onetwoid.sample data)/Documents/smoke/app.log"
+          for _ in $(seq 60); do
+            if grep -q 'state=' "$log" 2>/dev/null; then break; fi
+            sleep 2
+          done
+          cat "$log"
+          grep -q 'state=failed networkUnavailable' "$log"
+          sleep 5
+          xcrun simctl spawn "$DEVICE" launchctl list | grep com.onetwoid.sample
