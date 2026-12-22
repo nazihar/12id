@@ -74,8 +74,11 @@ public class CredentialsCommand {
         } catch {
             logger.warning("The reply to offer \(record.id) was not sent; it is pending again")
             var pending = try await agent.credentialExchangeRepository.getById(record.id)
-            pending.state = .OfferReceived
-            try await agent.credentialExchangeRepository.update(pending)
+            // Unless the issuer did get it and has answered meanwhile.
+            if pending.state == .RequestSent || pending.state == .Declined {
+                pending.state = .OfferReceived
+                try await agent.credentialExchangeRepository.update(pending)
+            }
             throw error
         }
     }

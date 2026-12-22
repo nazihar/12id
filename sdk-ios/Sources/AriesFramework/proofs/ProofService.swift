@@ -204,7 +204,14 @@ public class ProofService {
         var proofRecord = try await agent.proofRepository.getByThreadAndConnectionId(
             threadId: ackMessage.threadId,
             connectionId: connection.id)
-        try proofRecord.assertState(.PresentationSent)
+        // 12id fork change (I7): the send can fail after the verifier got the presentation; the request is pending again then,
+        // and this answer settles it.
+        let presentation = try await agent.didCommMessageRepository.findAgentMessage(
+            associatedRecordId: proofRecord.id,
+            messageType: PresentationMessage.type)
+        if proofRecord.state != .RequestReceived || presentation == nil {
+            try proofRecord.assertState(.PresentationSent)
+        }
 
         try await updateState(proofRecord: &proofRecord, newState: .Done)
 

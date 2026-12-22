@@ -81,8 +81,11 @@ public class ProofCommand {
         } catch {
             logger.warning("The reply to proof request \(record.id) was not sent; it is pending again")
             var pending = try await agent.proofRepository.getById(record.id)
-            pending.state = .RequestReceived
-            try await agent.proofRepository.update(pending)
+            // Unless the verifier did get it and has answered meanwhile.
+            if pending.state == .PresentationSent || pending.state == .Declined {
+                pending.state = .RequestReceived
+                try await agent.proofRepository.update(pending)
+            }
             throw error
         }
     }
