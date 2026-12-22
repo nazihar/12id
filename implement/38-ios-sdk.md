@@ -38,6 +38,7 @@ Read from its source on 2026-12-22. "Android" is the matching row in `sdk-androi
 | I13 | Bluetooth transport is compiled in, although we don't use it. Apple can require every customer's app to explain Bluetooth use | Remove it and its dependency | New |
 | I14 | Framework logs go only to Apple's log, not to the customer's `logSink` | Route them through one logger, `Info` by default | F5 |
 | I15 | Creating a wallet sometimes fails with "database is locked". Likely cause, not proven: the previous wallet at the same path has not fully closed | Wait for the close; retry creation briefly. Matters for `reset()` followed by `initialize()` | New |
+| I16 | A task that is still running when the wallet closes crashes the app: the framework force-unwraps the closed wallet | Throw an error instead | New |
 
 Not needed on iOS: the bundled Let's Encrypt roots (F8), to be confirmed against staging, and the R8 rules (F6).
 
@@ -49,7 +50,7 @@ Not needed on iOS: the bundled Let's Encrypt roots (F8), to be confirmed against
 
 | Component | Why it is needed | What it costs |
 |---|---|---|
-| Fork with I1–I15 | Without I1 and I2 it is not expected to connect to our mediator | We maintain a second fork; upstream has had no commit since November 2024 |
+| Fork with I1–I16 | Without I1 and I2 it is not expected to connect to our mediator | We maintain a second fork; upstream has had no commit since November 2024 |
 | Wallet key protection | The key that opens the wallet must not leave the phone. It is encrypted by a Secure Enclave key, as Android does with Keystore | Small, and no dependency. No biometric prompt, so a push can open the wallet |
 | Rebuilt native libraries | The prebuilt ones are compiled for iOS 17.2 | Rust on the Mac and a build script; no change to the sources |
 | Delivery scheduler | On-demand collection, as in Android 0.2.0 | A port with its tests |
@@ -66,7 +67,7 @@ Not needed on iOS: the bundled Let's Encrypt roots (F8), to be confirmed against
 | Step | Content | Needs | Done when |
 |---|---|---|---|
 | S0 | Trial build of the unchanged framework | Mac | ✅ 2026-12-22 |
-| S1 | Fork with I1–I15, each with a test | Mac | Tests pass; the Simulator connects to staging's mediator |
+| S1 | Fork with I1–I16, each with a test | Mac | Tests pass; the Simulator connects to staging's mediator |
 | S2 | SDK, unit tests ported from Android, public API check | Mac | Same test cases as Android pass |
 | S3 | Sample app and `infra/smoke/sdk-ios.ts`, driven through the Simulator | Mac, staging | The steps of `smoke:sdk-android` pass, with simulated pushes, plus I7 and I8 with the network cut |
 | S3b | Native libraries rebuilt for iOS 15 | Mac with Rust | Every object is built for iOS 15 or lower; the S3 smoke passes on them |
