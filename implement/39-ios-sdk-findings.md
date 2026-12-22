@@ -17,6 +17,11 @@ Evidence for the plan in `38-ios-sdk.md`. All runs are on the owner's Mac (Apple
 | `a5a3be3` | Wallet, storage, inbox and delivery tests, 15 times | 494 of 495. No "database is locked" and no "disk I/O error". The one failure is the key bug below |
 | `52f35b2` | Full suite from an empty build folder | 129 passed, 0 failed, 1 skipped |
 | `52f35b2` | The failing test, 200 times | 200 passed |
+| `f8b9f32` | Live test again | Passed in 2.9 s |
+| `52ff11a` | Full suite (final I7) | 133 passed, 0 failed, 1 skipped |
+| `52ff11a` | Delivery tests, 10 times | 80 passed |
+| `241706c` | The 50 tests around the last change (shutdown, declines) | 50 passed |
+| `241706c` | Live test again | Passed in 2.9 s |
 
 **What the live test shows.** Two new wallets registered at the staging mediator with their own invitations and connected to each other. Every message between them was forwarded, queued and picked up. One wallet was then stopped and started again without a new invitation. Not shown yet: an organisation, a credential or a proof through staging (S3).
 
@@ -29,3 +34,9 @@ Evidence for the plan in `38-ios-sdk.md`. All runs are on the owner's Mac (Apple
 - An organisation or mediator with such a key could never be reached from that phone, and trying again would not help. Any app on upstream has this bug.
 - Replaced by our own base58 code. `Base58Test` packs and unpacks a message with a real key that starts with zero. The failed run did not print its key, so the link to that run is an inference. 200 clean repeats alone would not prove it: the failure was rare enough to be missed.
 - Android is not affected by reading its code: its base58 comes from bitcoinj and keeps the zeros.
+
+### A failed send and a lost answer (I7, I8)
+
+- I7 follows the Android plan `40-android-lost-replies.md`; the measurements with Credo are in `41-android-lost-replies-findings.md`. Tested here: a send that fails, a request that arrives although its send failed (with and without a retry), a second tap while the first answer is being sent, and that the app is told about an answer only after it was sent.
+- Not shown yet: these cases against staging with a real network cut (S3).
+- Shutting down during a pickup lost the messages the mediator had just handed over (found by reading the code after a test log showed "Wallet is not open"). `shutdown()` now waits for them, at most 5 seconds. It follows one pickup at a time, so the SDK must not run two at once.

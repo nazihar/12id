@@ -228,6 +228,7 @@ class DeliveryTest: XCTestCase {
         } catch {}
 
         _ = try await accepted
+        toFaber.delay = 0
         try await waitForState(record, .Done)
     }
 
