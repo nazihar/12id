@@ -17,4 +17,10 @@ cd sdk-ios
 xcodebuild test -scheme holder-sdk-ios -destination 'platform=iOS Simulator,name=iPhone 17' -derivedDataPath DerivedData
 ```
 
+Then check the public functions (`update` instead of `check` writes the list again):
+
+```sh
+api/public-api.py check arm64-apple-ios15.0-simulator "$(xcrun --sdk iphonesimulator --show-sdk-path)" DerivedData/Build/Products/Debug-iphonesimulator
+```
+
 `MediatorLiveTest` is skipped unless it gets two single-use mediator invitations (`GET /v1/wallet/mediator-invitation`, one per wallet) in `TEST_RUNNER_MEDIATOR_INVITATIONS`, separated by a space.

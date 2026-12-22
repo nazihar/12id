@@ -1,6 +1,6 @@
 # iOS holder SDK: plan
 
-**Status:** approved by the owner 2026-12-22, with the recommendations below. S0 (trial build) passed; S1 done 2026-12-22 (`39-ios-sdk-findings.md`), S2 in progress. This is W6 of [`18-phase-9-production.md`](18-phase-9-production.md) (go-live gate). Evidence will go in `39-ios-sdk-findings.md`.
+**Status:** approved by the owner 2026-12-22, with the recommendations below. S0 (trial build) passed; S1 and S2 done 2026-12-22 (`39-ios-sdk-findings.md`), S3 is next. This is W6 of [`18-phase-9-production.md`](18-phase-9-production.md) (go-live gate).
 
 ## Context
 - The Mac is here; the iPhone is not. An Apple developer account is not confirmed.
@@ -40,6 +40,9 @@ Read from its source on 2026-12-22. "Android" is the matching row in `sdk-androi
 | I15 | Creating a wallet sometimes fails with "database is locked". Likely cause, not proven: the previous wallet at the same path has not fully closed | Wait for the close; retry creation briefly. Matters for `reset()` followed by `initialize()` | New |
 | I16 | A task that is still running when the wallet closes crashes the app: the framework force-unwraps the closed wallet | Throw an error instead | New |
 | I17 | The base58 library `Base58Swift` misreads every key that starts with a zero byte, about 1 in 256; that organisation could never be reached. Found by repeating the tests | Our own base58 code; three fewer dependencies | Not affected |
+| I18 | Accepting an invitation waits up to 20 s for a reply that only comes when somebody asks the mediator, which is the SDK's job | Let the SDK continue once the request is sent | New |
+| I19 | A failed read looks like an empty wallet, and a wrong key like a busy database. The SDK could register a good wallet again, or tell the user it is lost | Separate errors | New |
+| I20 | Messages go through a WebSocket first. iOS cuts it when it suspends the app, and a message written into it is lost without an error | HTTP first | New |
 
 Not needed on iOS: the bundled Let's Encrypt roots (F8), to be confirmed against staging, and the R8 rules (F6).
 
@@ -47,31 +50,32 @@ Not needed on iOS: the bundled Let's Encrypt roots (F8), to be confirmed against
 - **Location:** `sdk-ios/`, laid out like `sdk-android/` (fork, SDK, sample, docs, `FORK.md`).
 - **Name:** module `OneTwoIdSDK`, main type `OneTwoId`. They must differ: a prebuilt Swift library whose module and type share a name fails to import.
 - **Minimum:** iOS 15.0, once the native libraries are rebuilt for it. iOS 15 and 16 are then checked on an old device or Simulator before the release; until that passes, the supported minimum is 17.2.
-- **API:** `async` functions named as on Android; `events` as an `AsyncStream` plus a listener; `OneTwoIdError` as an enum with the Android cases.
+- **API:** `async` functions named as on Android; `states` and `events` as an `AsyncStream`, plus a listener; `OneTwoIdError` as an enum with the Android cases. Times are `Date`. Nothing of the framework is public, which the compiler checks. The public functions are listed in `sdk-ios/api/OneTwoIdSDK.api`, and a change of them fails the check until the list is updated.
+- **Files:** everything is in one folder in `Application Support`, outside backups and readable after the first unlock, so a push can open the wallet on a locked phone.
 
 | Component | Why it is needed | What it costs |
 |---|---|---|
-| Fork with I1–I17 | Without I1 and I2 it is not expected to connect to our mediator | We maintain a second fork; upstream has had no commit since November 2024 |
-| Wallet key protection | The key that opens the wallet must not leave the phone. It is encrypted by a Secure Enclave key, as Android does with Keystore | Small, and no dependency. No biometric prompt, so a push can open the wallet |
+| Fork with I1–I20 | Without I1 and I2 it is not expected to connect to our mediator | We maintain a second fork; upstream has had no commit since November 2024 |
+| Wallet key protection | The key that opens the wallet must not leave the phone. It is encrypted by a Secure Enclave key, as Android does with Keystore. The encrypted key is a file beside the wallet, not a keychain entry | Small, and no dependency. No biometric prompt, so a push can open the wallet |
 | Rebuilt native libraries | The prebuilt ones are compiled for iOS 17.2 | Rust on the Mac and a build script; no change to the sources |
 | Delivery scheduler | On-demand collection, as in Android 0.2.0 | A port with its tests |
 | Signed genesis check | A compromised platform cannot point the wallet at another ledger | A port with its tests; Askar already has the signature check |
-| Privacy manifest | The App Store asks for one, and the framework and native libraries have none | One file |
+| Privacy manifest | The App Store asks for one, and the framework and native libraries have none | One file, to be checked again after S3b |
 | Sample app | Our test target and the customer's example | A small SwiftUI app |
 
 ### Where iOS differs from Android
 - **Push.** iOS limits silent pushes and does not deliver them after the user force-quits the app. The guide will recommend a visible push; opening the app always collects what is queued.
-- **Background time.** iOS gives about 30 s after a push, and Android's follow-up checks run to 32 s. On iOS the last check runs only if the app is still alive; the next opening covers the rest.
-- **Reinstall.** The iOS keychain survives an uninstall, but the wallet files do not. A key without a wallet is deleted at start.
+- **Background time.** iOS gives about 30 s after a push, and Android's follow-up checks run to 32 s. `awaitDelivery` therefore ends after 22 s by default; the next opening covers the rest. Each pickup and each answer asks iOS for the time to finish, so the app is not suspended halfway.
+- **Reinstall.** The wallet's key is not in the iOS keychain, which survives an uninstall. Uninstalling removes the wallet and its key together, as on Android.
 
 ## Steps
 | Step | Content | Needs | Done when |
 |---|---|---|---|
 | S0 | Trial build of the unchanged framework | Mac | ✅ 2026-12-22 |
-| S1 | Fork with I1–I17, each with a test | Mac | Tests pass; the Simulator connects to staging's mediator |
-| S2 | SDK, unit tests ported from Android, public API check | Mac | Same test cases as Android pass |
+| S1 | Fork with I1–I17, each with a test (I18–I20 were found in S2) | Mac | Tests pass; the Simulator connects to staging's mediator |
+| S2 | SDK, unit tests ported from Android, public API check | Mac | ✅ 2026-12-22: same test cases as Android pass |
 | S3 | Sample app and `infra/smoke/sdk-ios.ts`, driven through the Simulator | Mac, staging | The steps of `smoke:sdk-android` pass, with simulated pushes, plus I7 and I8 with the network cut |
-| S3b | Native libraries rebuilt for iOS 15 | Mac with Rust | Every object is built for iOS 15 or lower; the S3 smoke passes on them |
+| S3b | Native libraries rebuilt for iOS 15, and the script that makes the prebuilt package | Mac with Rust | Every object is built for iOS 15 or lower; the package has no coverage code and has its privacy file and Swift module files inside; the S3 smoke passes on it |
 | S4 | CI on a macOS runner; integration guide | Cloud | Green on a pull request |
 | S5 | iPhone checks | iPhone; a free Apple ID is enough | Install, camera QR, Secure Enclave, mobile data |
 | S6 | Real push, release | Paid Apple account ($99 a year) | First tagged release |
@@ -82,7 +86,7 @@ Not needed on iOS: the bundled Let's Encrypt roots (F8), to be confirmed against
 ## Delivery to customers
 One prebuilt package added by URL in Xcode (Swift Package Manager), as Android customers add one Maven dependency.
 - **Why prebuilt:** customers do not compile our fork or inherit its dependency versions.
-- **Cost:** a small public repository for the package manifest and release files, created by the owner before S6. The library's size in an app is measured in S2.
+- **Cost:** a small public repository for the package manifest and release files, created by the owner before S6. The library adds about 11 MB to a download (zipped) and 28 MB on the phone.
 
 ## Not in the first release
 - **Prism face capture:** Prism's own iOS SDK has no capture yet (`30-prism-biometric.md`, F6).

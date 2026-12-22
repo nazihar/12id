@@ -4,8 +4,8 @@
     api/public-api.py check  <target triple> <sdk path, or - for none> <folder>...
     api/public-api.py update <target triple> <sdk path, or - for none> <folder>...
 
-The folders are the build's products: the one with OneTwoIdSDK.swiftmodule in it, and those with the module maps of the native
-libraries. `check` fails when the SDK differs from OneTwoIdSDK.api; `update` rewrites
+On a Mac one folder is enough: DerivedData/Build/Products/Debug-iphonesimulator, with the target arm64-apple-ios15.0-simulator.
+Make the list on a Mac: the compiler on Linux leaves out some annotations. `check` fails when the SDK differs from OneTwoIdSDK.api; `update` rewrites
 that file, so a change of the public functions always shows in the review.
 """
 import difflib
