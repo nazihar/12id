@@ -40,3 +40,43 @@ Evidence for the plan in `38-ios-sdk.md`. All runs are on the owner's Mac (Apple
 - I7 follows the Android plan `40-android-lost-replies.md`; the measurements with Credo are in `41-android-lost-replies-findings.md`. Tested here: a send that fails, a request that arrives although its send failed (with and without a retry), a second tap while the first answer is being sent, and that the app is told about an answer only after it was sent.
 - Not shown yet: these cases against staging with a real network cut (S3).
 - Shutting down during a pickup lost the messages the mediator had just handed over (found by reading the code after a test log showed "Wallet is not open"). `shutdown()` now waits for them, at most 5 seconds. It follows one pickup at a time, so the SDK must not run two at once.
+
+## S2: the SDK (2026-12-22)
+
+| Commit | Run | Result |
+|---|---|---|
+| `578414b` | Full suite, SDK (108 tests) and framework (140), in the Simulator | 247 passed, 0 failed, 1 skipped (the live test) |
+| `578414b` | Live test against staging's mediator | Passed in 4.3 s |
+| `578414b` | Public function list | 201 declarations. The first list was made on Linux, which leaves out `@Sendable`; corrected in three places by the Mac's output. Not run again since |
+
+- `WalletCoreTest` runs the whole SDK against a mediator, an issuer and a verifier in memory, with real wallets and AnonCreds objects: connect, offer, card, restart offline, proof, a send that fails, a double tap, a decline, a lost key, a reset.
+- Not shown yet: the SDK itself against staging, a real ledger, a push, and a real Secure Enclave outside the Simulator (S3, S5).
+- The SDK also builds on Linux with the native libraries compiled from source and small stand-ins for Apple's modules. That is not in the repository; it made most of the testing possible without the Mac.
+
+### Found on the way
+
+| Finding | What was done |
+|---|---|
+| A wallet deleted right after it closed could stop halfway, because the closing database removes its own files meanwhile. What was left never opened again. Seen in 2 tests on Linux | I15 extended. No such error in 40 more runs of the wallet tests |
+| A failed read of the wallet looked like a new wallet | I19 |
+| Accepting an invitation waited for an answer nobody collected | I18 |
+| A message written into a WebSocket that iOS has cut is lost without an error | I20. The order is covered by a test; the live log does not name the address used |
+
+### Release build for a device (arm64)
+
+| | Without coverage code | As Xcode's own scheme builds it |
+|---|---|---|
+| Binary | 31.6 MB | 34.1 MB |
+| Stripped | 27.7 MB | 28.7 MB |
+| Stripped and zipped | **11.0 MB** | 11.3 MB |
+
+For the packaging script (S3b):
+- Xcode's own scheme puts test-coverage code into the release build. `CLANG_ENABLE_CODE_COVERAGE=NO CLANG_COVERAGE_MAPPING=NO` removes it.
+- The privacy file ends up in a bundle beside the framework, and the Swift module files are missing. Apple wants the privacy file in the bundle that holds the binary, so both must be put inside.
+- The framework's id and version are automatic, and the binary names SDK 15.0 as the one it was linked with, although Xcode 27.3 was used. To be looked at before an App Store upload.
+- 982 linker warnings say the prebuilt native libraries were compiled for iOS 17.2, as known from S0.
+
+### Privacy manifest
+
+- The binary uses `stat`, `fstat`, `lstat` (file metadata) and `statfs`, `fstatfs` (disk space), and nothing from Apple's "system boot time" list. The manifest now declares the first two and no longer the third.
+- `statfs` comes from Askar. The likely user is SQLite, which asks for the type of file system, not for free space. Apple has no reason for that; `E174.1` (enough space to write) is the nearest. S3b can probably remove the call with an SQLite build option, and then the entry goes too.

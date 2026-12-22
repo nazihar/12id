@@ -84,7 +84,7 @@ LogLevel.init(rawValue:): init?(rawValue: Int)
 LogLevel.warn: case warn
 LogLevel: conforms to Comparable, Equatable, Hashable, RawRepresentable, Sendable
 LogLevel: enum LogLevel
-LogSink: typealias LogSink = (LogLevel, String, (any Error)?) -> Void
+LogSink: typealias LogSink = @Sendable (LogLevel, String, (any Error)?) -> Void
 OneTwoId.acceptOffer(_:): static func acceptOffer(_ id: String) async throws
 OneTwoId.addListener(_:): static func addListener(_ listener: any WalletListener)
 OneTwoId.awaitDelivery(timeout:): static func awaitDelivery(timeout: TimeInterval = 22) async
@@ -114,11 +114,11 @@ OneTwoId: enum OneTwoId
 OneTwoIdConfig.apiBaseUrl: var apiBaseUrl: String
 OneTwoIdConfig.genesisPublicKeys: var genesisPublicKeys: [String]
 OneTwoIdConfig.idlePollInterval: var idlePollInterval: TimeInterval?
-OneTwoIdConfig.init(apiBaseUrl:label:logSink:minLogLevel:idlePollInterval:genesisPublicKeys:walletTokenProvider:): init(apiBaseUrl: String, label: String = "12id wallet", logSink: LogSink? = nil, minLogLevel: LogLevel = .info, idlePollInterval: TimeInterval? = nil, genesisPublicKeys: [String]? = nil, walletTokenProvider: @escaping () async throws -> String)
+OneTwoIdConfig.init(apiBaseUrl:label:logSink:minLogLevel:idlePollInterval:genesisPublicKeys:walletTokenProvider:): init(apiBaseUrl: String, label: String = "12id wallet", logSink: LogSink? = nil, minLogLevel: LogLevel = .info, idlePollInterval: TimeInterval? = nil, genesisPublicKeys: [String]? = nil, walletTokenProvider: @escaping @Sendable () async throws -> String)
 OneTwoIdConfig.label: var label: String
 OneTwoIdConfig.logSink: var logSink: LogSink?
 OneTwoIdConfig.minLogLevel: var minLogLevel: LogLevel
-OneTwoIdConfig.walletTokenProvider: var walletTokenProvider: () async throws -> String
+OneTwoIdConfig.walletTokenProvider: var walletTokenProvider: @Sendable () async throws -> String
 OneTwoIdConfig: conforms to Sendable
 OneTwoIdConfig: struct OneTwoIdConfig
 OneTwoIdError.biometricCancelled: case biometricCancelled

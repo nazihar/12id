@@ -1,5 +1,5 @@
 .build/
 .swiftpm/
-DerivedData/
+DerivedData*/
 xcuserdata/
 *.xcresult
