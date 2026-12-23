@@ -1,6 +1,6 @@
 # Cards lost after arrival on Android: plan
 
-**Status:** approved by the owner 2026-12-23 ("build and test the fix. then release"). Evidence: [`45-android-lost-on-arrival-findings.md`](45-android-lost-on-arrival-findings.md).
+**Status:** approved by the owner 2026-12-23 ("build and test the fix. then release"). Built and tested; SDK `0.6.5` is released, on top of staging. Evidence: [`45-android-lost-on-arrival-findings.md`](45-android-lost-on-arrival-findings.md).
 
 ## Context
 The mediator deletes a message when it hands it to the phone. If the phone then fails to store the card, nobody has it any more, and the organisation must issue it again. The same goes for an offer or a proof request.
@@ -62,5 +62,5 @@ All of it is in the SDK. The platform, the mediator and the console do not chang
 ## Size
 Small to medium: two new files and about a dozen changed ones, with the iOS code as the model. As with plan 40, most of the effort is in S2 and S3.
 
-## To decide
-Build S1 to S3 with all five changes? **Recommended: yes.** The release (S4) is a separate go-ahead.
+## Decided by the owner, 2026-12-23
+Build all five changes, then release the SDK and the 12iD Demo app with it.
