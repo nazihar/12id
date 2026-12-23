@@ -11,7 +11,8 @@
  *   cd sdk-ios && native/build.sh && package/build.sh
  *   cd sample && xcodebuild build -scheme Sample -destination 'platform=iOS Simulator,name=iPhone 17' -derivedDataPath DerivedData
  *   xcrun simctl boot 'iPhone 17'
- * SIMULATOR picks the device (default: booted), APP_PATH the built app. ONLY=7,8 runs those steps after 1 and 2.
+ * SIMULATOR picks the device (default: booted), APP_PATH the built app. IPHONE=<id from `xcrun devicectl list devices`>
+ * uses a connected iPhone instead; it needs an app that is signed for it (sdk-ios/README.md). ONLY=7,8 runs those steps after 1 and 2.
  *
  * Steps: 1 fresh install → Ready; 2 connect; 3 expected offer → pending → accept → done; 4 offer pushed while the app is
  * open → declined; 5 the open, idle app sends no pickups for 60 s; 6 an offer without a push is collected when the app
@@ -24,15 +25,14 @@
  * The Simulator refuses silent pushes ("no user visible content"), so 4 and 7 run what the app does on a push. That iOS
  * wakes a suspended or stopped app for one needs an iPhone and a push key (S6).
  */
-import { execFile } from 'node:child_process'
-import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
-import { promisify } from 'node:util'
+import { writeFileSync } from 'node:fs'
 
+import { iPhone, simulator } from './ios-device.ts'
 import { consoleClient, env, now, offerAttributes, platformClient, publishCatalogue, sleep, startReceiver } from './platform-common.ts'
 
 const APP = 'com.onetwoid.sample'
 const appPath = env('APP_PATH', new URL('../../sdk-ios/sample/DerivedData/Build/Products/Debug-iphonesimulator/Sample.app', import.meta.url).pathname)
-const device = env('SIMULATOR', 'booted')
+const device = process.env.IPHONE ? iPhone(process.env.IPHONE, APP, appPath) : simulator(env('SIMULATOR', 'booted'), APP, appPath)
 const api = platformClient(env('PLATFORM_API', 'https://api.12id.naziharitsolution.com'), env('PLATFORM_API_KEY'))
 // Setup routes are console only (review K1): publishing, templates, the webhook endpoint.
 const setup = consoleClient()
@@ -40,11 +40,7 @@ const webhookUrl = env('WEBHOOK_URL', 'https://smoke-issuer.12id.naziharitsoluti
 const externalId = `sdk-ios-${Date.now()}`
 const only = process.env.ONLY?.split(',').map(Number)
 
-// --- the Simulator ---------------------------------------------------------------------------------------------------
-// Asynchronous on purpose: this process also serves the webhook receiver and the stand-in customer backend.
-const execFileAsync = promisify(execFile)
-const simctl = async (...args: string[]) => (await execFileAsync('xcrun', ['simctl', ...args], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })).stdout.trim()
-
+// --- the app ---------------------------------------------------------------------------------------------------------
 interface Dump {
   state: string
   inBackground?: boolean
@@ -61,29 +57,25 @@ interface Dump {
   outcomes?: string[]
 }
 
-let folder = ''
 let commands = 0
-const launch = () => simctl('launch', device, APP)
-const terminate = () => simctl('terminate', device, APP).catch(() => undefined)
-/** Another app in front puts ours in the background; iOS suspends it some seconds later. */
-const toBackground = () => simctl('launch', device, 'com.apple.Preferences')
-const appLog = () => (existsSync(`${folder}/app.log`) ? readFileSync(`${folder}/app.log`, 'utf8') : '')
+const { launch, terminate, toBackground } = device
+const appLog = async () => (await device.read('app.log')) ?? ''
 /** The SDK logs one line per mediator pickup. */
-const pickups = () => appLog().split('\n').filter((l) => l.includes('mediator pickup ('))
+const pickups = async () => (await appLog()).split('\n').filter((l) => l.includes('mediator pickup ('))
 
 /** Gives the app a command and returns its answer: the app's state, or the error. */
 async function tell(name: string, extras: Record<string, unknown> = {}, timeoutMs = 60_000): Promise<Dump> {
-  const base = `${folder}/${++commands}`
-  writeFileSync(`${base}.command.tmp`, JSON.stringify({ name, ...extras }))
-  renameSync(`${base}.command.tmp`, `${base}.command.json`)
-  await simctl('spawn', device, 'notifyutil', '-p', 'com.onetwoid.sample.command')
+  const n = ++commands
+  await device.write(`${n}.command.json`, JSON.stringify({ name, ...extras }))
+  await device.notify('com.onetwoid.sample.command')
   const deadline = Date.now() + timeoutMs
   while (Date.now() < deadline) {
-    if (existsSync(`${base}.reply.json`)) return JSON.parse(readFileSync(`${base}.reply.json`, 'utf8')) as Dump
+    const reply = await device.read(`${n}.reply.json`)
+    if (reply !== undefined) return JSON.parse(reply) as Dump
     await sleep(200)
   }
-  // The app would still run it at its next start.
-  rmSync(`${base}.command.json`, { force: true })
+  // The app would still run it at its next start; it skips a command that has a reply.
+  await device.write(`${n}.reply.json`, '{}')
   throw new Error(`${name}: no answer within ${timeoutMs} ms`)
 }
 async function action(name: string, extras: Record<string, unknown> = {}, timeoutMs?: number): Promise<Dump> {
@@ -198,10 +190,7 @@ try {
 
   await step(1, 'fresh install', async () => {
     await terminate()
-    await simctl('uninstall', device, APP).catch(() => undefined)
-    await simctl('install', device, appPath)
-    folder = `${await simctl('get_app_container', device, APP, 'data')}/Documents/smoke`
-    mkdirSync(folder, { recursive: true })
+    await device.freshInstall()
     const startedAt = Date.now()
     await launch()
     await waitReady()
@@ -241,19 +230,19 @@ try {
   await step(5, 'the open, idle app does not poll', async () => {
     // Let the last window and the follow-up checks finish first.
     await sleep(35_000)
-    const before = pickups().length
+    const before = (await pickups()).length
     await sleep(60_000)
-    const sent = pickups().slice(before)
+    const sent = (await pickups()).slice(before)
     expect(sent.length === 0, `${sent.length} pickup(s) in 60 s: ${sent.join(' | ')}`)
     return '0 pickups in 60 s'
   })
   await step(6, 'offer without a push, collected when the app opens', async () => {
     await toBackground()
     await pastTheDebounce()
-    const before = pickups().length
+    const before = (await pickups()).length
     await offer('missed-push')
     await sleep(10_000)
-    expect(pickups().length === before, 'the app in the background polled')
+    expect((await pickups()).length === before, 'the app in the background polled')
     const openedAt = Date.now()
     await launch()
     await waitForDump('the offer', (d) => d.offers?.length === 1, 30_000)
@@ -386,7 +375,7 @@ try {
     await action('DIE_AT', { line: 'Get Schema with id' })
     await tell('ACCEPT_OFFERS', {}, 15_000).catch(() => undefined)
     const deadline = Date.now() + 60_000
-    while (!appLog().includes('sample stopped at')) {
+    while (!(await appLog()).includes('sample stopped at')) {
       expect(Date.now() < deadline, 'the app was not stopped: the card never came')
       await sleep(500)
     }
@@ -432,7 +421,7 @@ try {
   receiver.close()
   const logFile = process.env.APP_LOG_OUT ?? 'smoke/sdk-ios.last.log'
   try {
-    copyFileSync(`${folder}/app.log`, logFile)
+    writeFileSync(logFile, await appLog())
     console.log(`app log saved to ${logFile}`)
   } catch (error) {
     console.log(`app log not saved: ${error}`)
