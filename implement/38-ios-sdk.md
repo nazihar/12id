@@ -1,6 +1,6 @@
 # iOS holder SDK: plan
 
-**Status:** approved by the owner 2026-12-22, with the recommendations below. S0 (trial build) passed; S1, S2, S3 and S3b done 2026-12-22 (`39-ios-sdk-findings.md`); S4 is written and waits for its first green run. This is W6 of [`18-phase-9-production.md`](18-phase-9-production.md) (go-live gate).
+**Status:** approved by the owner 2026-12-22, with the recommendations below. S0 (trial build) passed; S1 to S4 done 2026-12-23 (`39-ios-sdk-findings.md`). S5 to S7 need an iPhone and an Apple developer account. This is W6 of [`18-phase-9-production.md`](18-phase-9-production.md) (go-live gate).
 
 ## Context
 - The Mac is here; the iPhone is not. An Apple developer account is not confirmed.
@@ -50,7 +50,7 @@ Not needed on iOS: the bundled Let's Encrypt roots (F8), to be confirmed against
 ## The SDK
 - **Location:** `sdk-ios/`, laid out like `sdk-android/` (fork, SDK, sample, docs, `FORK.md`).
 - **Name:** module `OneTwoIdSDK`, main type `OneTwoId`. They must differ: a prebuilt Swift library whose module and type share a name fails to import.
-- **Minimum:** iOS 15.0, once the native libraries are rebuilt for it. iOS 15 and 16 are then checked in their Simulators on an older GitHub runner (`ci-sdk-ios.yml`), since Xcode 27 cannot run them; until that passes, the supported minimum is 17.2.
+- **Minimum:** iOS 15.0, once the native libraries are rebuilt for it. iOS 15 and 16 are then checked in their Simulators on an older GitHub runner (`ci-sdk-ios.yml`), since Xcode 27 cannot run them. Both start the app (2026-12-22).
 - **API:** `async` functions named as on Android; `states` and `events` as an `AsyncStream`, plus a listener; `OneTwoIdError` as an enum with the Android cases. Times are `Date`. Nothing of the framework is public, which the compiler checks. The public functions are listed in `sdk-ios/api/OneTwoIdSDK.api`, and a change of them fails the check until the list is updated.
 - **Files:** everything is in one folder in `Application Support`, outside backups and readable after the first unlock, so a push can open the wallet on a locked phone.
 
