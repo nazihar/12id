@@ -162,10 +162,12 @@ Two faults that Android found on the phone are in the iOS code too, because both
 | GitHub gave no Apple Silicon Mac in 4 of 6 tries on 2026-12-22, a shortage it names itself | Intel runners. They also run the package's Intel half |
 | The runner's home folder is in every build, because Rust's own library was built on such a runner | The check for home folders is skipped there |
 | Xcode 26 cannot verify the interface of a dependency whose type is named like its module | That verification is off; ours is checked by the sample |
-| Xcode 27 writes `Module::Name` into the package's interface, which apps built with an older Xcode cannot read (191 lines on the Mac) | Switched off, and `package/build.sh` fails when one is left. Before the first release, an app must be built with the oldest supported Xcode on the finished package |
+| Xcode 27 writes `Module::Name` into the package's interface, which apps built with an older Xcode cannot read (191 lines on the Mac) | Switched off, and `package/build.sh` fails when one is left. Tested below |
 | Apple offers iOS 15 only as an installer package | The check unpacks it itself |
 
 **Final run on the Mac** (`e30d4f8`, 2026-12-23): 253 tests passed, 0 failed, 1 skipped; package and sample built; `smoke:sdk-ios` 19 of 19 in one run.
+
+**An older Xcode** (`sdk-ios-package.yml`, `b9441d2`): GitHub built the package with Xcode 27.3, 27,739,904 bytes for the iPhone, the same size as on the Mac. The sample builds on it with Xcode 26.0.1, for the Simulator and as a release for the iPhone, and starts on iOS 26.0. So the guide now asks for Xcode 26 instead of 27. An older one is not worth supporting: Apple takes no apps built with it since April 2026.
 
 ## S5: on an iPhone (2026-12-23)
 
