@@ -57,23 +57,42 @@ final class TestClock: DeliveryClock, @unchecked Sendable {
 
     func advance(by seconds: TimeInterval) async {
         let target = now + seconds
-        while true {
+        repeat {
             await settle()
-            let next: Sleeper? = state.withValue { state in
-                // The first of equal deadlines: the one that went to sleep first.
-                guard let earliest = state.sleepers.map({ $0.deadline }).min(), earliest <= target,
-                      let index = state.sleepers.firstIndex(where: { $0.deadline == earliest }) else {
-                    return nil
-                }
-                state.now = max(state.now, earliest)
-                return state.sleepers.remove(at: index)
-            }
-            guard let next = next else {
-                break
-            }
-            next.continuation.resume()
-        }
+        } while wakeNext(upTo: target)
         state.withValue { $0.now = target }
+    }
+
+    /// Moves the time from one sleeper to the next until `task` ends. Unlike `advance`, it waits for a task that is slow to
+    /// start: the first pickup of a process asks iOS for background time, which can take longer than `settle` does.
+    func run<T: Sendable>(_ task: Task<T, Never>) async -> T {
+        let ended = Locked(false)
+        let watcher = Task {
+            _ = await task.value
+            ended.withValue { $0 = true }
+        }
+        while !ended.withValue({ $0 }) {
+            await settle()
+            wakeNext(upTo: .infinity)
+        }
+        await watcher.value
+        return await task.value
+    }
+
+    /// Moves the time to the first sleeper's deadline and wakes it. False when none is due by `target`.
+    @discardableResult
+    private func wakeNext(upTo target: TimeInterval) -> Bool {
+        let next: Sleeper? = state.withValue { state in
+            // The first of equal deadlines: the one that went to sleep first.
+            guard let earliest = state.sleepers.map({ $0.deadline }).min(), earliest <= target,
+                  let index = state.sleepers.firstIndex(where: { $0.deadline == earliest }) else {
+                return nil
+            }
+            state.now = max(state.now, earliest)
+            return state.sleepers.remove(at: index)
+        }
+        next?.continuation.resume()
+        return next != nil
     }
 
     /// Lets every task run until it sleeps or ends.

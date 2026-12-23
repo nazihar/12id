@@ -23,7 +23,8 @@ final class PickupRunnerTest: XCTestCase {
             self.clock = clock
             self.mode = mode
             self.state = Locked(State(queue: queue))
-            self.runner = PickupRunner(batchTimeout: 15, clock: clock) { [unowned self] in try await self.send() }
+            // A strong reference: a pickup nobody waits for any more can still start after the test has ended.
+            self.runner = PickupRunner(batchTimeout: 15, clock: clock) { try await self.send() }
         }
 
         private func send() async throws {
@@ -54,8 +55,7 @@ final class PickupRunnerTest: XCTestCase {
             let value = await body()
             return (value, clock.now)
         }
-        await clock.advance(by: 200)
-        return await task.value
+        return await clock.run(task)
     }
 
     func testABatchReturnsTheNumberOfMessagesItDelivered() async {
