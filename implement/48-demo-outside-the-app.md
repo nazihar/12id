@@ -1,6 +1,6 @@
 # Demo scenarios that start outside the app: plan
 
-**Status:** draft 2026-12-23, waiting for the owner's answer. Nothing is built. Evidence: [`49-demo-outside-the-app-findings.md`](49-demo-outside-the-app-findings.md).
+**Status:** approved by the owner 2026-12-23 ("you can include it and start building"), with the two-digit number and without push for now. O2 to O4 are built and tested in the cloud. Open: the rehearsal (O1), staging (O5), and the phone test and release (O6). Evidence: [`49-demo-outside-the-app-findings.md`](49-demo-outside-the-app-findings.md).
 
 ## Goal
 Today both flows of the 12iD Demo app start on the phone. These four start somewhere else, and the phone only approves:
@@ -39,7 +39,7 @@ The templates are "Sign in to the website" and "Confirm it is you". Both disclos
 The privacy page gets a line about website sign-ins and staff checks, because it describes what the demo stores.
 
 ### Rules that keep it safe
-- **One open request per customer, for 3 minutes.** A second one is refused while the first is open. An approval that comes after the 3 minutes counts for nothing.
+- **One open request per customer, for 3 minutes.** A second one is refused while the first is open, or while the customer is approving something they started in the app. An approval that comes after the 3 minutes counts for nothing.
 - **The answer belongs to one request.** Only the browser that asked can read the result, through a secret it was given. The member ID in the proof must be the one that was asked for.
 - **Each request type has one place it can start.** The app cannot start a website sign-in or a staff check.
 - **The two-digit number** answers the question a client will ask: "what if someone else types my member ID?" The customer sees a number that is not on their screen and declines. It lowers that risk but does not remove it, because a caller could read the number out.
@@ -76,7 +76,7 @@ The face-check choice is a rule in the console ("require a face check when `face
 2. On the phone, send 1,000. Approving fails with "Your card cannot answer this request."
 3. Choose **Reinstate** and send again: approved.
 
-- **Use an amount under 5,000.** From 5,000 the face check comes first, and only then the refusal.
+- **On app 15, use an amount under 5,000.** There the face check comes first, and only then the refusal. The new app refuses before the camera.
 - **Use Suspend, never Revoke.** Revoke is final, and the phone then needs a new card.
 - If the demo bank requires approvals, Reinstate waits for a second person. Check that in the rehearsal.
 - After 1 to 3 are built it is stronger: the website sign-in and the staff check fail too.
@@ -94,7 +94,7 @@ This works in our phone test with the SDK's sample app, but it has not been reco
 | O5 | Templates and staging | Create the two templates and choose the staff code; **go-ahead for the deploy** | Pages are live and app 15 still works. A page whose template is not set up stays off, so the order does not matter |
 | O6 | Test on the phone, then release the app | The phone and three face checks; **go-ahead for the release** | All four scenarios pass on the released app, with it open and closed; the demo script is in `infra/runbooks/reference-demo.md` |
 
-O1 can be done now, and O2 to O4 can be built in the cloud. I suggest **one deploy and one app release** for all three.
+I suggest **one deploy and one app release** for all three.
 
 ## The iOS Demo app
 Plan [46](https://github.com/nazihar/12id/blob/claude/project-thread-8m3zuu/implement/46-ios-demo-app.md) copies the Android app's two flows and is not approved yet. These scenarios would add the same check on Home and the same two screens there. The web pages, backend and templates are shared, so they are built once. Scenario 4 needs nothing extra. If both plans go ahead, do this one first, so that iOS copies the finished version.
@@ -103,8 +103,3 @@ Plan [46](https://github.com/nazihar/12id/blob/claude/project-thread-8m3zuu/impl
 - **Push**, so that the phone rings while the app is closed. It needs a Firebase project, a push service in the app and in the backend, and a paid Apple account for iPhones. The demo works without it, so it can follow if clients ask.
 - **Another organisation accepting the bank's card.** A proof template can only name the organisation's own cards today, so this is a platform change.
 - A QR code, real accounts or balances, and other banks' looks.
-
-## Decisions for the owner
-1. **Go ahead with O1 to O4?** Recommended: yes, in this order. Nothing reaches staging or a phone before O5.
-2. **Show the two-digit number?** Recommended: yes. It is small and answers the first security question a client asks.
-3. **Push: later or now?** Recommended: later.

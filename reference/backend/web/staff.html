@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Jubilee Islami: customer check</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/web/style.css">
+<script type="module" src="/web/staff.js"></script>
+</head>
+<body>
+<header><div>
+  <svg class="star" viewBox="0 0 26 26" fill="none" stroke="#fff" stroke-width="1.6" aria-hidden="true"><rect x="5" y="5" width="16" height="16"/><rect x="5" y="5" width="16" height="16" transform="rotate(45 13 13)"/></svg>
+  <strong>Jubilee Islami Digital Bank</strong>
+  <span class="where">Staff · Customer check</span>
+  <button id="sign-out" class="quiet" hidden>Sign out</button>
+</div></header>
+<main aria-live="polite">
+  <section id="staff-sign-in" class="panel narrow" hidden>
+    <form class="stack">
+      <div class="tight"><h1>Staff sign-in</h1><p>For the call centre and branches.</p></div>
+      <div><label for="staff-code">Staff code</label><input type="password" id="staff-code" autocomplete="off" required></div>
+      <p class="error" role="alert" hidden></p>
+      <button>Sign in</button>
+    </form>
+  </section>
+  <section id="check" class="panel narrow" hidden>
+    <form class="stack">
+      <div class="tight"><h1>Confirm a customer</h1><p>They approve on their own phone. You see who they are once they have.</p></div>
+      <div><label for="member-id">Customer ID</label><input type="text" id="member-id" inputmode="numeric" autocomplete="off" placeholder="8 digits" required></div>
+      <label class="check"><input type="checkbox" id="face-check"> Also ask for a face check</label>
+      <p class="error" role="alert" hidden></p>
+      <button>Ask the customer</button>
+    </form>
+  </section>
+  <section id="waiting" class="panel narrow stack waiting" hidden>
+    <div class="tight"><h1 id="waiting-title"></h1><p id="waiting-text"></p></div>
+    <div class="number" id="number" aria-label="The number"></div>
+    <p class="muted" id="waiting-note"></p>
+    <div class="bar"><i id="bar"></i></div>
+    <button class="quiet" id="cancel">Cancel</button>
+  </section>
+  <section id="result" class="panel narrow stack waiting" hidden>
+    <div class="mark" id="mark"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="mark-path"/></svg></div>
+    <div class="tight"><h1 id="result-title"></h1><p id="result-text"></p></div>
+    <dl id="facts" hidden></dl>
+    <button id="again"></button>
+  </section>
+</main>
+<footer>Jubilee Islami is a made-up bank for the 12iD demo. No real money or accounts. <a href="/privacy">Privacy</a></footer>
+</body>
+</html>

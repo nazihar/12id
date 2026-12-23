@@ -11,6 +11,7 @@ import com.onetwoid.sdk.CredentialOffer
 import com.onetwoid.sdk.OneTwoIdException
 import com.onetwoid.sdk.ProofRequest
 import com.onetwoid.sdk.WalletEvent
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -27,8 +28,10 @@ sealed interface Screen {
     data object Photo : Screen
     data object Home : Screen
     data object ActionForm : Screen
-    data class ActionWaiting(val details: Map<String, String>, val message: String) : Screen
-    data class ActionDone(val approved: Boolean, val details: Map<String, String>, val shared: Map<String, String>) : Screen
+
+    /** [ask] is set when the request started outside the app; null for one the user started here. */
+    data class ActionWaiting(val details: Map<String, String>, val message: String, val ask: Backend.Ask? = null) : Screen
+    data class ActionDone(val approved: Boolean, val details: Map<String, String>, val shared: Map<String, String>, val ask: Backend.Ask? = null) : Screen
 }
 
 data class Ui(
@@ -47,7 +50,8 @@ data class Ui(
  * The two flows of the SDK guide's recipe, started by the app:
  *  - sign-in → connect → the organisation offers a credential → the user accepts it;
  *  - an action → the organisation asks for a proof → the user approves → the backend allows the action.
- * Where the organisation requires it, a face check comes before the accept and before the approval.
+ * A third way in is [checkForAsk]: the same approval, for a request that started on the bank's website or at its
+ * staff. Where the organisation requires it, a face check comes before the accept and before the approval.
  */
 class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val app = application as ReferenceApp
@@ -60,6 +64,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private var waiting: Job? = null
     private var actionId: String? = null
+
+    /** The last request from outside that was shown. It is not shown again, also if the backend could not be told. */
+    private var lastAsk: String? = null
 
     /** An approval could not be sent, but the organisation may still have received it (see [notSent]). */
     private var approvalInDoubt = false
@@ -136,8 +143,64 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun backHome() {
         waiting?.cancel()
+        if (_ui.value.screen is Screen.ActionWaiting) giveUpAction()
         actionId = null
         show(Screen.Home)
+    }
+
+    /** Tells the backend that nobody waits for this action any more, so that it accepts the next one. */
+    private fun giveUpAction() {
+        val id = actionId ?: return
+        viewModelScope.launch { runCatching { backend.cancelAction(id) }.onFailure { Log.w(TAG, "cancel", it) } }
+    }
+
+    /**
+     * Shows a request that started outside the app. The screens call this every few seconds while Home or a
+     * result is showing: it asks our own backend, not 12id, so an open app costs 12id nothing. With push, the
+     * `wallet.sync_requested` webhook would call it instead.
+     */
+    suspend fun checkForAsk() {
+        val free = _ui.value.let { !it.busy && it.card != null && it.offer == null && (it.screen is Screen.Home || it.screen is Screen.ActionDone) }
+        if (!free) return
+        val ask = try {
+            backend.pendingAsk()
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            return // no connection, or a backend without this: the next round tries again
+        }
+        if (ask == null || ask.id == lastAsk || ask.type !in skin.asks) return
+        // The user may have moved on while the backend was answering.
+        if (_ui.value.busy || (_ui.value.screen !is Screen.Home && _ui.value.screen !is Screen.ActionDone)) return
+        lastAsk = ask.id
+        actionId = ask.id
+        approvalInDoubt = false
+        val screen = Screen.ActionWaiting(ask.details, "Opening the request…", ask)
+        _ui.update { it.copy(screen = screen, request = null, error = null) }
+        task("Could not open the request") {
+            // Requests from before this one were cancelled or ran out of time; they count for nothing.
+            val made = System.currentTimeMillis() / 1_000 - ask.ageSeconds
+            for (old in wallet.pendingRequests().filter { it.receivedAtEpochSeconds < made - 2 }) runCatching { wallet.decline(old) }
+            wallet.expect()
+            refresh()
+            giveUpAfter(45, "The request did not arrive. Try again.")
+            viewModelScope.launch { followAsk(ask) }
+        }
+    }
+
+    /** Closes the question when the other side cancels it or its time is over. */
+    private suspend fun followAsk(ask: Backend.Ask) {
+        while (true) {
+            delay(3_000)
+            val ui = _ui.value
+            if ((ui.screen as? Screen.ActionWaiting)?.ask?.id != ask.id) return
+            if (ui.busy || ui.request == null || approvalInDoubt) continue
+            val state = runCatching { backend.action(ask.id).state }.getOrNull() ?: continue
+            val now = _ui.value
+            if (state == "pending" || now.busy || (now.screen as? Screen.ActionWaiting)?.ask?.id != ask.id) continue
+            now.request?.let { request -> runCatching { wallet.decline(request) } }
+            _ui.update { it.copy(request = null) }
+            return fail("The request was cancelled or took too long.")
+        }
     }
 
     /** Asks the backend to start the action and tells the wallet that a proof request is coming. */
@@ -145,7 +208,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         show(Screen.ActionWaiting(details, "Asking ${skin.organisation}…"))
         approvalInDoubt = false
         // A request left over from an earlier attempt would be mistaken for this one.
-        wallet.pendingRequest()?.let { wallet.decline(it) }
+        wallet.pendingRequests().forEach { wallet.decline(it) }
         _ui.update { it.copy(request = null) }
         actionId = backend.startAction(skin.action.type, details)
         wallet.expect()
@@ -155,13 +218,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun approveRequest(activity: ComponentActivity) = task("Could not approve") {
         val request = _ui.value.request ?: return@task
         val screen = _ui.value.screen as? Screen.ActionWaiting ?: return@task
-        if (wallet.needsFaceCheck(request) && !faceCheck(activity, request.id)) return@task
+        if (wallet.needsFaceCheck(request)) {
+            // Before the camera, not after it: a stopped card cannot answer, whoever is looking.
+            if (!wallet.canAnswer(request)) return@task cannotAnswer(request)
+            if (!faceCheck(activity, request.id)) return@task
+        }
         waiting?.cancel()
         _ui.update { it.copy(request = null, screen = screen.copy(message = "Sending your approval…")) }
         val secondTry = approvalInDoubt
         approvalInDoubt = false
         try {
-            if (!wallet.approve(request)) return@task fail("Your card cannot answer this request.")
+            if (!wallet.approve(request)) return@task cannotAnswer(request)
         } catch (e: OneTwoIdException) {
             if (e.isConnection) {
                 approvalInDoubt = true
@@ -170,15 +237,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             // A second try after the first one arrived: the request is gone because it is answered.
             if (!(secondTry && e is OneTwoIdException.NotFound)) throw e
         }
-        awaitDecision(screen.details)
+        awaitDecision(screen)
+    }
+
+    /** The organisation has stopped the card, or it has expired. Declining tells the other side, which would wait on. */
+    private suspend fun cannotAnswer(request: ProofRequest) {
+        _ui.update { it.copy(request = null) }
+        // Declined is an answer already; without one, fail() cancels the action instead.
+        runCatching { wallet.decline(request) }.onSuccess { actionId = null }.onFailure { Log.w(TAG, "decline", it) }
+        fail("Your card cannot answer this request.")
     }
 
     /** The proof goes to 12id, which checks it and tells the backend; the app reads the backend's decision. */
-    private suspend fun awaitDecision(details: Map<String, String>) {
+    private suspend fun awaitDecision(screen: Screen.ActionWaiting) {
         val id = actionId ?: return
         repeat(60) {
             val result = backend.action(id)
-            if (result.state != "pending") return show(Screen.ActionDone(result.state == "approved", details, result.disclosed))
+            if (result.state != "pending") return show(Screen.ActionDone(result.state == "approved", screen.details, result.disclosed, screen.ask))
             delay(1_000)
         }
         fail("${skin.organisation} did not answer. Try again.")
@@ -188,7 +263,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val request = _ui.value.request ?: return@task
         val screen = _ui.value.screen as? Screen.ActionWaiting
         waiting?.cancel()
-        _ui.update { it.copy(request = null, screen = Screen.ActionDone(false, screen?.details.orEmpty(), emptyMap())) }
+        _ui.update { it.copy(request = null, screen = Screen.ActionDone(false, screen?.details.orEmpty(), emptyMap(), screen?.ask)) }
         try {
             wallet.decline(request)
         } catch (e: OneTwoIdException) {
@@ -276,7 +351,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 if (!approvalInDoubt || screen == null) return
                 approvalInDoubt = false
                 _ui.update { it.copy(request = null, error = null, screen = screen.copy(message = "Sending your approval…")) }
-                task("Could not approve") { awaitDecision(screen.details) }
+                task("Could not approve") { awaitDecision(screen) }
             }
             is WalletEvent.ExchangeFailed -> {
                 refresh()
@@ -289,8 +364,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private suspend fun refresh() {
         val card = wallet.card()
         val offer = if (card == null) wallet.pendingOffer() else null
-        // A proof request is only shown while an action is waiting for one.
-        val request = if (_ui.value.screen is Screen.ActionWaiting) wallet.pendingRequest() else null
+        // A proof request is only shown while an action is waiting for one. Two can be there for a moment, and the
+        // wallet cannot tell whose is whose. For an action started here the first one stays: the backend refuses any
+        // other until it is decided. For one from outside, the older ones were cancelled and count for nothing.
+        val waitingFor = _ui.value.screen as? Screen.ActionWaiting
+        val requests = if (waitingFor != null) wallet.pendingRequests() else emptyList()
+        val request = if (waitingFor?.ask == null) requests.firstOrNull() else requests.lastOrNull()
         _ui.update { it.copy(card = card, offer = offer, request = request) }
     }
 
@@ -299,6 +378,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /** Back to the home screen with a message; from there the user can try again. */
     private fun fail(message: String) {
         waiting?.cancel()
+        if (_ui.value.screen is Screen.ActionWaiting) giveUpAction()
         _ui.update { it.copy(error = message, screen = if (backend.signedIn) Screen.Home else Screen.SignIn) }
     }
 

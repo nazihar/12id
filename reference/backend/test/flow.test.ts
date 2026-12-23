@@ -20,6 +20,7 @@ const config: Config = {
   platformApiKey: '12id_sk_test',
   webhookSecret: SECRET,
   accessCode: 'open-sesame',
+  staffCode: null,
   port: 0,
   dataFile: '',
   appDownloadUrl: 'https://example.test/app.apk',

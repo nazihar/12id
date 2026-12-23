@@ -4,7 +4,7 @@
  * together with the code. CONTACT_EMAIL (.env) is where deletion requests and questions go.
  */
 
-const UPDATED = '20 December 2026'
+const UPDATED = '23 December 2026'
 const COMPANY = 'Nazihar Sourcing Limited'
 const ADDRESS = 'Suite 2, 10 Abbey Parade, London SW19 1DG, United Kingdom'
 
@@ -54,21 +54,23 @@ export function privacyPage(contactEmail: string | null): string {
   <li><strong>An installation ID</strong>, a random number the app creates, so that the demo knows which phone holds your card.</li>
   <li><strong>A photo of your face</strong>, taken at your first sign-in. A real bank already holds one from when you opened your account; the demo asks for one instead.</li>
   <li><strong>Your face during a face check</strong>: the camera checks that a live person is there and compares the face with your photo.</li>
-  <li><strong>The transfers you start</strong>: the account number and amount you type, and whether you approved them.</li>
+  <li><strong>The transfers you start</strong>, in the app or on the demo bank's website: the account number and amount, and whether you approved them.</li>
+  <li><strong>Sign-ins and identity checks</strong>: when someone signs in to the demo bank's website with your customer ID, or its staff page asks you to confirm who you are, the time and your answer. The staff page shows your name and customer ID only after you approve.</li>
 </ul>
 <p>The access code you type is checked and not kept. The app has no advertising, no analytics and no tracking, and nothing is sold or shared for marketing.</p>
 
 <h2>Where it goes</h2>
 <ul>
   <li><strong>On your phone:</strong> the card (your name, customer ID, a KYC level and an expiry date) is kept in the 12iD wallet inside the app. It is left out of phone backups and is deleted with the app.</li>
-  <li><strong>The demo's server</strong> keeps your name, customer ID, installation ID, photo and transfers until you delete your account.</li>
+  <li><strong>The demo's server</strong> keeps your name, customer ID, installation ID, photo, transfers, sign-ins and identity checks until you delete your account.</li>
   <li><strong>The 12iD platform</strong> issues the card and checks each approval. It keeps a record of these exchanges, including the card's details and what your phone showed, and erases the personal data in them after at most 90 days. It receives your photo with your card offer and each transfer request, uses it only for a face check, and deletes it as soon as that check is decided (it ignores the photo when no check is needed). It also receives a transfer's amount, to decide whether that transfer needs a face check, and erases it with the record.</li>
   <li><strong>Amazon Web Services (AWS Rekognition)</strong> runs the face check for 12iD, as a service provider.</li>
 </ul>
+<p>The demo bank's website and staff page set one cookie each, which keeps you signed in and is removed when you sign out or after a few hours at most.</p>
 <p>Everything travels over encrypted connections (HTTPS).</p>
 
 <h2>Deleting your data</h2>
-<p>In the app: <strong>Profile → Delete my account</strong>. Your card is removed from the phone, and the demo's server deletes your name, photo and transfers at once and asks the 12iD platform to erase its records about you. Without the app: see <a href="/delete-account">Delete your account</a>.</p>
+<p>In the app: <strong>Profile → Delete my account</strong>. Your card is removed from the phone, and the demo's server deletes your name, photo, transfers and other requests at once and asks the 12iD platform to erase its records about you. Without the app: see <a href="/delete-account">Delete your account</a>.</p>
 
 <h2>Why we may use it</h2>
 <p>We use your data only to run the demo you asked for: to make your card, show your demo account and check your transfers. For your photo and face checks, which are biometric data, we rely on your explicit consent, given when you take the photo. You can withdraw it at any time by deleting your account.</p>
@@ -100,7 +102,7 @@ export function deletionPage(contactEmail: string | null): string {
 
 <h2>What is deleted</h2>
 <ul>
-  <li>At once: your name, customer ID, installation ID, face photo and transfers on the demo's server, and your card on the phone (in the app).</li>
+  <li>At once: your name, customer ID, installation ID, face photo, transfers and other requests on the demo's server, and your card on the phone (in the app).</li>
   <li>At once, where possible: the 12iD platform's records of your card and approvals. Records of an exchange that was still in progress are erased by the platform's retention period, at most 90 days later.</li>
 </ul>
 <p>Nothing is kept after that. See the <a href="/privacy">privacy policy</a> for what the app collects.</p>

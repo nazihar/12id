@@ -19,6 +19,7 @@ const config: Config = {
   platformApiKey: '12id_sk_test',
   webhookSecret: 'whsec_test',
   accessCode: 'open-sesame',
+  staffCode: null,
   port: 0,
   dataFile: '',
   appDownloadUrl: null,

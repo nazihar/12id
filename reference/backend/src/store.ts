@@ -32,13 +32,29 @@ export interface Action {
   id: string
   userId: string
   type: string
-  /** Whatever the app sent (amount, payee); shown back to the app, never sent to 12id. */
+  /** Whatever the app or the web page sent (amount, payee); shown back to the app, never sent to 12id. */
   details: Record<string, string>
-  state: 'pending' | 'approved' | 'declined' | 'failed'
+  /** `cancelled`: the page or the app gave up on it. `expired`: nobody answered in time (requests from a web page only). */
+  state: 'pending' | 'approved' | 'declined' | 'failed' | 'cancelled' | 'expired'
   proofId: string | null
   /** What the user's wallet revealed, by template group. */
   disclosed: Record<string, Record<string, string>> | null
   createdAt: string
+  /** Set when the request came from a web page and not from the app (web.ts). */
+  outside?: OutsideRequest
+}
+
+export interface OutsideRequest {
+  /** Two digits, shown on the page and on the phone, so that the user can tell their own request from a stranger's. */
+  code: string
+  /** An approval after this moment counts for nothing. */
+  expiresAt: string
+  /** Only the page that started the request holds the token that reads its result. */
+  tokenHash: string
+  /** True once 12id reported a passed face check for this request. */
+  faceChecked?: boolean
+  /** A website sign-in opens one browser session, once. */
+  used?: boolean
 }
 
 interface Data {
@@ -79,6 +95,10 @@ export class Store {
 
   action(id: string): Action | undefined {
     return this.data.actions[id]
+  }
+
+  findActions(match: (action: Action) => boolean): Action[] {
+    return Object.values(this.data.actions).filter(match)
   }
 
   saveAction(action: Action): Action {

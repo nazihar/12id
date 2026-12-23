@@ -2,14 +2,14 @@
 
 A complete, small example of what an organisation builds to use 12iD: **a backend** and **an Android app**. It uses only what every customer gets: the platform API with an API key, signed webhooks, the console, and the published SDK.
 
-- `backend/`: about 550 lines of TypeScript with no dependencies. Run it as it is, or read it and write the same five calls in your own language.
+- `backend/`: about 1,400 lines of TypeScript and a few plain web pages with no dependencies. Run it as it is, or read it and write the same five calls in your own language.
 - `android/`: an app that holds the user's credential in the 12iD wallet SDK and approves actions with it.
 
 Guides and the API reference: <https://docs.12id.com>.
 
 ## What it does
 
-A bank's app, in two flows. Both start in the app.
+A bank's app, in two flows that start in the app, and the same approval for requests that start somewhere else.
 
 **1. The user signs in and gets a card.**
 
@@ -40,6 +40,20 @@ app                         backend                          12iD
 
 No code is sent by SMS and nothing is typed: the phone proves it holds the card the bank issued, and reveals only what the request names.
 
+**3. Something outside the app asks, and the phone approves.** The bank's website (`/bank`: sign in, then a payment) and a staff page (`/staff`: a call centre or a branch confirms who a customer is).
+
+```
+page                        backend                          12iD
+ │ POST /web/sign-in ───────▶│ POST /v1/proofs/request ──────▶│
+ │◀── a two-digit number ────│                                │
+app                          │                                │
+ │ GET /actions/pending ────▶│ the request, the same number   │
+ │ expectMessages(), respondToProofRequest() ────────────────▶│
+ │                           │◀─ webhook proof done, verified ─│
+page                         │                                │
+ │ GET /web/requests/:id ───▶│ "approved": the page goes on    │
+```
+
 ## Where to look
 
 | You want to see | File |
@@ -47,6 +61,7 @@ No code is sent by SMS and nothing is typed: the phone proves it holds the card 
 | The calls to the 12iD API | `backend/src/platform.ts` |
 | Checking a webhook's signature, and what to do on each event | `backend/src/webhooks.ts` |
 | The routes an app needs from its backend | `backend/src/server.ts` |
+| Requests that start on a web page: the time limit, the number, the browser session | `backend/src/web.ts`, the pages in `backend/web/` |
 | What a backend must remember | `backend/src/store.ts` |
 | Deleting a user's account (the app's "Delete my account", or a request by email) | `backend/src/account.ts`, `backend/src/delete-user.ts` |
 | The privacy policy and account-deletion pages an app store asks for | `backend/src/pages.ts` (`/privacy`, `/delete-account`) |
@@ -66,6 +81,7 @@ No code is sent by SMS and nothing is typed: the phone proves it holds the card 
 - **Keep the app's session out of backups, like the wallet.** The wallet cannot be restored (its key is in the phone's Keystore), so anything that names it must not be restored either: here the session token and the installation id (`res/xml/backup_rules.xml`, `data_extraction_rules.xml`). Otherwise a reinstalled app comes back signed in, with an empty wallet.
 - **Deleting an account reaches 12id too.** `DELETE /v1/wallets/{id}` revokes the wallet and `POST /v1/connections/{id}/erase` erases the person's exchanges; then delete your own copies (`account.ts`). App stores require an in-app way and a web page.
 - **Trust `verified`, nothing else.** An action is approved only by a `proof.state_changed` event with `state: done` and `verified: true`.
+- **A request from outside needs more care than one the app started** (`web.ts`). Anyone can type someone else's customer ID, so both screens show the same two-digit number, one request is open at a time, it ends after 3 minutes, and only the page that asked can read the result. The number lowers the risk of approving a stranger's request; it does not remove it, because a caller can read a number out.
 - **Every wait ends.** A message may never arrive; the app gives up after a time and lets the user try again.
 
 ## With a face check
@@ -107,8 +123,9 @@ Replace these with your own:
 
 - **Sign-in.** `POST /session` takes a name and a shared access code. Yours authenticates a real user.
 - **The photo on file.** Where face checks are on, the app takes a photo at the first sign-in (`POST /photo`). You already hold one from your own customer onboarding.
+- **The website and the staff page.** They stand for your own channels. Staff share one code (`STAFF_CODE`); yours sign in as themselves. An unknown customer ID gets an honest error here; a real bank gives the same answer for every number, so that nobody can try them out.
 - **The store.** One JSON file. Yours is your database.
-- **Push.** The flows here start in the app, so none is needed. For messages you send on your own, your backend sends a push when it receives `wallet.sync_requested`, and the app calls the SDK's `sync()` (the SDK guide has the code).
+- **Push.** While the app is on the screen it asks this backend every 3 seconds whether a request from the website or the staff waits (`checkForAsk` in `MainViewModel.kt`); a closed app finds it when it is opened. Yours should make the phone ring: your backend sends a push when it receives `wallet.sync_requested`, and the app calls the SDK's `sync()` (the SDK guide has the code).
 
 ## Run it for your own organisation
 
@@ -120,6 +137,7 @@ Replace these with your own:
 2. **Catalogue → Credential definitions → Publish** for that schema.
 3. **Proof templates → New.** One group that uses the schema; disclose `memberId`; add the predicate `level >= 1`. The template's name is what the user's phone shows.
 4. **API keys → Create.** Copy the key; it is shown once.
+   - For the web pages, two more, each disclosing `memberId` and with `level >= 1`: "Sign in to the website" and "Confirm it is you". For the staff's face-check choice, give the second one the rule "Require a face check when `faceCheck` ≥ 1" (button on the template).
 5. **Webhooks → Set endpoint** to `https://<your backend>/webhooks/12id`. Copy the secret; it is shown once.
 
 ### 2. The backend
@@ -147,6 +165,11 @@ It listens on `127.0.0.1:3700`. Put your HTTPS reverse proxy in front: the app a
 
 - `photoOnFile`: `true` when the organisation uses face checks (see "With a face check").
 - `actions.<name>.faceCheckParams` (optional): the details a conditional face-check rule is decided from, e.g. `["amount"]` (see "Only for some requests").
+- `actions.webSignIn` and `actions.staffCheck` (optional) switch on `/bank` and `/staff`. Without them the pages answer 404. The staff page also needs `STAFF_CODE` in `.env`.
+  ```json
+  "webSignIn": { "proofTemplateId": "…" },
+  "staffCheck": { "proofTemplateId": "…", "faceCheckParams": ["faceCheck"] }
+  ```
 - One attribute per schema attribute, except `expiresOn`, which is computed from `validDays`.
 - `{name}` and `{memberId}` come from the signed-in user; anything else is issued as written. A real backend takes every value from its own records.
 - **To point the backend at another organisation:** replace `tenant.json`, `PLATFORM_API_KEY` and `WEBHOOK_SECRET`, then `docker compose up -d --force-recreate`.
@@ -164,7 +187,7 @@ cd android
 
 ### The look
 
-The app is **12iD Demo** (`com.onetwoid.demo`): the screens of **Jubilee Islami Digital Bank**, a made-up bank designed for this demo (`Jubilee.kt`). Sign-in takes the name and the access code; the first sign-in goes on to the photo and the card (with the face check where the organisation uses it). Home shows the balance card, Send money and the other quick actions, and recent transactions; until the card is on the phone, Send money and Pay bills open a "Verify your identity" sheet. **Send money** (recent recipients, quick amounts) is approved on its own screen, then shows the result. Profile has the card, Log out and "Delete my account". The balance, transactions and recent recipients are fixed demo figures; the account number shown is the last four digits of the member ID. Controls outside the two flows say "Not part of this demo".
+The app is **12iD Demo** (`com.onetwoid.demo`): the screens of **Jubilee Islami Digital Bank**, a made-up bank designed for this demo (`Jubilee.kt`). Sign-in takes the name and the access code; the first sign-in goes on to the photo and the card (with the face check where the organisation uses it). Home shows the balance card, Send money and the other quick actions, and recent transactions; until the card is on the phone, Send money and Pay bills open a "Verify your identity" sheet. **Send money** (recent recipients, quick amounts) is approved on its own screen, then shows the result. Profile has the card, Log out and "Delete my account". The balance, transactions and recent recipients are fixed demo figures; the account number shown is the last four digits of the member ID. A request from the website or the staff opens its own approval screen over Home, with the number both sides show. Controls outside these flows say "Not part of this demo".
 
 Another client's look is another `Skin` entry and one file of screens; `MainViewModel`, `Wallet.kt` and `Backend.kt` stay as they are.
 
