@@ -50,7 +50,7 @@ Not needed on iOS: the bundled Let's Encrypt roots (F8), to be confirmed against
 ## The SDK
 - **Location:** `sdk-ios/`, laid out like `sdk-android/` (fork, SDK, sample, docs, `FORK.md`).
 - **Name:** module `OneTwoIdSDK`, main type `OneTwoId`. They must differ: a prebuilt Swift library whose module and type share a name fails to import.
-- **Minimum:** iOS 15.0, once the native libraries are rebuilt for it. iOS 15 and 16 are then checked in their Simulators on an older GitHub runner (`ci-sdk-ios.yml`), since Xcode 27 cannot run them. Both start the app (2026-12-22). `smoke-sdk-ios.yml` runs cards and proofs on them against staging.
+- **Minimum:** iOS 15.0, once the native libraries are rebuilt for it. iOS 15 and 16 are then checked in their Simulators on an older GitHub runner (`ci-sdk-ios.yml`), since Xcode 27 cannot run them. Both start the app (2026-12-22). `smoke-sdk-ios.yml` runs cards and proofs on them against staging: 19 of 19 steps on both (2026-12-23).
 - **Xcode:** 26 or later for a customer's app, the oldest Apple accepts. The package is built with Xcode 27, and `sdk-ios-package.yml` builds an app on it with 26.0.1. Run it before each release.
 - **API:** `async` functions named as on Android; `states` and `events` as an `AsyncStream`, plus a listener; `OneTwoIdError` as an enum with the Android cases. Times are `Date`. Nothing of the framework is public, which the compiler checks. The public functions are listed in `sdk-ios/api/OneTwoIdSDK.api`, and a change of them fails the check until the list is updated.
 - **Files:** everything is in one folder in `Application Support`, outside backups and readable after the first unlock, so a push can open the wallet on a locked phone.
