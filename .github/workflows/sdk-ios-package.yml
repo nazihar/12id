@@ -1,0 +1,83 @@
+# The prebuilt iOS package as a release has it, built with the Xcode of a release, and used by an app with the oldest
+# Xcode we support (implement/38). An older Xcode reads the package's interface files, which a newer Swift can write in a
+# form it does not know, so ci-sdk-ios.yml, with one Xcode for both, does not notice that.
+#
+# Apart from ci-sdk-ios.yml because Xcode 27 exists only on Apple Silicon runners, which GitHub often has none of. Start
+# it by hand before a release; it also runs when a pull request changes how the package is built.
+name: sdk-ios-package
+
+on:
+  pull_request:
+    paths: ['sdk-ios/package/**', 'sdk-ios/native/**', 'sdk-ios/Package.swift', 'sdk-android/native/versions.env', '.github/workflows/sdk-ios-package.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  package:
+    runs-on: xcode-27
+    timeout-minutes: 120
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.3.app
+    defaults:
+      run:
+        working-directory: sdk-ios
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        id: native
+        with:
+          path: sdk-ios/native/out
+          key: sdk-ios-native-xcode27.3-${{ hashFiles('sdk-android/native/versions.env', 'sdk-ios/native/build.sh', 'sdk-ios/native/bindings/**') }}
+      - name: Native libraries
+        if: steps.native.outputs.cache-hit != 'true'
+        run: native/build.sh
+      - name: Prebuilt package
+        run: |
+          xcodebuild -version
+          package/build.sh
+          ditto -c -k --keepParent package/OneTwoIdSDK.xcframework "$RUNNER_TEMP/OneTwoIdSDK.xcframework.zip"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: package
+          path: ${{ runner.temp }}/OneTwoIdSDK.xcframework.zip
+          retention-days: 14
+
+  oldest-xcode:
+    needs: package
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.0.1.app
+    defaults:
+      run:
+        working-directory: sdk-ios/sample
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: package
+      - name: An app builds on the package
+        run: |
+          xcodebuild -version
+          ditto -x -k "$GITHUB_WORKSPACE/OneTwoIdSDK.xcframework.zip" ../package
+          xcodebuild build -quiet -scheme Sample -destination 'generic/platform=iOS Simulator' -derivedDataPath DerivedData
+          xcodebuild build -quiet -scheme Sample -configuration Release -destination 'generic/platform=iOS' -derivedDataPath DerivedData CODE_SIGNING_ALLOWED=NO
+          ditto -c -k --keepParent DerivedData/Build/Products/Debug-iphonesimulator/Sample.app "$RUNNER_TEMP/Sample.zip"
+      # smoke-sdk-ios.yml runs this app against staging.
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: sample
+          path: ${{ runner.temp }}/Sample.zip
+          retention-days: 14
+      # Its backend is the staging smoke, which is not running.
+      - name: The app starts
+        run: |
+          device="$(xcrun simctl list devices available -j | jq -r '.devices["com.apple.CoreSimulator.SimRuntime.iOS-26-0"][] | select(.name == "iPhone 17") | .udid')"
+          xcrun simctl bootstatus "$device" -b | tail -1
+          ./start-check.sh "$device" DerivedData/Build/Products/Debug-iphonesimulator/Sample.app
