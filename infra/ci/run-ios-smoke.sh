@@ -24,9 +24,9 @@ while read -r ios device; do
   else
     result=FAILED
     failed=1
-    # The log is public: anything long enough to be a token or an invitation is cut out.
+    # The log is public: message contents, and anything long enough to be a token or an invitation, are left out.
     echo "--- the app's last lines"
-    tail -80 "app-$ios.log" | sed -E 's/[A-Za-z0-9_=+\/.-]{40,}/<cut>/g'
+    grep -v "{" "app-$ios.log" | tail -80 | sed -E 's/[A-Za-z0-9_=+\/.-]{40,}/<cut>/g'
   fi
   xcrun simctl shutdown "$device" < /dev/null
   echo "::endgroup::"

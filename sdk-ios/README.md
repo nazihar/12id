@@ -29,3 +29,15 @@ api/public-api.py check arm64-apple-ios15.0-simulator "$(xcrun --sdk iphonesimul
 ```
 
 `MediatorLiveTest` is skipped unless it gets two single-use mediator invitations (`GET /v1/wallet/mediator-invitation`, one per wallet) in `TEST_RUNNER_MEDIATOR_INVITATIONS`, separated by a space.
+
+## The sample on an iPhone
+
+Connect the iPhone by cable, trust the Mac, switch on Developer Mode (Settings → Privacy & Security), and sign in to Xcode with an Apple ID. A free one is enough, without push: it cannot sign the push entitlement, so leave that out.
+
+```sh
+cd sdk-ios/sample
+xcodebuild build -scheme Sample -destination 'generic/platform=iOS' -derivedDataPath DerivedData \
+  -allowProvisioningUpdates DEVELOPMENT_TEAM=<team id> CODE_SIGN_ENTITLEMENTS=
+```
+
+The first time, the iPhone also asks you to trust the developer (Settings → General → VPN & Device Management). With a free Apple ID the app stops working after seven days. Then run the staging smoke on it, with the phone unlocked and Auto-Lock off: `IPHONE=<id> APP_PATH=<…/Debug-iphoneos/Sample.app>` before the command in the header of `infra/smoke/sdk-ios.ts`.
