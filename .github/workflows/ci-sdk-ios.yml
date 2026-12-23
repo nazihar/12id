@@ -49,8 +49,9 @@ jobs:
           key: ${{ steps.native.outputs.cache-primary-key }}
       - name: Build the tests
         run: xcodebuild build-for-testing -quiet -scheme holder-sdk-ios -destination "$SIMULATOR" -derivedDataPath DerivedData -disableAutomaticPackageResolution
+      # 5 minutes on most of GitHub's Intel Macs, over 10 on a slow one.
       - name: Start the Simulator
-        timeout-minutes: 10
+        timeout-minutes: 30
         run: xcrun simctl bootstatus "$(xcrun simctl list devices available -j | jq -r '.devices["com.apple.CoreSimulator.SimRuntime.iOS-26-5"][] | select(.name == "iPhone 17") | .udid')" -b
       # A test that hangs is stopped after two minutes and named.
       - name: Tests
