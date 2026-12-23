@@ -75,9 +75,12 @@ jobs:
           name: sample
           path: ${{ runner.temp }}/Sample.zip
           retention-days: 14
-      # Its backend is the staging smoke, which is not running.
+      # Built again with a backend nobody listens on: staging's answers while a smoke is running.
       - name: The app starts
         run: |
+          xcodebuild build -quiet -scheme Sample -destination 'generic/platform=iOS Simulator' -derivedDataPath DerivedData \
+            SAMPLE_BACKEND_URL=https://127.0.0.1:1/sdk
+          [ "$(plutil -extract BackendUrl raw DerivedData/Build/Products/Debug-iphonesimulator/Sample.app/Info.plist)" = https://127.0.0.1:1/sdk ]
           device="$(xcrun simctl list devices available -j | jq -r '.devices["com.apple.CoreSimulator.SimRuntime.iOS-26-0"][] | select(.name == "iPhone 17") | .udid')"
           xcrun simctl bootstatus "$device" -b | tail -1
           ./start-check.sh "$device" DerivedData/Build/Products/Debug-iphonesimulator/Sample.app
