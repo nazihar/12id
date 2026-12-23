@@ -19,6 +19,12 @@ mkdir -p "$work/src"
 rsync -a --delete --exclude '/sample' --exclude '/package' --exclude '/DerivedData*' --exclude '/.build' --exclude '/native/.work' \
   "$sdk/" "$work/src/"
 
+# Swift 6.4 writes names in the interface as Module::Name, which the Xcode of an older app cannot read.
+swift_flags='$(inherited) -no-verify-emitted-module-interface'
+if xcrun swiftc -frontend -help-hidden | grep -q -e '-disable-module-selectors-in-module-interface'; then
+  swift_flags="$swift_flags -Xfrontend -disable-module-selectors-in-module-interface"
+fi
+
 # slice <folder> <destination> <products folder>
 slice() {
   echo "== $1"
@@ -29,7 +35,7 @@ slice() {
     -derivedDataPath "$work/DerivedData" -disableAutomaticPackageResolution \
     BUILD_LIBRARY_FOR_DISTRIBUTION=YES CODE_SIGNING_ALLOWED=NO \
     CLANG_ENABLE_CODE_COVERAGE=NO CLANG_COVERAGE_MAPPING=NO \
-    OTHER_SWIFT_FLAGS='$(inherited) -no-verify-emitted-module-interface')
+    OTHER_SWIFT_FLAGS="$swift_flags")
   local products="$work/DerivedData/Build/Products/$3"
   local framework="$work/frameworks/$1/OneTwoIdSDK.framework"
   mkdir -p "$work/frameworks/$1"
@@ -82,6 +88,9 @@ for framework in "$output"/*/OneTwoIdSDK.framework; do
   # Everything but Apple's own libraries must be inside.
   if otool -arch all -L "$binary" | grep -E '^\t' | grep -v -E '^\t(/usr/lib/|/System/Library/|@rpath/OneTwoIdSDK\.framework/|@rpath/libswift)'; then
     problem "$name: needs a library that is not part of iOS"
+  fi
+  if grep -h -E '[A-Za-z_]::[A-Za-z_]' "$framework"/Modules/OneTwoIdSDK.swiftmodule/*.swiftinterface | head -3 | grep .; then
+    problem "$name: the interface has names as Module::Name, which an older Xcode cannot read"
   fi
   # An app cannot build when the interface names a module it does not have.
   if grep -h -E '^(@[a-zA-Z_()]+ )*(public )?import ' "$framework"/Modules/OneTwoIdSDK.swiftmodule/*.swiftinterface \
