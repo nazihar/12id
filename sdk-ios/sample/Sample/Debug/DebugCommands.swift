@@ -28,6 +28,9 @@ enum DebugCommands {
     private static var fatalLine: String?
 
     static func start() {
+        if ProcessInfo.processInfo.environment["SMOKE_FRESH_INSTALL"] != nil {
+            deleteAllData()
+        }
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         FaultyConnection.install()
         CFNotificationCenterAddObserver(
@@ -35,6 +38,15 @@ enum DebugCommands {
             { _, _, _, _, _ in DebugCommands.runWaiting() },
             "com.onetwoid.sample.command" as CFString, nil, .deliverImmediately)
         runWaiting()
+    }
+
+    /// As after a new installation. On an iPhone the script does not reinstall the app (infra/smoke/ios-device.ts).
+    private static func deleteAllData() {
+        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        for url in [folder, support.appendingPathComponent("OneTwoId")] {
+            try? FileManager.default.removeItem(at: url)
+        }
+        UserDefaults.standard.removePersistentDomain(forName: Bundle.main.bundleIdentifier!)
     }
 
     /// Stops the app at once when the SDK logs the line named by `DIE_AT`, as iOS does without a warning.

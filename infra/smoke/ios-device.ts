@@ -58,22 +58,29 @@ export function iPhone(device: string, app: string, appPath: string): IosDevice 
   const devicectl = async (...args: string[]) => {
     const answer = `${scratch}/${++files}.json`
     try {
-      await xcrun('devicectl', 'device', ...args, '--device', device, '--timeout', '60', '--json-output', answer)
+      // The options come before the app's id: `process launch` hands everything after it to the app.
+      const options = ['--device', device, '--timeout', '60', '--json-output', answer]
+      await xcrun('devicectl', 'device', ...args.slice(0, 2), ...options, ...args.slice(2))
       return (JSON.parse(readFileSync(answer, 'utf8')) as { result?: Record<string, unknown> }).result ?? {}
     } finally {
       rmSync(answer, { force: true })
     }
   }
   const container = ['--domain-type', 'appDataContainer', '--domain-identifier', app]
-  const start = async (id: string) => (await devicectl('process', 'launch', id)).process as { processIdentifier: number }
+  const start = async (id: string, ...options: string[]) => (await devicectl('process', 'launch', ...options, id)).process as { processIdentifier: number }
   let pid: number | undefined
+  let fresh = false
   return {
     async freshInstall() {
-      await devicectl('uninstall', 'app', app).catch(() => undefined)
+      // Not uninstalled: with the last app of a free Apple ID, iOS also forgets that the user trusted its developer. The app
+      // deletes its data at the next start instead (DebugCommands.swift).
       await devicectl('install', 'app', appPath)
+      fresh = true
     },
     async launch() {
-      pid = (await start(app)).processIdentifier
+      const options = fresh ? ['--terminate-existing', '--environment-variables', JSON.stringify({ SMOKE_FRESH_INSTALL: '1' })] : []
+      pid = (await start(app, ...options)).processIdentifier
+      fresh = false
     },
     async terminate() {
       if (pid !== undefined) await devicectl('process', 'terminate', '--pid', String(pid)).catch(() => undefined)
