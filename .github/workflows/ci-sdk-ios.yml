@@ -47,6 +47,10 @@ jobs:
         with:
           path: sdk-ios/native/out
           key: ${{ steps.native.outputs.cache-primary-key }}
+      # Right after the machine starts, Xcode can find no Simulator at all, and then refuses to build for one.
+      - name: Wait for the Simulators
+        timeout-minutes: 15
+        run: until xcrun simctl list devices available | grep -A20 -e '-- iOS 26.5 --' | grep 'iPhone 17 (' ; do sleep 10; done
       - name: Build the tests
         run: xcodebuild build-for-testing -quiet -scheme holder-sdk-ios -destination "$SIMULATOR" -derivedDataPath DerivedData -disableAutomaticPackageResolution
       # 5 minutes on most of GitHub's Intel Macs, over 10 on a slow one.
