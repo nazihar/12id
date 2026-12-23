@@ -13,8 +13,8 @@ function next() {
 }
 
 onSubmit(document.querySelector('#staff-sign-in form'), async () => {
-  await call('POST', '/staff/session', { code: $('staff-code').value })
-  $('staff-code').value = ''
+  await call('POST', '/staff/session', { staffId: $('staff-id').value })
+  $('staff-id').value = ''
   ready(true)
 })
 

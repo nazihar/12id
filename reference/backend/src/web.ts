@@ -22,6 +22,12 @@ import { HttpError, sameSecret, sha256 } from './http.ts'
 import type { Action, OutsideRequest, Store, User } from './store.ts'
 import { isLate } from './webhooks.ts'
 
+/**
+ * Opens the staff page. Not a secret: the page shows it (web/staff.html), so that anyone can present the demo.
+ * A bank's staff sign in as themselves instead.
+ */
+export const DEMO_STAFF_ID = 'STAFF-1001'
+
 /** Actions that only a web page can start; the app is refused (server.ts). */
 export const WEB_ONLY = ['webSignIn', 'staffCheck']
 
@@ -104,7 +110,7 @@ export function webRoutes({ config, store, begin, readJson }: WebDeps) {
   const bank = new Sessions('bank_session', BANK_SESSION_SECONDS)
   const staff = new Sessions('staff_session', STAFF_SESSION_SECONDS)
   const bankOn = Object.hasOwn(tenant.actions, 'webSignIn')
-  const staffOn = Object.hasOwn(tenant.actions, 'staffCheck') && config.staffCode !== null
+  const staffOn = Object.hasOwn(tenant.actions, 'staffCheck')
 
   /**
    * A real bank answers the same for an unknown customer, so that nobody can try out numbers. Here a
@@ -217,8 +223,8 @@ export function webRoutes({ config, store, begin, readJson }: WebDeps) {
 
     if (staffOn) {
       if (is('POST', '/staff/session')) {
-        const { code } = await readJson(request)
-        if (typeof code !== 'string' || !sameSecret(code, config.staffCode!)) throw new HttpError(401, 'wrong_staff_code')
+        const { staffId } = await readJson(request)
+        if (typeof staffId !== 'string' || staffId.trim().toUpperCase() !== DEMO_STAFF_ID) throw new HttpError(401, 'wrong_staff_id')
         staff.start(response, 'staff')
         return { signedIn: true }
       }

@@ -22,7 +22,6 @@ Plan: [`48-demo-outside-the-app.md`](48-demo-outside-the-app.md). The first sect
 3. **`POST /actions` accepts every action in `tenant.json`.** Once website and staff actions are listed there, the app's route must accept only transfers.
 4. **A card that cannot answer leaves the request open.** `approveRequest()` shows "Your card cannot answer this request." and sends nothing back. It must decline.
 5. **The face check runs before that test,** so a suspended card with an amount from 5,000 asks for the camera first.
-6. **The staff code goes into the backend's `.env` on the VM,** like the access code. `set-secret.sh` does not cover it: it writes the platform stacks' encrypted files.
 
 ## Scenario 4: what is already proven
 - The demo bank's credential definition is revocable (`21-reference-integration.md`, "The Jubilee tenant on staging").
@@ -38,7 +37,7 @@ Plan: [`48-demo-outside-the-app.md`](48-demo-outside-the-app.md). The first sect
 | Finding, showing and answering such a request | `checkForAsk()` in `MainViewModel.kt`; the screens in `Jubilee.kt`; the wording in `Skin.kt` |
 
 **Checked**
-- Backend: typecheck clean, 28/28 tests, 7 of them new (`test/web.test.ts`): approved, declined, cancelled, invalid, another customer's card, too late, a second request, a wrong browser, an unknown customer, the staff code, both face-check choices, payments below and above 5,000, and pages that are switched off.
+- Backend: typecheck clean, 28/28 tests, 7 of them new (`test/web.test.ts`): approved, declined, cancelled, invalid, another customer's card, too late, a second request, a wrong browser, an unknown customer, the staff ID, both face-check choices, payments below and above 5,000, and pages that are switched off.
 - Pages: all three scenarios clicked through in Chromium against the real backend code with a stand-in for 12iD. Reloading a page in the middle of a request frees the phone at once.
 - App: the debug and release builds compile against SDK 0.6.5. Its new screens were drawn on the build machine and looked at.
 
@@ -49,4 +48,8 @@ Plan: [`48-demo-outside-the-app.md`](48-demo-outside-the-app.md). The first sect
 2. **The app never told the backend that a user gave up.** It does now (`POST /actions/:id/cancel`), otherwise a website request would be refused after a cancelled transfer. App 15 does not, so there an unfinished transfer blocks website requests for up to 10 minutes.
 3. **A face check that was asked for but not done is shown as such.** If the rule is missing in the console, 12iD does no face check. The staff page then says "Confirmed without a face check" instead of green.
 4. **A stopped card is refused before the camera opens,** not after it (point 5 above).
-5. **The staff code must have at least 10 characters.** The page is on the open internet, and the code is all that guards it.
+
+## O5: on staging (2026-12-23)
+- The backend with the website went to staging from GitHub (run 51340444355). Both templates exist, and `tenant.json` has both actions. `/bank` and `/staff` answer 200 from outside.
+- "Sign in to the website" uses the organisation's default for the face check ("inherit"). Whether that default asks for one shows in the phone test.
+- The staff page first had a random code in the VM's `.env`. Reading it took a command before every demo, so the owner chose a fixed staff ID that the page shows. The old setting may stay in `.env`: nothing reads it any more.

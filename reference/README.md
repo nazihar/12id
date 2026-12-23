@@ -123,7 +123,7 @@ Replace these with your own:
 
 - **Sign-in.** `POST /session` takes a name and a shared access code. Yours authenticates a real user.
 - **The photo on file.** Where face checks are on, the app takes a photo at the first sign-in (`POST /photo`). You already hold one from your own customer onboarding.
-- **The website and the staff page.** They stand for your own channels. Staff share one code (`STAFF_CODE`); yours sign in as themselves. An unknown customer ID gets an honest error here; a real bank gives the same answer for every number, so that nobody can try them out.
+- **The website and the staff page.** They stand for your own channels. The staff page opens with a demo staff ID that it shows itself; your staff sign in as themselves. An unknown customer ID gets an honest error here; a real bank gives the same answer for every number, so that nobody can try them out.
 - **The store.** One JSON file. Yours is your database.
 - **Push.** While the app is on the screen it asks this backend every 3 seconds whether a request from the website or the staff waits (`checkForAsk` in `MainViewModel.kt`); a closed app finds it when it is opened. Yours should make the phone ring: your backend sends a push when it receives `wallet.sync_requested`, and the app calls the SDK's `sync()` (the SDK guide has the code).
 
@@ -165,7 +165,7 @@ It listens on `127.0.0.1:3700`. Put your HTTPS reverse proxy in front: the app a
 
 - `photoOnFile`: `true` when the organisation uses face checks (see "With a face check").
 - `actions.<name>.faceCheckParams` (optional): the details a conditional face-check rule is decided from, e.g. `["amount"]` (see "Only for some requests").
-- `actions.webSignIn` and `actions.staffCheck` (optional) switch on `/bank` and `/staff`. Without them the pages answer 404. The staff page also needs `STAFF_CODE` in `.env`.
+- `actions.webSignIn` and `actions.staffCheck` (optional) switch on `/bank` and `/staff`. Without them the pages answer 404.
   ```json
   "webSignIn": { "proofTemplateId": "…" },
   "staffCheck": { "proofTemplateId": "…", "faceCheckParams": ["faceCheck"] }

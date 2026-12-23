@@ -7,18 +7,18 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 
-import { type Config, loadConfig } from '../src/config.ts'
+import type { Config } from '../src/config.ts'
 import type { Platform } from '../src/platform.ts'
 import { createApp } from '../src/server.ts'
 import { Store } from '../src/store.ts'
 import { type Catalogue, tenantProblems } from '../src/tenant-check.ts'
+import { DEMO_STAFF_ID } from '../src/web.ts'
 
 const config: Config = {
   platformApiUrl: 'http://platform.invalid',
   platformApiKey: '12id_sk_test',
   webhookSecret: 'whsec_test',
   accessCode: 'open-sesame',
-  staffCode: 'staff-only-code',
   port: 0,
   dataFile: '',
   appDownloadUrl: null,
@@ -202,11 +202,12 @@ test('one request at a time per customer, and only for customers with a card', a
   for (const type of ['webSignIn', 'staffCheck']) assert.equal((await call('POST', '/actions', { type }, user)).json.error, 'unknown_action')
 })
 
-test('staff check: behind the staff code, no name before the approval, and the face check as 12id reports it', async () => {
+test('staff check: behind the staff ID the page shows, no name before the approval, and the face check as 12id reports it', async () => {
   const user = await customer('Katherine Johnson')
   assert.equal((await call('POST', '/staff/checks', { memberId: user.memberId })).status, 401)
-  assert.equal((await call('POST', '/staff/session', { code: 'open-sesame' })).json.error, 'wrong_staff_code')
-  const cookie = cookieOf((await call('POST', '/staff/session', { code: 'staff-only-code' })).setCookie)
+  assert.equal((await call('POST', '/staff/session', { staffId: 'STAFF-1002' })).json.error, 'wrong_staff_id')
+  assert.ok((await (await fetch(`${base}/staff`)).text()).includes(`Demo staff ID: ${DEMO_STAFF_ID}`))
+  const cookie = cookieOf((await call('POST', '/staff/session', { staffId: ' staff-1001 ' })).setCookie)
   assert.deepEqual((await call('GET', '/staff/session', undefined, { cookie })).json, { signedIn: true })
 
   for (const faceCheck of [true, false]) {
@@ -242,23 +243,19 @@ test('payment from the website: needs the session, sends the amount for the face
   assert.deepEqual(payments.map((p: { amount: string }) => p.amount).sort(), ['1000', '50000'])
 })
 
-test('a page is off until its template, and for staff the code, is set', async () => {
+test('a page is off until its template is set', async () => {
   const page = async (url: string, path: string) => (await fetch(`${url}${path}`)).status
   assert.equal(await page(base, '/bank'), 200)
   assert.equal(await page(base, '/staff'), 200)
   assert.equal(await page(base, '/web/common.js'), 200)
   const noTemplates = await start({ ...config, tenant: { ...config.tenant, actions: { transfer: config.tenant.actions.transfer! } } })
-  const noCode = await start({ ...config, staffCode: null })
   try {
     for (const path of ['/bank', '/staff']) assert.equal(await page(noTemplates.url, path), 404)
     assert.equal((await fetch(`${noTemplates.url}/web/sign-in`, { method: 'POST', body: '{}' })).status, 404)
-    assert.equal(await page(noCode.url, '/staff'), 404)
-    assert.equal((await fetch(`${noCode.url}/staff/session`, { method: 'POST', body: '{"code":""}' })).status, 404)
+    assert.equal((await fetch(`${noTemplates.url}/staff/session`, { method: 'POST', body: '{}' })).status, 404)
   } finally {
     noTemplates.server.close()
-    noCode.server.close()
   }
-  assert.throws(() => loadConfig({ PLATFORM_API_URL: 'x', PLATFORM_API_KEY: 'x', WEBHOOK_SECRET: 'x', ACCESS_CODE: 'x', STAFF_CODE: '1234' }), /at least 10/)
 })
 
 test('the start-up check refuses a sign-in or staff template that does not name the customer', () => {

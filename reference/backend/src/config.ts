@@ -38,8 +38,6 @@ export interface Config {
   platformApiKey: string
   webhookSecret: string
   accessCode: string
-  /** Opens the staff page (/staff); null switches the page off. */
-  staffCode: string | null
   port: number
   dataFile: string
   appDownloadUrl: string | null
@@ -54,14 +52,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     if (!value) throw new Error(`${name} is not set (see env.example)`)
     return value
   }
-  // The staff page is on the open internet, and this code is all that guards it.
-  if (env.STAFF_CODE && env.STAFF_CODE.length < 10) throw new Error('STAFF_CODE needs at least 10 characters (see env.example)')
   return {
     platformApiUrl: required('PLATFORM_API_URL').replace(/\/+$/, ''),
     platformApiKey: required('PLATFORM_API_KEY'),
     webhookSecret: required('WEBHOOK_SECRET'),
     accessCode: required('ACCESS_CODE'),
-    staffCode: env.STAFF_CODE || null,
     port: Number(env.PORT ?? 3700),
     dataFile: env.DATA_FILE ?? './data/store.json',
     appDownloadUrl: env.APP_DOWNLOAD_URL || null,
