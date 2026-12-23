@@ -37,7 +37,9 @@ Connect the iPhone by cable, trust the Mac, switch on Developer Mode (Settings �
 ```sh
 cd sdk-ios/sample
 xcodebuild build -scheme Sample -destination 'generic/platform=iOS' -derivedDataPath DerivedData \
-  -allowProvisioningUpdates DEVELOPMENT_TEAM=<team id> CODE_SIGN_ENTITLEMENTS=
+  -allowProvisioningUpdates DEVELOPMENT_TEAM=<team id> CODE_SIGN_ENTITLEMENTS= PRODUCT_BUNDLE_IDENTIFIER=com.onetwoid.sample.phone
 ```
 
-The first time, the iPhone also asks you to trust the developer (Settings → General → VPN & Device Management). With a free Apple ID the app stops working after seven days. Then run the staging smoke on it, with the phone unlocked and Auto-Lock off: `IPHONE=<id> APP_PATH=<…/Debug-iphoneos/Sample.app>` before the command in the header of `infra/smoke/sdk-ios.ts`.
+Use another app id than `com.onetwoid.sample`, as here: Apple reserves an id for the first account that signs with it.
+
+The first time, the iPhone also asks you to trust the developer (Settings → General → VPN & Device Management). With a free Apple ID the app stops working after seven days. Then run the staging smoke on it, with the phone unlocked and Auto-Lock off: `IPHONE=<id> APP_ID=com.onetwoid.sample.phone APP_PATH=<…/Debug-iphoneos/Sample.app>` before the command in the header of `infra/smoke/sdk-ios.ts`.

@@ -30,7 +30,7 @@ import { writeFileSync } from 'node:fs'
 import { iPhone, simulator } from './ios-device.ts'
 import { consoleClient, env, now, offerAttributes, platformClient, publishCatalogue, sleep, startReceiver } from './platform-common.ts'
 
-const APP = 'com.onetwoid.sample'
+const APP = env('APP_ID', 'com.onetwoid.sample')
 const appPath = env('APP_PATH', new URL('../../sdk-ios/sample/DerivedData/Build/Products/Debug-iphonesimulator/Sample.app', import.meta.url).pathname)
 const device = process.env.IPHONE ? iPhone(process.env.IPHONE, APP, appPath) : simulator(env('SIMULATOR', 'booted'), APP, appPath)
 const api = platformClient(env('PLATFORM_API', 'https://api.12id.naziharitsolution.com'), env('PLATFORM_API_KEY'))
