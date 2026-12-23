@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Jubilee Islami: internet banking</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/web/style.css">
+<script type="module" src="/web/bank.js"></script>
+</head>
+<body>
+<header><div>
+  <svg class="star" viewBox="0 0 26 26" fill="none" stroke="#fff" stroke-width="1.6" aria-hidden="true"><rect x="5" y="5" width="16" height="16"/><rect x="5" y="5" width="16" height="16" transform="rotate(45 13 13)"/></svg>
+  <strong>Jubilee Islami Digital Bank</strong>
+  <span class="where">Internet banking</span>
+  <button id="sign-out" class="quiet" hidden>Sign out</button>
+</div></header>
+<main aria-live="polite">
+  <section id="sign-in" class="panel narrow" hidden>
+    <form class="stack">
+      <div class="tight"><h1>Sign in to your account</h1><p>No password. You approve on your phone with the card in your app.</p></div>
+      <div><label for="member-id">Customer ID</label><input type="text" id="member-id" inputmode="numeric" autocomplete="off" placeholder="8 digits" required></div>
+      <p class="error" role="alert" hidden></p>
+      <button>Continue</button>
+      <p class="muted">Your customer ID is in the app, under Profile.</p>
+    </form>
+  </section>
+  <section id="account" class="stack" hidden>
+    <h1 id="hello"></h1>
+    <div class="account">
+      <div class="stack">
+        <div class="balance"><span>Available balance</span><b>BDT 2,48,350.00</b><span id="account-number"></span></div>
+        <div class="panel"><h2>Recent transactions</h2><div id="transactions"></div></div>
+      </div>
+      <form class="panel stack" id="payment">
+        <div class="tight"><h2>New payment</h2><p class="muted">You approve it on your phone.</p></div>
+        <div><label for="payee">To</label><select id="payee"></select></div>
+        <div><label for="amount">Amount (BDT)</label><input type="text" id="amount" inputmode="numeric" autocomplete="off" value="50,000" required></div>
+        <p class="error" role="alert" hidden></p>
+        <button>Continue</button>
+      </form>
+    </div>
+  </section>
+  <section id="waiting" class="panel narrow stack waiting" hidden>
+    <div class="tight"><h1 id="waiting-title"></h1><p id="waiting-text"></p></div>
+    <div class="number" id="number" aria-label="The number"></div>
+    <p class="muted" id="waiting-note"></p>
+    <div class="bar"><i id="bar"></i></div>
+    <button class="quiet" id="cancel">Cancel</button>
+  </section>
+  <section id="result" class="panel narrow stack waiting" hidden>
+    <div class="mark" id="mark"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="mark-path"/></svg></div>
+    <div class="tight"><h1 id="result-title"></h1><p id="result-text"></p></div>
+    <dl id="facts" hidden></dl>
+    <button id="again"></button>
+  </section>
+</main>
+<footer>Jubilee Islami is a made-up bank for the 12iD demo. No real money or accounts. <a href="/privacy">Privacy</a></footer>
+</body>
+</html>

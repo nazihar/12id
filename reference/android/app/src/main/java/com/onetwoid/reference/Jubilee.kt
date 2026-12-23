@@ -112,10 +112,14 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import com.onetwoid.sdk.BiometricStatus
 import com.onetwoid.sdk.CredentialOffer
 import com.onetwoid.sdk.ProofRequest
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.NumberFormat
 import java.util.Locale
@@ -124,11 +128,12 @@ import java.util.Locale
  * The Jubilee Islami Digital Bank skin: the bank's own look, designed for this demo (not a copy of an
  * existing app), with this app's two flows in it. The card is issued after sign-in (photo, then the
  * card, with the face check where the bank uses it); Send money is approved with the card. Only the
- * look is here. The flows are MainViewModel's and the SDK calls Wallet.kt's.
+ * look is here. A request from the bank's website or its staff is approved on the same screens, with the
+ * number both sides show. The flows are MainViewModel's and the SDK calls Wallet.kt's.
  *
  * The backend keeps no accounts, so the balance, the recent transactions and the recent recipients are
  * a demo's fixed figures. The account number shown is the last four digits of the member ID. Controls
- * outside the two flows show "Not part of this demo". The font is Plus Jakarta Sans, bundled
+ * outside these flows show "Not part of this demo". The font is Plus Jakarta Sans, bundled
  * (OFL-PlusJakartaSans.txt).
  */
 
@@ -223,6 +228,17 @@ fun JubileeApp(viewModel: MainViewModel, skin: Skin) {
         if (ui.screen is Screen.Home || ui.screen is Screen.SignIn) photoStep = false
     }
 
+    // Requests that start on the website or at the staff: looked for only while the app is on the screen.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(lifecycleOwner) {
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                viewModel.checkForAsk()
+                delay(3_000)
+            }
+        }
+    }
+
     val activity = LocalContext.current as ComponentActivity
     val offer = ui.offer
     val waiting = ui.screen as? Screen.ActionWaiting
@@ -234,7 +250,7 @@ fun JubileeApp(viewModel: MainViewModel, skin: Skin) {
             when {
                 // The offer and the approval are the bank's questions: each has a whole screen, which only its buttons leave.
                 offer != null -> CardOffer(skin, offer, ui, photoStep, onAccept = { viewModel.acceptOffer(activity) }, onDecline = viewModel::declineOffer)
-                request != null && waiting != null -> Approve(skin, waiting.details, request, ui, onApprove = { viewModel.approveRequest(activity) }, onDecline = viewModel::declineRequest)
+                request != null && waiting != null -> Approve(skin, waiting.details, waiting.ask, request, ui, onApprove = { viewModel.approveRequest(activity) }, onDecline = viewModel::declineRequest)
                 else -> when (val screen = ui.screen) {
                     Screen.SignIn -> SignIn(ui, viewModel::signIn)
                     is Screen.Working -> Working(screen.message)
@@ -1105,7 +1121,7 @@ private fun Waiting(screen: Screen.ActionWaiting, ui: Ui, onCancel: () -> Unit) 
                 Spacer(Modifier.height(24.dp))
                 Text(screen.message, color = Jb.ink, fontSize = 20.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
             }
-            Facts(transferRows(screen.details))
+            if (screen.details.containsKey("payee")) Facts(transferRows(screen.details))
             ui.error?.let { ErrorNote(it) }
         },
         buttons = { SecondaryButton("Cancel", onClick = onCancel) },
@@ -1123,17 +1139,41 @@ private fun transferRows(details: Map<String, String>, user: Backend.User? = nul
     )
 }
 
+/** The number that the website or the staff member shows too: how users tell their own request from a stranger's. */
 @Composable
-private fun Approve(skin: Skin, details: Map<String, String>, request: ProofRequest, ui: Ui, onApprove: () -> Unit, onDecline: () -> Unit) {
+private fun SameNumber(ask: Backend.Ask, source: String) {
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Jb.tint).padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(ask.code, color = Jb.navy, fontSize = 40.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+        Spacer(Modifier.width(16.dp))
+        Text("Approve only if $source the same number. If not, decline.", color = Jb.noteText, fontSize = 13.5.sp, lineHeight = 20.sp)
+    }
+}
+
+/** What a request from outside is about: a sign-in or a staff check. A payment has its own heading (Approve). */
+@Composable
+private fun AskHeading(ask: Backend.Ask, wording: AskSkin) {
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Box(Modifier.padding(bottom = 6.dp).size(64.dp).clip(CircleShape).background(Jb.avatar), contentAlignment = Alignment.Center) {
+            Icon(if (ask.type == "staffCheck") Icons.Outlined.VerifiedUser else Icons.Outlined.Lock, null, tint = Jb.navy, modifier = Modifier.size(28.dp))
+        }
+        Text(wording.question, color = Jb.ink, fontSize = 24.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.2).sp, lineHeight = 30.sp, textAlign = TextAlign.Center)
+        Text(wording.body, color = Jb.body, fontSize = 15.sp, lineHeight = 22.sp, textAlign = TextAlign.Center)
+    }
+}
+
+@Composable
+private fun Approve(skin: Skin, details: Map<String, String>, ask: Backend.Ask?, request: ProofRequest, ui: Ui, onApprove: () -> Unit, onDecline: () -> Unit) {
+    val wording = ask?.let { skin.asks[it.type] }
     val faceCheck = request.biometric?.status == BiometricStatus.Pending
     val account = details["payee"].orEmpty()
     val payee = payeeFor(account)
     PageWithButtons(
         body = {
             Box(Modifier.fillMaxWidth().height(44.dp), contentAlignment = Alignment.Center) {
-                Text(skin.action.confirm, color = Jb.ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                Text(if (ask == null) skin.action.confirm else if (ask.type == skin.action.type) wording?.question.orEmpty() else BANK, color = Jb.ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
             }
-            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (ask != null && wording != null && ask.type != skin.action.type) AskHeading(ask, wording)
+            else Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Box(Modifier.padding(bottom = 8.dp)) {
                     if (payee != null) {
                         Avatar(initials(payee.name), size = 64.dp, fontSize = 20.sp)
@@ -1160,7 +1200,8 @@ private fun Approve(skin: Skin, details: Map<String, String>, request: ProofRequ
                     color = Jb.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
                 )
             }
-            Facts(listOf("To account" to spaced(account), "From" to "Savings account · •••• ${lastFour(ui.user?.memberId)}"))
+            if (ask != null && wording != null) SameNumber(ask, wording.source)
+            if (account.isNotEmpty()) Facts(listOf("To account" to spaced(account), "From" to "Savings account · •••• ${lastFour(ui.user?.memberId)}"))
             if (faceCheck) FaceNote(request.biometric?.attemptsRemaining, "$BANK first checks it is you")
             ui.error?.let { ErrorNote(it) }
         },
@@ -1174,6 +1215,7 @@ private fun Approve(skin: Skin, details: Map<String, String>, request: ProofRequ
 @Composable
 private fun TransferResult(skin: Skin, ui: Ui, screen: Screen.ActionDone, onDone: () -> Unit, onTryAgain: () -> Unit) {
     val payee = payeeFor(screen.details["payee"])
+    val wording = screen.ask?.let { skin.asks[it.type] }
     val amount = screen.details["amount"]?.let { "BDT ${grouped(it)}" }
     PageWithButtons(
         body = {
@@ -1185,20 +1227,22 @@ private fun TransferResult(skin: Skin, ui: Ui, screen: Screen.ActionDone, onDone
                     }
                 }
                 Spacer(Modifier.height(28.dp))
-                Text(if (screen.approved) skin.action.approved else skin.action.declined, color = Jb.ink, fontSize = 24.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                Text(if (screen.approved) wording?.approved ?: skin.action.approved else wording?.declined ?: skin.action.declined, color = Jb.ink, fontSize = 24.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    if (screen.approved) "${amount ?: "Your money"} is on its way to ${payee?.name ?: "account ${spaced(screen.details["payee"].orEmpty())}"}."
+                    if (wording != null) { if (screen.approved) wording.approvedBody else wording.declinedBody }
+                    else if (screen.approved) "${amount ?: "Your money"} is on its way to ${payee?.name ?: "account ${spaced(screen.details["payee"].orEmpty())}"}."
                     else "No money was sent. Your balance is unchanged.",
                     color = Jb.body, fontSize = 15.sp, lineHeight = 22.sp, textAlign = TextAlign.Center,
                 )
             }
-            Facts(transferRows(screen.details, ui.user))
+            if (screen.details.containsKey("payee")) Facts(transferRows(screen.details, ui.user))
             ui.error?.let { ErrorNote(it) }
         },
         buttons = {
             PrimaryButton("Done", onClick = onDone)
-            if (!screen.approved) SecondaryButton("Try again", onClick = onTryAgain)
+            // A request from outside is tried again where it started.
+            if (!screen.approved && screen.ask == null) SecondaryButton("Try again", onClick = onTryAgain)
         },
     )
 }

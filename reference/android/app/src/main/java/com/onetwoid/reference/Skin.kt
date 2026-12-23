@@ -13,6 +13,8 @@ data class Skin(
     /** Credential attribute → the label shown on the card, in this order. Attributes not listed are not shown. */
     val attributeLabels: Map<String, String>,
     val action: ActionSkin,
+    /** Requests that start outside the app, by the action's name in the backend's tenant.json. */
+    val asks: Map<String, AskSkin>,
 )
 
 /** The one thing the user does that needs their proof. `type` is the action's name in the backend's tenant.json. */
@@ -21,6 +23,19 @@ data class ActionSkin(
     val confirm: String,
     val approved: String,
     val declined: String,
+)
+
+/** The wording of a request that starts on the website or at the staff. */
+data class AskSkin(
+    /** The question on the approval screen, and one line that says what approving does. */
+    val question: String,
+    val body: String,
+    /** Who has the other copy of the number: "… only if the website shows you the same number". */
+    val source: String,
+    val approved: String,
+    val approvedBody: String,
+    val declined: String,
+    val declinedBody: String,
 )
 
 object Skins {
@@ -34,6 +49,35 @@ object Skins {
             confirm = "Approve transfer",
             approved = "Transfer approved",
             declined = "Transfer not approved",
+        ),
+        asks = mapOf(
+            "webSignIn" to AskSkin(
+                question = "Sign in to the website?",
+                body = "Someone is signing in to internet banking with your customer ID.",
+                source = "the website shows you",
+                approved = "You are signed in",
+                approvedBody = "Go on in your browser.",
+                declined = "Not signed in",
+                declinedBody = "Nobody was signed in to your account.",
+            ),
+            "staffCheck" to AskSkin(
+                question = "Confirm it is you?",
+                body = "A member of our staff wants to be sure they are talking to you.",
+                source = "the staff member tells you",
+                approved = "You are confirmed",
+                approvedBody = "Our staff can see that it is you.",
+                declined = "Not confirmed",
+                declinedBody = "Our staff were not told who you are.",
+            ),
+            "transfer" to AskSkin(
+                question = "Approve payment",
+                body = "Started on the website.",
+                source = "the website shows you",
+                approved = "Payment approved",
+                approvedBody = "Your browser shows the result too.",
+                declined = "Payment not approved",
+                declinedBody = "No money was sent. Your balance is unchanged.",
+            ),
         ),
     )
 }

@@ -6,7 +6,7 @@ import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
 
 import type { Tenant } from './config.ts'
 import type { Platform } from './platform.ts'
-import type { Store, User } from './store.ts'
+import type { Action, Store, User } from './store.ts'
 
 export interface WebhookEvent {
   id: string
@@ -68,6 +68,9 @@ export async function offerCredential(deps: Pick<WebhookDeps, 'platform' | 'stor
 export const AWAITING_APPROVAL = 'awaiting-approval'
 export const REJECTED = 'rejected'
 
+/** True once a request from a web page has run out of time. */
+export const isLate = (action: Action, now = Date.now()) => action.outside !== undefined && now >= Date.parse(action.outside.expiresAt)
+
 export interface WebhookDeps {
   platform: Platform
   store: Store
@@ -125,10 +128,17 @@ export async function handleEvent(deps: WebhookDeps, event: WebhookEvent): Promi
     case 'proof.state_changed': {
       const action = externalId ? store.action(externalId) : undefined
       if (!action || action.state !== 'pending') return
-      if (state === 'done') {
+      if (action.outside && isLate(action)) {
+        store.saveAction({ ...action, state: 'expired' })
+        log(`action ${action.id}: answered too late`)
+      } else if (state === 'done') {
         const disclosed = (event.data.disclosed ?? null) as Record<string, Record<string, string>> | null
-        store.saveAction({ ...action, state: event.data.verified === true ? 'approved' : 'failed', disclosed })
-        log(`action ${action.id}: ${event.data.verified === true ? 'approved' : 'proof not valid'}`)
+        // A request from a web page is about one person, so the card must be that person's.
+        const rightCard = !action.outside || Object.values(disclosed ?? {}).some((group) => group.memberId === store.user(action.userId)?.memberId)
+        const approved = event.data.verified === true && rightCard
+        const faceChecked = (event.data.biometric as { status?: string } | null | undefined)?.status === 'passed'
+        store.saveAction({ ...action, state: approved ? 'approved' : 'failed', disclosed, ...(action.outside ? { outside: { ...action.outside, faceChecked } } : {}) })
+        log(`action ${action.id}: ${approved ? 'approved' : rightCard ? 'proof not valid' : 'not this customer\'s card'}`)
       } else if (state === 'abandoned') {
         store.saveAction({ ...action, state: 'declined' })
         log(`action ${action.id}: declined or not answered`)

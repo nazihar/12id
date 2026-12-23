@@ -84,7 +84,11 @@ class Wallet(private val context: Context, private val backend: Backend) {
 
     suspend fun decline(offer: CredentialOffer) = OneTwoId.declineOffer(offer.id)
 
-    suspend fun pendingRequest(): ProofRequest? = OneTwoId.pendingProofRequests().firstOrNull()
+    /** Oldest first. */
+    suspend fun pendingRequests(): List<ProofRequest> = OneTwoId.pendingProofRequests().sortedBy { it.receivedAtEpochSeconds }
+
+    /** False when no card fits: the wallet leaves out a card that expired or that the organisation has stopped. */
+    suspend fun canAnswer(request: ProofRequest): Boolean = OneTwoId.proofRequestOptions(request.id).isSatisfiable
 
     /**
      * Answers a proof request with the stored credential that matches it. The wallet builds the proof on

@@ -7,19 +7,24 @@
  *   app  POST /photo         the user's photo on file (only where the organisation uses face checks)
  *   app  POST /enrol         an invitation to connect; the credential offer follows by webhook
  *   app  POST /actions       something that needs the user's proof (e.g. a transfer)
+ *   app  GET  /actions/pending  a request that a web page started for this user (web.ts)
  *   app  GET  /actions/:id   the result
+ *   app  POST /actions/:id/cancel  the user gave up waiting
  *   app  DELETE /me          delete the account (account.ts)
  *   12id POST /webhooks/12id signed events: connection, credential, proof, wallet
+ *   web  /bank, /staff, /web/…, /staff/…  requests that start outside the app (web.ts)
  *   web  GET  /privacy, /delete-account   the pages an app store asks for (pages.ts)
  */
-import { createHash, randomBytes, randomInt, randomUUID, timingSafeEqual } from 'node:crypto'
+import { randomBytes, randomInt, randomUUID } from 'node:crypto'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 
 import { deleteAccount } from './account.ts'
 import type { Config } from './config.ts'
+import { HttpError, sameSecret, sha256 } from './http.ts'
 import { deletionPage, privacyPage } from './pages.ts'
 import { type Platform, PlatformError } from './platform.ts'
-import type { Action, Store, User } from './store.ts'
+import type { Action, OutsideRequest, Store, User } from './store.ts'
+import { openRequest, settled, WEB_ONLY, webRoutes } from './web.ts'
 import { faceReference, handleEvent, offerCredential, verifySignature, type WebhookEvent } from './webhooks.ts'
 
 export interface AppDeps {
@@ -28,19 +33,6 @@ export interface AppDeps {
   store: Store
   log: (message: string) => void
 }
-
-class HttpError extends Error {
-  readonly status: number
-  readonly code: string
-  constructor(status: number, code: string) {
-    super(code)
-    this.status = status
-    this.code = code
-  }
-}
-
-const sha256 = (value: string) => createHash('sha256').update(value).digest('hex')
-const sameSecret = (a: string, b: string) => timingSafeEqual(Buffer.from(sha256(a)), Buffer.from(sha256(b)))
 
 export function createApp(deps: AppDeps): Server {
   const { config, platform, store, log } = deps
@@ -138,11 +130,20 @@ export function createApp(deps: AppDeps): Server {
   /** Something the user must prove before we do it. The proof request goes to the user's wallet; the answer arrives by webhook. */
   async function startAction(user: User, body: Record<string, unknown>) {
     const type = typeof body.type === 'string' ? body.type : ''
+    if (WEB_ONLY.includes(type)) throw new HttpError(400, 'unknown_action')
+    const details: Record<string, string> = {}
+    for (const [key, value] of Object.entries((body.details ?? {}) as Record<string, unknown>).slice(0, 10)) details[key.slice(0, 50)] = String(value).slice(0, 200)
+    // The phone answers one request at a time, and the user has just started this one.
+    const open = openRequest(store, user)
+    if (open) store.saveAction({ ...open, state: 'cancelled' })
+    return publicAction(await begin(user, type, details))
+  }
+
+  /** Sends the proof request for an action: one the app started, or one from a web page (`outside`, web.ts). */
+  async function begin(user: User, type: string, details: Record<string, string>, outside?: OutsideRequest): Promise<Action> {
     const template = Object.hasOwn(tenant.actions, type) ? tenant.actions[type] : undefined
     if (!template) throw new HttpError(400, 'unknown_action')
     if (!user.connectionId) throw new HttpError(409, 'not_enrolled')
-    const details: Record<string, string> = {}
-    for (const [key, value] of Object.entries((body.details ?? {}) as Record<string, unknown>).slice(0, 10)) details[key.slice(0, 50)] = String(value).slice(0, 200)
 
     // The facts the template's face-check rule is decided from. Whether a check follows is 12id's decision, not ours.
     const params: Record<string, number> = {}
@@ -153,10 +154,10 @@ export function createApp(deps: AppDeps): Server {
     }
     const biometric = { ...faceReference(store, user).biometric, ...(template.faceCheckParams?.length ? { params } : {}) }
 
-    const action = store.saveAction({ id: randomUUID(), userId: user.id, type, details, state: 'pending', proofId: null, disclosed: null, createdAt: new Date().toISOString() })
+    const action = store.saveAction({ id: randomUUID(), userId: user.id, type, details, state: 'pending', proofId: null, disclosed: null, createdAt: new Date().toISOString(), ...(outside ? { outside } : {}) })
     try {
       const proof = await platform.requestProof({ connectionId: user.connectionId, templateId: template.proofTemplateId, externalId: action.id, ...(Object.keys(biometric).length > 0 ? { biometric } : {}) }, `action:${action.id}`)
-      return publicAction(store.saveAction({ ...store.action(action.id)!, proofId: proof.id }))
+      return store.saveAction({ ...store.action(action.id)!, proofId: proof.id })
     } catch (error) {
       store.saveAction({ ...store.action(action.id)!, state: 'failed' })
       // The template requires a face check and we hold no photo of this user.
@@ -178,6 +179,8 @@ export function createApp(deps: AppDeps): Server {
     if (!user) throw new HttpError(401, 'not_signed_in')
     return user
   }
+
+  const web = webRoutes({ config, store, begin, readJson })
 
   async function route(request: IncomingMessage, response: ServerResponse): Promise<unknown> {
     const { pathname } = new URL(request.url ?? '/', 'http://localhost')
@@ -207,14 +210,22 @@ export function createApp(deps: AppDeps): Server {
     }
     if (is('POST', '/photo')) return savePhoto(authenticated(request), await readJson(request, 1_500_000))
     if (is('POST', '/enrol')) return enrol(authenticated(request))
+    if (is('GET', '/actions/pending')) {
+      const open = openRequest(store, authenticated(request))
+      return { action: open ? { ...publicAction(open), code: open.outside!.code, ageSeconds: Math.round((Date.now() - Date.parse(open.createdAt)) / 1_000) } : null }
+    }
     if (is('POST', '/actions')) return startAction(authenticated(request), await readJson(request))
-    const actionId = /^\/actions\/([0-9a-f-]{36})$/.exec(pathname)?.[1]
-    if (request.method === 'GET' && actionId) {
+    const [, actionId, cancel] = /^\/actions\/([0-9a-f-]{36})(\/cancel)?$/.exec(pathname) ?? []
+    if (actionId && request.method === (cancel ? 'POST' : 'GET')) {
       const user = authenticated(request)
       const action = store.action(actionId)
       if (!action || action.userId !== user.id) throw new HttpError(404, 'not_found')
-      return publicAction(action)
+      const now = settled(store, action)
+      return publicAction(cancel && now.state === 'pending' ? store.saveAction({ ...now, state: 'cancelled' }) : now)
     }
+    const answer = await web(request, response, pathname)
+    if (answer === null) return undefined
+    if (answer !== undefined) return answer
     throw new HttpError(404, 'not_found')
   }
 

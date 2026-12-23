@@ -67,6 +67,11 @@ export function tenantProblems(tenant: Tenant, catalogue: Catalogue): string[] {
   for (const [action, { proofTemplateId }] of Object.entries(tenant.actions)) {
     if (!catalogue.templates.some((t) => t.id === proofTemplateId)) problems.push(`actions.${action}.proofTemplateId ${proofTemplateId} is not one of this organisation's proof templates`)
   }
+  // The web pages identify one customer, so what the phone answers must name them (webhooks.ts).
+  for (const action of ['webSignIn', 'staffCheck']) {
+    const template = catalogue.templates.find((t) => t.id === tenant.actions[action]?.proofTemplateId)
+    if (template && !template.definition.groups.some((g) => g.attributes.includes('memberId'))) problems.push(`the proof template of actions.${action} ("${template.name}") must disclose memberId`)
+  }
   // A face check needs a reference photo with every offer or request; without one the platform refuses them.
   // A conditional rule may require one for any request, so it counts.
   const gated = Object.entries(catalogue.facePolicies ?? {}).filter(([, mode]) => mode === 'required' || mode === 'conditional').map(([id]) => id)

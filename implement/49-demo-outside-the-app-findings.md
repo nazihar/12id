@@ -1,6 +1,6 @@
 # Demo scenarios that start outside the app: findings
 
-Plan: [`48-demo-outside-the-app.md`](48-demo-outside-the-app.md). Nothing is built yet. This is what the plan was checked against on 2026-12-23, by reading the code on `master` (`0cee12e`). Only the backend's tests were run: typecheck clean, 21/21.
+Plan: [`48-demo-outside-the-app.md`](48-demo-outside-the-app.md). The first sections are what the plan was checked against on 2026-12-23, by reading the code on `master` (`0cee12e`). Only the backend's tests were run: typecheck clean, 21/21.
 
 ## What the plan rests on
 
@@ -28,3 +28,25 @@ Plan: [`48-demo-outside-the-app.md`](48-demo-outside-the-app.md). Nothing is bui
 - The demo bank's credential definition is revocable (`21-reference-integration.md`, "The Jubilee tenant on staging").
 - On the owner's phone with the SDK's sample app (`33-credential-revocation-findings.md`, step 5b, SDK 0.4.0): suspension was in force within 5 s, the wallet then offered no card for a request, and after reinstating a proof was verified.
 - **Not found:** a record of the same with the Demo app. That is step O1.
+
+## O2 to O4: built (2026-12-23), not on staging or a phone yet
+
+| Part | Where |
+|---|---|
+| Requests from a page: time limit, number, one at a time, browser and staff sessions | `reference/backend/src/web.ts` |
+| The website and the staff page | `reference/backend/web/` |
+| Finding, showing and answering such a request | `checkForAsk()` in `MainViewModel.kt`; the screens in `Jubilee.kt`; the wording in `Skin.kt` |
+
+**Checked**
+- Backend: typecheck clean, 28/28 tests, 7 of them new (`test/web.test.ts`): approved, declined, cancelled, invalid, another customer's card, too late, a second request, a wrong browser, an unknown customer, the staff code, both face-check choices, payments below and above 5,000, and pages that are switched off.
+- Pages: all three scenarios clicked through in Chromium against the real backend code with a stand-in for 12iD. Reloading a page in the middle of a request frees the phone at once.
+- App: the debug and release builds compile against SDK 0.6.5. Its new screens were drawn on the build machine and looked at.
+
+**Not checked:** the app's new steps against a real wallet (that is O6), and scenario 4 on the Demo app (O1).
+
+**Found while building**
+1. **Two requests at once could have been mixed up.** A website payment that arrives while the customer approves a transfer in the app would have shown the transfer's details over the payment's request, because the wallet does not show amounts. The backend now refuses the second one, starting a transfer in the app cancels a waiting website request, and the app keeps the first request it shows.
+2. **The app never told the backend that a user gave up.** It does now (`POST /actions/:id/cancel`), otherwise a website request would be refused after a cancelled transfer. App 15 does not, so there an unfinished transfer blocks website requests for up to 10 minutes.
+3. **A face check that was asked for but not done is shown as such.** If the rule is missing in the console, 12iD does no face check. The staff page then says "Confirmed without a face check" instead of green.
+4. **A stopped card is refused before the camera opens,** not after it (point 5 above).
+5. **The staff code must have at least 10 characters.** The page is on the open internet, and the code is all that guards it.

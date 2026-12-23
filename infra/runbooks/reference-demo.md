@@ -43,6 +43,23 @@ REFERENCE_ACCESS_CODE=<the access code> node smoke/reference-credo.ts
 
 Each run leaves one user, wallet and connection in the tenant.
 
+## The website and the staff page
+
+`/bank` (sign-in and payments) and `/staff` (customer check) stay off until their templates are set. Once per tenant:
+
+1. In the console, as the tenant's owner, **Proof templates → New**, twice. Both use the customer card, disclose `memberId` and require `level >= 1`:
+   - "Sign in to the website": no face check;
+   - "Confirm it is you": the face-check button, "Require a face check when…", `faceCheck` ≥ 1.
+2. On the VM, in `/opt/12id-reference/backend`: `docker compose run --rm backend node src/tenant-info.ts` prints the new ids. Add them to `actions` in `tenant.json`:
+   ```json
+   "webSignIn": { "proofTemplateId": "…" },
+   "staffCheck": { "proofTemplateId": "…", "faceCheckParams": ["faceCheck"] }
+   ```
+3. In `.env`, set `STAFF_CODE` (at least 10 characters, not the access code). `openssl rand -hex 8` makes one.
+4. Run step 2's command again: it must end with "fits this catalogue". Then `docker compose up -d --force-recreate`.
+
+Do this after the new backend code is on the VM; the old code ignores the extra actions but has no pages.
+
 ## Changing the access code
 
 Edit `ACCESS_CODE` in `/opt/12id-reference/backend/.env`, then `docker compose up -d --force-recreate`. People already signed in stay signed in.
@@ -121,12 +138,20 @@ Each release: tag `reference-app-vN` on `master` (N = the next whole number) and
 1. Phone: open `https://demo.12id.naziharitsolution.com/app`, install, sign in with any name and the access code. The card arrives in about 10 seconds.
 2. Second screen: the console, signed in as the tenant's owner, on **Exchanges**. Each step on the phone appears there.
 3. "Send money" on the phone, approve; the console shows the proof as verified with what was disclosed.
-4. To start clean for the next client: "Delete my account" (Profile) on the phone; it also deletes that demo user and photo on the backend.
+4. **Website sign-in:** on the laptop open `https://demo.12id.naziharitsolution.com/bank` and type the customer ID (the app's Profile shows it). With the app open, the request appears within a few seconds; compare the number and approve. The laptop opens the account.
+5. **Large payment:** on that page, "New payment", BDT 50,000. The phone shows the amount and the name, checks the face, and the laptop shows "Payment approved".
+6. **Call centre or branch:** `https://demo.12id.naziharitsolution.com/staff` with the staff code. Type the customer ID, ask with or without a face check, read the number out. The page turns green with the customer's name once they approve.
+7. **The bank stops a card:** console → Exchanges → the customer's credential → **Suspend** (never Revoke: it is final). The next approval fails, on the phone and on the pages. **Reinstate** brings it back.
+8. To start clean for the next client: "Delete my account" (Profile) on the phone; it also deletes that demo user and photo on the backend.
 
 ## When something is wrong
 
 | Symptom | Look at |
 |---|---|
+| `/bank` or `/staff` answers 404 | its action is not in `tenant.json`, or `STAFF_CODE` is not set |
+| The page waits and the phone shows nothing | the app must be open, signed in, on Home or a result screen, and version 16 or later |
+| "Another request is waiting on this phone" | answer or cancel it in the app; one the app started and never finished clears after 10 minutes |
+| "Confirmed without a face check" on the staff page | the template lacks the rule `faceCheck` ≥ 1 |
 | Sign-in fails with "access code" | `ACCESS_CODE` in `.env` |
 | "Your card did not arrive" | `docker compose logs backend` (a refused platform call is logged there); console → Webhooks → Deliveries for failed deliveries to `demo.` |
 | Webhooks answer 401 | `WEBHOOK_SECRET` does not match the endpoint's current secret (rotating it in the console needs the new value here) |
