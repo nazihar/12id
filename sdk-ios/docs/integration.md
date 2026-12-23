@@ -12,7 +12,7 @@ It has the same functions, events and errors as the [Android SDK](../../sdk-andr
 | | |
 |---|---|
 | iOS | 15.0 or later, iPhone and Simulator |
-| Xcode | 27 or later, Swift 5 or 6 language mode. Every SDK call that does work is `async` |
+| Xcode | 26 or later, Swift 5 or 6 language mode. Every SDK call that does work is `async` |
 | Size | about 11 MB added to the download |
 | Push | strongly recommended: your backend receives `wallet.sync_requested` and pushes the app, which calls `OneTwoId.sync()`. Without push, messages an organisation sends on its own arrive the next time the app opens (see [Delivery](#delivery-when-the-wallet-collects-messages)) |
 
