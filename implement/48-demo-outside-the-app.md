@@ -1,6 +1,6 @@
 # Demo scenarios that start outside the app: plan
 
-**Status:** approved by the owner 2026-12-23 ("you can include it and start building"), with the two-digit number and without push for now. O2 to O4 are built and tested in the cloud. Open: the rehearsal (O1), staging (O5), and the phone test and release (O6). Evidence: [`49-demo-outside-the-app-findings.md`](49-demo-outside-the-app-findings.md).
+**Status:** approved by the owner 2026-12-23 ("you can include it and start building"), with the two-digit number and without push for now. O2 to O4 are built and tested in the cloud. The pages are on staging (O5). Open: the rehearsal (O1), and the phone test and release (O6). Evidence: [`49-demo-outside-the-app-findings.md`](49-demo-outside-the-app-findings.md).
 
 ## Goal
 Today both flows of the 12iD Demo app start on the phone. These four start somewhere else, and the phone only approves:
@@ -31,7 +31,7 @@ They are one mechanism with three screens on top:
 | **App: requests that start elsewhere** | Today the app shows a request only after it started one itself | The main app work: one check on Home, and an approval and a result screen worded for each scenario. One app release |
 | **Backend: requests from a web page** | A page needs to start a request, follow it and get the answer | A few routes in the existing server, still with no dependencies. One staging deploy |
 | **Website pages** (`/bank`): sign-in, account, new payment | Scenarios 1 and 3 | Three plain pages in Jubilee's look, served by the same backend. No new address or server |
-| **Staff page** (`/staff`) | Scenario 2 | One page, behind its own staff code |
+| **Staff page** (`/staff`) | Scenario 2 | One page, opened with a demo staff ID |
 | **Two proof templates** in the console | The template's name is what the wallet shows. "Approve transfer" would be wrong for a sign-in | A few minutes in the console. Payments reuse "Approve transfer" and its 5,000 rule |
 
 The templates are "Sign in to the website" and "Confirm it is you". Both disclose `memberId` and prove `level >= 1`, like "Approve transfer"; the second also has the face-check rule of scenario 2.
@@ -43,7 +43,7 @@ The privacy page gets a line about website sign-ins and staff checks, because it
 - **The answer belongs to one request.** Only the browser that asked can read the result, through a secret it was given. The member ID in the proof must be the one that was asked for.
 - **Each request type has one place it can start.** The app cannot start a website sign-in or a staff check.
 - **The two-digit number** answers the question a client will ask: "what if someone else types my member ID?" The customer sees a number that is not on their screen and declines. It lowers that risk but does not remove it, because a caller could read the number out.
-- **The staff code is not the app's access code,** because that one can be shown in the app.
+- **The staff page opens with a fixed staff ID, `STAFF-1001`, shown under the box** (owner, 2026-12-23), so that anyone can present the demo without looking anything up. The cost: whoever finds the page can send a request to a demo customer whose member ID they know. Only the phone can approve it, and it ends after 3 minutes. A bank's staff would sign in as themselves.
 - **If the card cannot answer** (suspended, expired), the app declines, so the other screen ends at once instead of waiting 3 minutes.
 
 ## The scenarios
@@ -91,7 +91,7 @@ This works in our phone test with the SDK's sample app, but it has not been reco
 | O2 | The shared part and scenario 1 | Nothing | Backend tests pass: approved, declined, too late, second request, wrong browser, unknown member ID. The app builds |
 | O3 | Scenario 2 | Nothing | The same tests for the staff page, with and without a face check |
 | O4 | Scenario 3 | Nothing | Tests for a payment below and above 5,000 |
-| O5 | Templates and staging | Create the two templates and choose the staff code; **go-ahead for the deploy** | Pages are live and app 15 still works. A page whose template is not set up stays off, so the order does not matter |
+| O5 | Templates and staging | Create the two templates; **go-ahead for the deploy** | Pages are live and app 15 still works. A page whose template is not set up stays off, so the order does not matter |
 | O6 | Test on the phone, then release the app | The phone and three face checks; **go-ahead for the release** | All four scenarios pass on the released app, with it open and closed; the demo script is in `infra/runbooks/reference-demo.md` |
 
 I suggest **one deploy and one app release** for all three.

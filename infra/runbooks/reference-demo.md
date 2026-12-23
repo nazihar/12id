@@ -55,8 +55,7 @@ Each run leaves one user, wallet and connection in the tenant.
    "webSignIn": { "proofTemplateId": "…" },
    "staffCheck": { "proofTemplateId": "…", "faceCheckParams": ["faceCheck"] }
    ```
-3. In `.env`, set `STAFF_CODE` (at least 10 characters, not the access code). `openssl rand -hex 8` makes one.
-4. Run step 2's command again: it must end with "fits this catalogue". Then `docker compose up -d --force-recreate`.
+3. Run step 2's command again: it must end with "fits this catalogue". Then `docker compose up -d --force-recreate`.
 
 Do this after the new backend code is on the VM; the old code ignores the extra actions but has no pages.
 
@@ -140,7 +139,7 @@ Each release: tag `reference-app-vN` on `master` (N = the next whole number) and
 3. "Send money" on the phone, approve; the console shows the proof as verified with what was disclosed.
 4. **Website sign-in:** on the laptop open `https://demo.12id.naziharitsolution.com/bank` and type the customer ID (the app's Profile shows it). With the app open, the request appears within a few seconds; compare the number and approve. The laptop opens the account.
 5. **Large payment:** on that page, "New payment", BDT 50,000. The phone shows the amount and the name, checks the face, and the laptop shows "Payment approved".
-6. **Call centre or branch:** `https://demo.12id.naziharitsolution.com/staff` with the staff code. Type the customer ID, ask with or without a face check, read the number out. The page turns green with the customer's name once they approve.
+6. **Call centre or branch:** `https://demo.12id.naziharitsolution.com/staff` with the staff ID shown on the page (`STAFF-1001`). Type the customer ID, ask with or without a face check, read the number out. The page turns green with the customer's name once they approve.
 7. **The bank stops a card:** console → Exchanges → the customer's credential → **Suspend** (never Revoke: it is final). The next approval fails, on the phone and on the pages. **Reinstate** brings it back.
 8. To start clean for the next client: "Delete my account" (Profile) on the phone; it also deletes that demo user and photo on the backend.
 
@@ -148,7 +147,7 @@ Each release: tag `reference-app-vN` on `master` (N = the next whole number) and
 
 | Symptom | Look at |
 |---|---|
-| `/bank` or `/staff` answers 404 | its action is not in `tenant.json`, or `STAFF_CODE` is not set |
+| `/bank` or `/staff` answers 404 | its action is not in `tenant.json` |
 | The page waits and the phone shows nothing | the app must be open, signed in, on Home or a result screen, and version 16 or later |
 | "Another request is waiting on this phone" | answer or cancel it in the app; one the app started and never finished clears after 10 minutes |
 | "Confirmed without a face check" on the staff page | the template lacks the rule `faceCheck` ≥ 1 |

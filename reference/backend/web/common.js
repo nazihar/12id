@@ -13,7 +13,7 @@ const MESSAGES = {
   photo_required: 'This customer has no photo on file yet. Open the app and finish the verification first.',
   request_open: 'Another request is waiting on this phone. Answer it there first, or try again in a few minutes.',
   invalid_details: 'Check the amount: whole numbers only.',
-  wrong_staff_code: 'That staff code is not right.',
+  wrong_staff_id: 'That staff ID is not right.',
   not_signed_in: 'Your session has ended. Sign in again.',
 }
 
