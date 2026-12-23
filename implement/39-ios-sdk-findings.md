@@ -155,7 +155,7 @@ Two faults that Android found on the phone are in the iOS code too, because both
 
 `ci-sdk-ios.yml` on GitHub's Intel Macs, Xcode 26.6, iOS 26.5 Simulator, commit `c0abf34`: all tests, the list of public functions, the prebuilt package and the sample on it pass.
 
-**iOS 15 and 16:** the same sample app starts on iOS 15.0, 15.5 and 16.4 in the Simulator: every library loads, Askar makes the wallet key, and the app gets as far as asking for its wallet token. 15.0 was run once, with the version limit in its description raised, because it refuses a Mac newer than macOS 14; the check uses 15.5. Cards and proofs were not run on these versions.
+**iOS 15 and 16:** the same sample app starts on iOS 15.0, 15.5 and 16.4 in the Simulator: every library loads, Askar makes the wallet key, and the app gets as far as asking for its wallet token. 15.0 was run once, with the version limit in its description raised, because it refuses a Mac newer than macOS 14; the check uses 15.5. Cards and proofs: below.
 
 | Finding | What was done |
 |---|---|
@@ -165,11 +165,14 @@ Two faults that Android found on the phone are in the iOS code too, because both
 | Xcode 27 writes `Module::Name` into the package's interface, which apps built with an older Xcode cannot read (191 lines on the Mac) | Switched off, and `package/build.sh` fails when one is left. Tested below |
 | Apple offers iOS 15 only as an installer package | The check unpacks it itself |
 | `package/build.sh` missed now and then that the compiler can switch `Module::Name` off (`grep -q` with `pipefail`), and its own check then stopped the build | It reads the whole list. The same slip is gone from the check for test-coverage code, where it could have hidden a problem |
+| Right after a GitHub Mac starts, Xcode can find no Simulator and refuses to build | The check waits for them first |
 | Two pickup tests hung in one run: the tests' clock ran ahead while iOS took its time over the process's first request for background time. The SDK was not at fault: with a pause of 0.3 s there, both hang on Linux too | The clock waits for the pickup to end. With the same pause, 8 of 8 pass |
 
 **Final run on the Mac** (`e30d4f8`, 2026-12-23): 253 tests passed, 0 failed, 1 skipped; package and sample built; `smoke:sdk-ios` 19 of 19 in one run.
 
 **An older Xcode** (`sdk-ios-package.yml`, `b9441d2`): GitHub built the package with Xcode 27.3, 27,739,904 bytes for the iPhone, the same size as on the Mac. The sample builds on it with Xcode 26.0.1, for the Simulator and as a release for the iPhone, and starts on iOS 26.0. So the guide now asks for Xcode 26 instead of 27. An older one is not worth supporting: Apple takes no apps built with it since April 2026.
+
+**Cards and proofs on iOS 15.5 and 16.4** (`smoke-sdk-ios.yml`, run 51328885629, 2026-12-23): `smoke:sdk-ios` on staging, 19 of 19 on each, in one run. The app was the one Xcode 26.0.1 built on the finished package. On GitHub's Intel Mac the first start takes 14 to 19 s, against 2 s on the iPhone.
 
 ## S5: on an iPhone (2026-12-23)
 
