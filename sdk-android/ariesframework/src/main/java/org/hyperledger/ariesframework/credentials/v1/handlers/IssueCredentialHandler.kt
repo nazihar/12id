@@ -7,6 +7,7 @@ import org.hyperledger.ariesframework.agent.MessageHandler
 import org.hyperledger.ariesframework.credentials.models.AcceptCredentialOptions
 import org.hyperledger.ariesframework.credentials.v1.messages.IssueCredentialMessage
 import org.hyperledger.ariesframework.credentials.models.AutoAcceptCredential
+import org.hyperledger.ariesframework.credentials.models.CredentialState
 import org.slf4j.LoggerFactory
 
 class IssueCredentialHandler(val agent: Agent) : MessageHandler {
@@ -15,6 +16,10 @@ class IssueCredentialHandler(val agent: Agent) : MessageHandler {
 
     override suspend fun handle(messageContext: InboundMessageContext): OutboundMessage? {
         val credentialRecord = agent.credentialService.processCredential(messageContext)
+        // 12id fork change (F15): a repeated message whose credential is stored and acknowledged.
+        if (credentialRecord.state == CredentialState.Done) {
+            return null
+        }
 
         if (credentialRecord.autoAcceptCredential == AutoAcceptCredential.Always ||
             agent.agentConfig.autoAcceptCredential == AutoAcceptCredential.Always

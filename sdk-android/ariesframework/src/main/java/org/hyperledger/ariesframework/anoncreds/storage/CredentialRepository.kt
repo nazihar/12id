@@ -10,4 +10,8 @@ class CredentialRepository(agent: Agent) : Repository<CredentialRecord>(
     suspend fun getByCredentialId(credentialId: String): CredentialRecord {
         return getSingleByQuery("{\"credentialId\": \"$credentialId\"}")
     }
+
+    suspend fun findByCredentialId(credentialId: String): CredentialRecord? {
+        return findSingleByQuery("{\"credentialId\": \"$credentialId\"}")
+    }
 }

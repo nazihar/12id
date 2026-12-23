@@ -7,6 +7,7 @@ import org.hyperledger.ariesframework.agent.MessageHandler
 import org.hyperledger.ariesframework.credentials.models.AcceptOfferOptions
 import org.hyperledger.ariesframework.credentials.v1.messages.OfferCredentialMessage
 import org.hyperledger.ariesframework.credentials.models.AutoAcceptCredential
+import org.hyperledger.ariesframework.credentials.models.CredentialState
 import org.slf4j.LoggerFactory
 
 class OfferCredentialHandler(val agent: Agent) : MessageHandler {
@@ -15,6 +16,10 @@ class OfferCredentialHandler(val agent: Agent) : MessageHandler {
 
     override suspend fun handle(messageContext: InboundMessageContext): OutboundMessage? {
         val credentialRecord = agent.credentialService.processOffer(messageContext)
+        // 12id fork change (F15): a repeated offer that is already answered.
+        if (credentialRecord.state != CredentialState.OfferReceived) {
+            return null
+        }
 
         if (credentialRecord.autoAcceptCredential == AutoAcceptCredential.Always ||
             agent.agentConfig.autoAcceptCredential == AutoAcceptCredential.Always

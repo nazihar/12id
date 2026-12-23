@@ -12,19 +12,28 @@ import org.slf4j.LoggerFactory
 class MessageReceiver(val agent: Agent) {
     private val logger = LoggerFactory.getLogger(MessageReceiver::class.java)
 
+    /** 12id fork change (F15): handles a message and reports a failure, so the inbox can keep it for another try. */
+    suspend fun handleMessage(encryptedMessage: EncryptedMessage) {
+        val decryptedMessage = agent.wallet.unpack(encryptedMessage)
+        val message = try {
+            MessageSerializer.decodeFromString(decryptedMessage.plaintextMessage)
+        } catch (e: IllegalArgumentException) {
+            throw UnsupportedMessageException("Not a valid message: ${e.message}", e)
+        }
+        val connection = findConnection(decryptedMessage, message)
+        val messageContext = InboundMessageContext(
+            message,
+            decryptedMessage.plaintextMessage,
+            connection,
+            decryptedMessage.senderKey,
+            decryptedMessage.recipientKey,
+        )
+        agent.dispatcher.dispatch(messageContext)
+    }
+
     suspend fun receiveMessage(encryptedMessage: EncryptedMessage) {
         try {
-            val decryptedMessage = agent.wallet.unpack(encryptedMessage)
-            val message = MessageSerializer.decodeFromString(decryptedMessage.plaintextMessage)
-            val connection = findConnection(decryptedMessage, message)
-            val messageContext = InboundMessageContext(
-                message,
-                decryptedMessage.plaintextMessage,
-                connection,
-                decryptedMessage.senderKey,
-                decryptedMessage.recipientKey,
-            )
-            agent.dispatcher.dispatch(messageContext)
+            handleMessage(encryptedMessage)
         } catch (e: Exception) {
             logger.error("failed to receive message: $e")
         }

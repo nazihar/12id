@@ -49,6 +49,9 @@ class DebugReceiver : BroadcastReceiver() {
                     }
                     // The next [count] messages to an organisation fail: before they are sent, or after they arrived.
                     "DROP" -> FaultyTransport.install(intent.getIntExtra("count", 1), delivered = intent.getStringExtra("when") == "after")
+                    // implement/44: what happens to the next message that reaches the phone.
+                    "ARRIVAL" -> ArrivalFaults.arm(app, requireNotNull(intent.getStringExtra("fault")) { "missing --es fault" })
+                    "LEDGER_BACK" -> ArrivalFaults.ledgerBack()
                     "DECLINE_OFFERS" -> OneTwoId.pendingOffers().forEach { OneTwoId.declineOffer(it.id) }
                     "RESPOND_PROOFS" -> OneTwoId.pendingProofRequests().forEach { request ->
                         val selection = OneTwoId.proofRequestOptions(request.id).defaultSelection()

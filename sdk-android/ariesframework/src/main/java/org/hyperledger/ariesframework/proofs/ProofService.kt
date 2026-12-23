@@ -110,6 +110,8 @@ class ProofService(val agent: Agent) {
         val proofRequestMessage = MessageSerializer.decodeFromString(messageContext.plaintextMessage)
 
         val connection = messageContext.assertReadyConnection()
+        // 12id fork change (F15): a request that comes again keeps its first record.
+        agent.proofRepository.findByThreadAndConnectionId(proofRequestMessage.threadId, connection.id)?.let { return it }
         val proofRecord = ProofExchangeRecord(
             connectionId = connection.id,
             threadId = proofRequestMessage.threadId,

@@ -4,6 +4,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import org.hyperledger.ariesframework.agent.AgentEvents
 import org.junit.Assert.assertEquals
@@ -35,7 +36,7 @@ class PickupRunnerTest {
         }
     }
 
-    private fun runner(mediator: FakeMediator) = PickupRunner(send = mediator::send, events = mediator.bus, batchTimeout = 15.seconds)
+    private fun TestScope.runner(mediator: FakeMediator) = PickupRunner(backgroundScope, send = mediator::send, events = mediator.bus, batchTimeout = 15.seconds)
 
     @Test
     fun `a batch returns the number of messages it delivered`() = runTest {
@@ -83,5 +84,65 @@ class PickupRunnerTest {
         ).awaitAll()
         assertEquals(1, mediator.maxInFlight)
         assertEquals(4, mediator.sends)
+    }
+
+    /** The framework over a slow connection: the mediator has deleted the batch, its answer takes [answerMs], handling it [handleMs]. */
+    private class SlowMediator(private val answerMs: Long, private val handleMs: Long) {
+        val bus = MutableSharedFlow<Any>()
+        val handled = mutableListOf<Int>()
+        val queue = ArrayDeque((1..5).toList())
+        val asked = mutableListOf<Long>()
+        lateinit var clock: () -> Long
+
+        suspend fun send() {
+            asked += clock()
+            val batch = queue.toList()
+            queue.clear()
+            delay(answerMs)
+            bus.emit(AgentEvents.PickupSavedEvent(batch.size))
+            for (message in batch) {
+                delay(handleMs)
+                handled += message
+            }
+            bus.emit(AgentEvents.PickupEvent(batch.size))
+        }
+    }
+
+    private fun TestScope.slowRunner(mediator: SlowMediator): PickupRunner {
+        mediator.clock = { testScheduler.currentTime }
+        return PickupRunner(backgroundScope, send = mediator::send, events = mediator.bus)
+    }
+
+    @Test
+    fun `an answer that comes after the time limit is still handled`() = runTest {
+        val mediator = SlowMediator(answerMs = 25_000, handleMs = 10)
+        assertFalse(slowRunner(mediator).drain("sync", 10.seconds))
+        assertEquals("sync returns on time", 10_000L, testScheduler.currentTime)
+        delay(20_000)
+        assertEquals(listOf(1, 2, 3, 4, 5), mediator.handled)
+    }
+
+    @Test
+    fun `a time limit while messages are handled drops none`() = runTest {
+        val mediator = SlowMediator(answerMs = 100, handleMs = 4_000)
+        assertFalse(slowRunner(mediator).drain("sync", 10.seconds))
+        delay(15_000)
+        assertEquals(listOf(1, 2, 3, 4, 5), mediator.handled)
+    }
+
+    @Test
+    fun `the mediator is asked again only once the last batch is saved`() = runTest {
+        val mediator = SlowMediator(answerMs = 12_000, handleMs = 60_000)
+        val pickups = slowRunner(mediator)
+        pickups.drain("sync", 5.seconds)
+        pickups.batch("window")
+        // Saved at 12 s; its messages take five minutes more and hold nobody up.
+        assertEquals(listOf(0L, 12_000L), mediator.asked)
+    }
+
+    @Test
+    fun `a pickup that throws counts as failed and does not reach the app`() = runTest {
+        val pickups = PickupRunner(backgroundScope, send = { error("the wallet is closed") }, events = MutableSharedFlow())
+        assertNull(pickups.batch("window"))
     }
 }
