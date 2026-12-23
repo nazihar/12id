@@ -34,7 +34,7 @@ dependencyResolutionManagement {
 
 // app/build.gradle.kts
 dependencies {
-    implementation("com.12id:holder-sdk-android:0.6.4")
+    implementation("com.12id:holder-sdk-android:0.6.5")
 }
 android {
     splits { abi { isEnable = true; reset(); include("arm64-v8a", "armeabi-v7a", "x86_64"); isUniversalApk = false } }  // or an App Bundle
@@ -127,6 +127,20 @@ connection succeeds. Add it to your app's network security config, scoped to tho
 
 The SDK's connections (platform API, genesis, mediator, organisations' agents) use the app's
 configuration.
+
+## Upgrading from 0.6.4
+
+Update soon: 0.6.5 no longer loses a credential, an offer or a proof request after it reached the phone. Your code
+does not change.
+
+- **Before,** a message was lost when the app was stopped while handling it, when the ledger could not be reached
+  while a credential was being stored, or when collecting messages took longer than `sync()` waits.
+- **Now** it is kept in the wallet, encrypted, and tried again after a later collection and at the next start.
+  So a credential can be stored later than usual: refresh your list on `CredentialStored` and when the app opens.
+- `sync()` still returns at its timeout with `drained = false`. The collection it started goes on, and what it
+  finds arrives as events.
+
+Credentials that an earlier version already lost do not come back.
 
 ## Upgrading from 0.6.3
 
@@ -440,8 +454,8 @@ requests need it; the camera screen comes from a **capture add-on** for the orga
 
 ```groovy
 dependencies {
-    implementation "com.12id:holder-sdk-android:0.6.4"
-    implementation "com.12id:holder-sdk-android-biometrics-aws:0.6.4"   // AWS Rekognition Face Liveness
+    implementation "com.12id:holder-sdk-android:0.6.5"
+    implementation "com.12id:holder-sdk-android-biometrics-aws:0.6.5"   // AWS Rekognition Face Liveness
 }
 
 android {
@@ -474,7 +488,7 @@ For organisations on Prism face verification (often run on the organisation's ow
 
 ```groovy
 dependencies {
-    implementation "com.12id:holder-sdk-android-biometrics-prism:0.6.4"   // brings com.12id:prism-sdk-android
+    implementation "com.12id:holder-sdk-android-biometrics-prism:0.6.5"   // brings com.12id:prism-sdk-android
 }
 ```
 
