@@ -57,13 +57,14 @@ jobs:
       - name: Start the Simulator
         timeout-minutes: 30
         run: xcrun simctl bootstatus "$(xcrun simctl list devices available -j | jq -r '.devices["com.apple.CoreSimulator.SimRuntime.iOS-26-5"][] | select(.name == "iPhone 17") | .udid')" -b
-      # A test that hangs is stopped after two minutes and named.
+      # A test that hangs is stopped after five minutes and named. The slowest takes 65 s on most of GitHub's Intel
+      # Macs, 141 s on a slow one.
       - name: Tests
-        timeout-minutes: 30
+        timeout-minutes: 60
         run: |
           set -o pipefail
           xcodebuild test-without-building -scheme holder-sdk-ios -destination "$SIMULATOR" -derivedDataPath DerivedData \
-            -parallel-testing-enabled NO -test-timeouts-enabled YES -default-test-execution-time-allowance 120 -maximum-test-execution-time-allowance 120 2>&1 \
+            -parallel-testing-enabled NO -test-timeouts-enabled YES -default-test-execution-time-allowance 300 -maximum-test-execution-time-allowance 300 2>&1 \
             | tee "$RUNNER_TEMP/tests.log" | grep --line-buffered -E "^Test (Case|Suite)|error:|Executed|xceeded|Restarting|\\*\\*"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: failure()
