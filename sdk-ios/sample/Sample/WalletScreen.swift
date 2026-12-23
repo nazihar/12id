@@ -86,7 +86,6 @@ private struct ConnectTab: View {
         .sheet(isPresented: $isScanning) {
             InvitationScanner { url in
                 isScanning = false
-                invitation = url
                 model.connect(url)
             }
         }
