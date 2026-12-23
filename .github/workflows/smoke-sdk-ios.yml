@@ -1,0 +1,79 @@
+# The iOS SDK against staging on the oldest iOS versions we support (implement/38): infra/smoke/sdk-ios.ts, with cards,
+# proofs, dropped connections and restarts, on iOS 15.5 and 16.4. Xcode 27 cannot run those Simulators, so the Mac that
+# runs this smoke on the newest iOS cannot do it.
+#
+# Actions → smoke-sdk-ios → Run workflow, with the run id of a green sdk-ios-package run: the app tested is the one that
+# run built on the finished package. It writes to the biometric smoke tenant and uses the smoke tunnel, as smoke-staging.yml.
+name: smoke-sdk-ios
+
+on:
+  workflow_dispatch:
+    inputs:
+      package_run:
+        description: Run id of sdk-ios-package (the number in its address)
+        required: true
+      only:
+        description: Only these steps, e.g. 3,8 (empty = all 19)
+        default: ''
+
+permissions:
+  contents: read
+  actions: read
+
+# Shared with smoke-staging.yml and deploy-staging.yml.
+concurrency:
+  group: staging
+  cancel-in-progress: false
+
+jobs:
+  smoke:
+    if: github.ref == 'refs/heads/master'
+    runs-on: macos-15-intel
+    timeout-minutes: 120
+    # The same key as a deploy, so the same approval (deploy-staging.yml).
+    environment: staging
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app
+      GH_TOKEN: ${{ github.token }}
+      PACKAGE_RUN: ${{ inputs.package_run }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22.20.0
+          cache: npm
+          cache-dependency-path: services/package-lock.json
+      - name: Install (the smokes use the services' packages)
+        run: |
+          npm ci --prefix services --no-audit --no-fund
+          ln -s ../services/node_modules infra/node_modules
+      # The app runs beside the staging key: only one this repository built itself, not one of a fork's pull request.
+      - name: The app
+        run: |
+          [[ "$PACKAGE_RUN" =~ ^[0-9]+$ ]] || { echo "::error::not a run id"; exit 1; }
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PACKAGE_RUN" > run.json
+          jq -e --arg repo "$GITHUB_REPOSITORY" \
+            '.head_repository.full_name == $repo and .path == ".github/workflows/sdk-ios-package.yml" and .conclusion == "success"' run.json \
+            || { echo "::error::not a green sdk-ios-package run of this repository"; exit 1; }
+          jq -r '"The app of \(.head_branch), commit \(.head_sha)"' run.json | tee -a "$GITHUB_STEP_SUMMARY"
+          gh run download "$PACKAGE_RUN" --repo "$GITHUB_REPOSITORY" --name sample
+          ditto -x -k Sample.zip .
+      - name: The Simulators
+        run: |
+          for ios in 15.5 16.4; do
+            device="$(sdk-ios/sample/old-simulator.sh $ios)"
+            xcrun simctl shutdown "$device"
+            echo "$ios $device" >> devices.txt
+          done
+      - name: Connect to staging
+        env:
+          STAGING_DEPLOY_SSH_KEY: ${{ secrets.STAGING_DEPLOY_SSH_KEY }}
+        run: |
+          bash infra/ci/remote.sh setup
+          bash infra/ci/remote.sh tunnel
+      - name: Run
+        env:
+          ONLY: ${{ inputs.only }}
+          PLATFORM_TENANT_ID: ${{ secrets.STAGING_SMOKE_TENANT_ID }}
+          PLATFORM_API_KEY: ${{ secrets.STAGING_SMOKE_API_KEY }}
+        run: bash infra/ci/run-ios-smoke.sh "$PWD/Sample.app" devices.txt
