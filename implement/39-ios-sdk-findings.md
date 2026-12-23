@@ -164,6 +164,7 @@ Two faults that Android found on the phone are in the iOS code too, because both
 | Xcode 26 cannot verify the interface of a dependency whose type is named like its module | That verification is off; ours is checked by the sample |
 | Xcode 27 writes `Module::Name` into the package's interface, which apps built with an older Xcode cannot read (191 lines on the Mac) | Switched off, and `package/build.sh` fails when one is left. Tested below |
 | Apple offers iOS 15 only as an installer package | The check unpacks it itself |
+| `package/build.sh` missed now and then that the compiler can switch `Module::Name` off (`grep -q` with `pipefail`), and its own check then stopped the build | It reads the whole list. The same slip is gone from the check for test-coverage code, where it could have hidden a problem |
 | Two pickup tests hung in one run: the tests' clock ran ahead while iOS took its time over the process's first request for background time. The SDK was not at fault: with a pause of 0.3 s there, both hang on Linux too | The clock waits for the pickup to end. With the same pause, 8 of 8 pass |
 
 **Final run on the Mac** (`e30d4f8`, 2026-12-23): 253 tests passed, 0 failed, 1 skipped; package and sample built; `smoke:sdk-ios` 19 of 19 in one run.

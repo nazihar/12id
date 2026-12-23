@@ -21,7 +21,8 @@ rsync -a --delete --exclude '/sample' --exclude '/package' --exclude '/DerivedDa
 
 # Swift 6.4 writes names in the interface as Module::Name, which the Xcode of an older app cannot read.
 swift_flags='$(inherited) -no-verify-emitted-module-interface'
-if xcrun swiftc -frontend -help-hidden | grep -q -e '-disable-module-selectors-in-module-interface'; then
+# Not `grep -q`, here and below: it stops reading at the first match, and with pipefail the broken pipe counts as no match.
+if xcrun swiftc -frontend -help-hidden | grep -e '-disable-module-selectors-in-module-interface' >/dev/null; then
   swift_flags="$swift_flags -Xfrontend -disable-module-selectors-in-module-interface"
 fi
 
@@ -77,7 +78,7 @@ for framework in "$output"/*/OneTwoIdSDK.framework; do
   for file in PrivacyInfo.xcprivacy Info.plist Modules/OneTwoIdSDK.swiftmodule; do
     [ -e "$framework/$file" ] || problem "$name: $file is missing"
   done
-  if otool -arch all -l "$binary" | grep -q -E '__llvm_(prf|cov)|__LLVM_COV'; then
+  if otool -arch all -l "$binary" | grep -E '__llvm_(prf|cov)|__LLVM_COV' >/dev/null; then
     problem "$name: test-coverage code"
   fi
   [ "$(otool -arch all -l "$binary" | awk '$1 == "minos" { print $2 }' | sort -u)" = "$minimum" ] || problem "$name: not built for iOS $minimum"
@@ -89,7 +90,7 @@ for framework in "$output"/*/OneTwoIdSDK.framework; do
   if otool -arch all -L "$binary" | grep -E '^\t' | grep -v -E '^\t(/usr/lib/|/System/Library/|@rpath/OneTwoIdSDK\.framework/|@rpath/libswift)'; then
     problem "$name: needs a library that is not part of iOS"
   fi
-  if grep -h -E '[A-Za-z_]::[A-Za-z_]' "$framework"/Modules/OneTwoIdSDK.swiftmodule/*.swiftinterface | head -3 | grep .; then
+  if grep -h -m 3 -E '[A-Za-z_]::[A-Za-z_]' "$framework"/Modules/OneTwoIdSDK.swiftmodule/*.swiftinterface; then
     problem "$name: the interface has names as Module::Name, which an older Xcode cannot read"
   fi
   # An app cannot build when the interface names a module it does not have.
