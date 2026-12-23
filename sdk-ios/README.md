@@ -32,12 +32,12 @@ api/public-api.py check arm64-apple-ios15.0-simulator "$(xcrun --sdk iphonesimul
 
 ## The sample on an iPhone
 
-Connect the iPhone by cable, trust the Mac, switch on Developer Mode (Settings → Privacy & Security), and sign in to Xcode with an Apple ID. A free one is enough, without push: it cannot sign the push entitlement, so leave that out.
+Connect the iPhone by cable, trust the Mac, switch on Developer Mode (Settings → Privacy & Security), and sign in to Xcode with an Apple ID. A free one is enough, without push: it cannot sign the push entitlement, so the build uses `NoPush.entitlements`.
 
 ```sh
 cd sdk-ios/sample
 xcodebuild build -scheme Sample -destination 'generic/platform=iOS' -derivedDataPath DerivedData \
-  -allowProvisioningUpdates DEVELOPMENT_TEAM=<team id> CODE_SIGN_ENTITLEMENTS= PRODUCT_BUNDLE_IDENTIFIER=com.onetwoid.sample.phone
+  -allowProvisioningUpdates DEVELOPMENT_TEAM=<team id> CODE_SIGN_ENTITLEMENTS=NoPush.entitlements PRODUCT_BUNDLE_IDENTIFIER=com.onetwoid.sample.phone
 ```
 
 Use another app id than `com.onetwoid.sample`, as here: Apple reserves an id for the first account that signs with it.
