@@ -6,6 +6,7 @@ import org.hyperledger.ariesframework.agent.Agent
 import org.hyperledger.ariesframework.agent.MessageHandler
 import org.hyperledger.ariesframework.proofs.messages.RequestPresentationMessage
 import org.hyperledger.ariesframework.proofs.models.AutoAcceptProof
+import org.hyperledger.ariesframework.proofs.models.ProofState
 import org.hyperledger.ariesframework.proofs.repository.ProofExchangeRecord
 
 class RequestPresentationHandler(val agent: Agent) : MessageHandler {
@@ -13,6 +14,10 @@ class RequestPresentationHandler(val agent: Agent) : MessageHandler {
 
     override suspend fun handle(messageContext: InboundMessageContext): OutboundMessage? {
         val proofRecord = agent.proofService.processRequest(messageContext)
+        // 12id fork change (F15): a repeated request that is already answered.
+        if (proofRecord.state != ProofState.RequestReceived) {
+            return null
+        }
 
         if (proofRecord.autoAcceptProof == AutoAcceptProof.Always ||
             agent.agentConfig.autoAcceptProof == AutoAcceptProof.Always

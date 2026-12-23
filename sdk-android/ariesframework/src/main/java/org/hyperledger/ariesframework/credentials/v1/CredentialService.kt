@@ -44,7 +44,6 @@ import org.hyperledger.ariesframework.problemreports.messages.CredentialProblemR
 import org.hyperledger.ariesframework.storage.BaseRecord
 import org.hyperledger.ariesframework.storage.DidCommMessageRole
 import org.slf4j.LoggerFactory
-import java.util.UUID
 
 class CredentialService(val agent: Agent) {
     private val logger = LoggerFactory.getLogger(CredentialService::class.java)
@@ -168,6 +167,13 @@ class CredentialService(val agent: Agent) {
             messageContext.connection?.id,
         ) // role of credential not searched
         if (credentialRecord != null) {
+            // 12id fork change (F15): a repeated offer that is already recorded stays as it is.
+            if (
+                credentialRecord.state != CredentialState.ProposalSent &&
+                agent.didCommMessageRepository.findAgentMessage(credentialRecord.id, OfferCredentialMessage.type) != null
+            ) {
+                return credentialRecord
+            }
             agent.didCommMessageRepository.saveAgentMessage(
                 DidCommMessageRole.Receiver,
                 offerMessage,
@@ -421,6 +427,14 @@ class CredentialService(val agent: Agent) {
             issueMessage.threadId,
             messageContext.connection?.id,
         )
+        // 12id fork change (F15): the message comes again when the app was stopped halfway; store the credential once.
+        if (credentialRecord.credentials.isNotEmpty()) {
+            return credentialRecord
+        }
+        val credentialId = credentialRecord.id
+        if (agent.credentialRepository.findByCredentialId(credentialId) != null) {
+            return finishStoring(credentialRecord, credentialId, issueMessage)
+        }
         val credential = Credential(issueAttachment.getDataAsString())
         logger.debug("Storing credential: ${credential.values()}")
         val (schemaJson, _) = ledgerService.getSchema(credential.schemaId())
@@ -445,8 +459,6 @@ class CredentialService(val agent: Agent) {
             revocationRegistry,
         )
 
-        val credentialId = UUID.randomUUID().toString()
-
         agent.credentialRepository.save(
             CredentialRecord(
                 credentialId = credentialId,
@@ -463,8 +475,16 @@ class CredentialService(val agent: Agent) {
             ),
         )
 
+        return finishStoring(credentialRecord, credentialId, issueMessage)
+    }
+
+    private suspend fun finishStoring(
+        credentialRecord: CredentialExchangeRecord,
+        credentialId: String,
+        issueMessage: IssueCredentialMessage,
+    ): CredentialExchangeRecord {
         credentialRecord.credentials.add(CredentialRecordBinding("indy", credentialId))
-        agent.didCommMessageRepository.saveAgentMessage(
+        agent.didCommMessageRepository.saveOrUpdateAgentMessage(
             DidCommMessageRole.Receiver,
             issueMessage,
             credentialRecord.id,

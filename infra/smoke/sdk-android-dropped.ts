@@ -9,7 +9,10 @@
  * pending, accept again → done; 4 offer, after, no second try → done; 5 offer, after, a second try at once →
  * done; 6 offer accepted twice at the same time → done, one card; 7 proof request, before → still pending,
  * share again → verified; 8 proof request, after, no second try → verified and gone from the list; 9 decline,
- * before → still pending, decline again → abandoned. Each accepted offer must leave exactly one card.
+ * before → still pending, decline again → abandoned. Then a message is lost to nobody after it reached the phone
+ * (fork change F15, implement/44): 10 the app stops with the card in hand; 11 the ledger cannot be reached when the
+ * card arrives; 12 the mediator's answer to a push's sync takes longer than sync() waits. Each accepted offer must
+ * leave exactly one card.
  *
  * Plumbing and env as smoke/sdk-android.ts (the `-R 3200:127.0.0.1:3201` tunnel, PLATFORM_API_KEY,
  * PLATFORM_TENANT_ID, CRED_DEF_ID optional). ONLY=4 runs one step after connecting.
@@ -217,6 +220,65 @@ try {
     const left = (await action('DUMP')).offers?.length
     if (state === 'done' || left !== 0) throw new Error(`credential ${state}, ${left} offer(s) left`)
     return `still pending after the failure; ${state}`
+  })
+
+  const logged = async (text: string, since: number, timeoutMs: number) => {
+    const deadline = Date.now() + timeoutMs
+    while ((await sampleLines()).filter((l) => l.includes(text)).length <= since) {
+      if (Date.now() > deadline) throw new Error(`the app never logged "${text}"`)
+      await sleep(500)
+    }
+  }
+  const count = async (text: string) => (await sampleLines()).filter((l) => l.includes(text)).length
+  const open = () => adb('shell', 'am', 'start', '-n', `${APP}/.MainActivity`)
+  const home = () => adb('shell', 'input', 'keyevent', 'KEYCODE_HOME')
+
+  await step(10, 'the app stops with a card in hand', async () => {
+    const before = await cards()
+    const id = await offer('stopped')
+    const text = 'stopped with a message in hand'
+    const since = await count(text)
+    await action('ARRIVAL', ['--es', 'fault', 'die'])
+    // The app may end before it can log the action's dump.
+    await adb('shell', 'am', 'broadcast', '-a', `${APP}.ACCEPT_OFFERS`, '-p', APP)
+    await logged(text, since, 60_000)
+    await sleep(3_000)
+    await open()
+    await waitForDump('Ready', (d) => d.state === 'Ready', 60_000)
+    return `after the next start: ${await issued(id, before)}`
+  })
+  await step(11, 'the ledger cannot be reached when a card arrives', async () => {
+    const before = await cards()
+    const id = await offer('no-ledger')
+    const text = 'ledger away with a message in hand'
+    const since = await count(text)
+    await action('ARRIVAL', ['--es', 'fault', 'ledger'])
+    await action('ACCEPT_OFFERS', [], 60_000)
+    await logged(text, since, 60_000)
+    // Longer than a ledger read takes to give up (up to a minute).
+    await sleep(75_000)
+    if ((await cards()) !== before) throw new Error('the card was stored although the ledger was away')
+    await action('LEDGER_BACK')
+    await home()
+    await sleep(2_000)
+    await open()
+    return `not stored while the ledger was away; after reopening the app: ${await issued(id, before)}`
+  })
+  await step(12, "the mediator's answer takes longer than sync() waits", async () => {
+    const before = await cards()
+    await home()
+    await sleep(2_000)
+    const sent = await api.must<{ id: string }>('POST', '/v1/credentials/offer', { connectionId, credentialDefinitionId: credDefId, attributes: offerAttributes('slow'), externalId })
+    await receiver.waitFor('the offer is sent', (e) => e.type === 'credential.state_changed' && e.event.data.id === sent.id, 30_000)
+    await sleep(3_000)
+    const syncs = await count('drained=false')
+    await action('ARRIVAL', ['--es', 'fault', 'slow'])
+    await action('SIMULATE_PUSH')
+    await logged('drained=false', syncs, 40_000)
+    await waitForDump('the offer', (d) => d.offers?.length === 1, 60_000)
+    await open()
+    await action('ACCEPT_OFFERS', [], 60_000)
+    return `sync() gave up in time, the offer arrived all the same; ${await issued(sent.id, before)}`
   })
 
   const badSignatures = receiver.events.filter((e) => !e.signatureValid).length

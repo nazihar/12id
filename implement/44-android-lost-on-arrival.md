@@ -1,6 +1,6 @@
 # Cards lost after arrival on Android: plan
 
-**Status:** waiting for the owner's answer (2026-12-23). No code is changed yet. Evidence: [`45-android-lost-on-arrival-findings.md`](45-android-lost-on-arrival-findings.md).
+**Status:** approved by the owner 2026-12-23 ("build and test the fix. then release"). Evidence: [`45-android-lost-on-arrival-findings.md`](45-android-lost-on-arrival-findings.md).
 
 ## Context
 The mediator deletes a message when it hands it to the phone. If the phone then fails to store the card, nobody has it any more, and the organisation must issue it again. The same goes for an offer or a proof request.

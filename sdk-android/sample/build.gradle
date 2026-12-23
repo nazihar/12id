@@ -91,6 +91,8 @@ dependencies {
     implementation "com.12id:holder-sdk-android-biometrics-aws:${project.property('sdkVersion')}"
     implementation "com.12id:holder-sdk-android-biometrics-prism:${project.property('sdkVersion')}"
     debugImplementation "com.12id:holder-sdk-android-biometrics-mock:${project.property('sdkVersion')}"
+    // Debug only: ArrivalFaults opens a ledger pool that never answers. An app does not need this.
+    debugImplementation "com.12id:holder-sdk-native:${project.property('nativeVersion')}"
     coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.5'
 
     implementation platform('androidx.compose:compose-bom:2025.09.01')

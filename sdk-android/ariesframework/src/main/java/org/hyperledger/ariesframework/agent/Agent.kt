@@ -29,6 +29,7 @@ import org.hyperledger.ariesframework.proofs.ProofService
 import org.hyperledger.ariesframework.proofs.RevocationService
 import org.hyperledger.ariesframework.proofs.repository.ProofRepository
 import org.hyperledger.ariesframework.routing.MediationRecipient
+import org.hyperledger.ariesframework.routing.repository.InboundMessageRepository
 import org.hyperledger.ariesframework.storage.DidCommMessageRepository
 import org.hyperledger.ariesframework.wallet.Wallet
 
@@ -44,6 +45,7 @@ class Agent(val context: Context, val agentConfig: AgentConfig) {
     val peerDIDService = PeerDIDService(this)
     val jwsService = JwsService(this)
     val connections = ConnectionCommand(this, dispatcher)
+    val inboxRepository = InboundMessageRepository(this)
     val mediationRecipient = MediationRecipient(this, dispatcher)
     val outOfBandRepository = OutOfBandRepository(this)
     val outOfBandService = OutOfBandService(this)

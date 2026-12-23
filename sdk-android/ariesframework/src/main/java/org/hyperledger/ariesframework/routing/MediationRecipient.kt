@@ -42,6 +42,9 @@ class MediationRecipient(private val agent: Agent, private val dispatcher: Dispa
     private val logger = LoggerFactory.getLogger(MediationRecipient::class.java)
     val repository = MediationRepository(agent)
     var keylistUpdateDone = false
+
+    /** 12id fork change (F15): messages collected from the mediator and not handled yet. */
+    val inbox = MessageInbox(agent.inboxRepository) { agent.messageReceiver.handleMessage(it) }
     private var pickupTimer: Timer? = null
 
     init {
@@ -297,12 +300,13 @@ class MediationRecipient(private val agent: Agent, private val dispatcher: Dispa
 
         logger.debug("Get ${message.messages.size} batch messages")
         val forwardedMessages = message.messages
-        for (forwardedMessage in forwardedMessages) {
-            agent.receiveMessage(forwardedMessage.message)
-        }
+        // 12id fork change (F15): the mediator has already deleted these, so save them all before handling the first.
+        inbox.receive(forwardedMessages.map { it.message }) { agent.eventBus.publish(AgentEvents.PickupSavedEvent(forwardedMessages.size)) }
         // 12id fork change (F4): lets a caller draining the queue (the SDK's sync()) see when a batch
         // has been handed on, and stop once a batch comes back empty.
         agent.eventBus.publish(AgentEvents.PickupEvent(forwardedMessages.size))
+        // After the event: a retry can wait a minute for the ledger, and nobody should wait for it.
+        inbox.replay()
     }
 
     suspend fun processKeylistUpdateResults(messageContext: InboundMessageContext) {

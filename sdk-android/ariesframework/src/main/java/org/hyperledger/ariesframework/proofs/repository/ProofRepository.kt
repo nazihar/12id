@@ -11,4 +11,8 @@ class ProofRepository(agent: Agent) : Repository<ProofExchangeRecord>(ProofExcha
             getSingleByQuery("{\"threadId\": \"$threadId\"}")
         }
     }
+
+    suspend fun findByThreadAndConnectionId(threadId: String, connectionId: String): ProofExchangeRecord? {
+        return findSingleByQuery("{\"threadId\": \"$threadId\", \"connectionId\": \"$connectionId\"}")
+    }
 }

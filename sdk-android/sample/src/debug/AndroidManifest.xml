@@ -13,6 +13,8 @@
                 <action android:name="com.onetwoid.sample.ACCEPT_RETRY" />
                 <action android:name="com.onetwoid.sample.ACCEPT_TWICE" />
                 <action android:name="com.onetwoid.sample.DROP" />
+                <action android:name="com.onetwoid.sample.ARRIVAL" />
+                <action android:name="com.onetwoid.sample.LEDGER_BACK" />
                 <action android:name="com.onetwoid.sample.DECLINE_OFFERS" />
                 <action android:name="com.onetwoid.sample.RESPOND_PROOFS" />
                 <action android:name="com.onetwoid.sample.DECLINE_PROOFS" />

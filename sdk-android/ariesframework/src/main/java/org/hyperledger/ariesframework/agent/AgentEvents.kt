@@ -19,4 +19,7 @@ sealed interface AgentEvents {
 
     // 12id fork change (F4): published after a pickup batch from the mediator has been handed on.
     class PickupEvent(val messageCount: Int) : AgentEvents
+
+    // 12id fork change (F15): published before that, once the batch is saved. The mediator may be asked again from here on.
+    class PickupSavedEvent(val messageCount: Int) : AgentEvents
 }

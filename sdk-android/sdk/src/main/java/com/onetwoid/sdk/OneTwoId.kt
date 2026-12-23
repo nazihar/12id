@@ -475,6 +475,8 @@ public object OneTwoId {
             }
             try {
                 agent.initialize()
+                // Messages an earlier run collected and could not finish (fork change F15). Not awaited: this can read the ledger.
+                s.scope.launch { agent.mediationRecipient.inbox.replay(all = true) }
                 attachLifecycle(s)
                 s.log(LogLevel.Info, "wallet ready")
                 return s
@@ -708,7 +710,7 @@ public object OneTwoId {
         val offersReceived = AtomicInteger()
         val proofRequestsReceived = AtomicInteger()
         val credentialsStored = AtomicInteger()
-        val pickups = PickupRunner(send = { agent.mediationRecipient.pickupMessages() }, events = agent.eventBus.events)
+        val pickups = PickupRunner(scope, send = { agent.mediationRecipient.pickupMessages() }, events = agent.eventBus.events)
         val delivery = DeliveryScheduler(scope, pickups, config.idlePollInterval)
         val answers = ItemLocks()
 
