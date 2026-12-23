@@ -1,10 +1,10 @@
 # iOS holder SDK: plan
 
-**Status:** approved by the owner 2026-12-22, with the recommendations below. S0 (trial build) passed; S1 to S4 done 2026-12-23 (`39-ios-sdk-findings.md`). S5 to S7 need an iPhone and an Apple developer account. This is W6 of [`18-phase-9-production.md`](18-phase-9-production.md) (go-live gate).
+**Status:** approved by the owner 2026-12-22, with the recommendations below. S0 (trial build) passed; S1 to S5 done 2026-12-23 (`39-ios-sdk-findings.md`). S6 needs a paid Apple developer account, S7 an iPhone. This is W6 of [`18-phase-9-production.md`](18-phase-9-production.md) (go-live gate).
 
 ## Context
-- The Mac is here; the iPhone is not. An Apple developer account is not confirmed.
-- The Mac is ready for Simulator work: Apple M5, macOS 27.2, Xcode 27.3, iOS 27.2 Simulator (iPhone 17 and others). It has no signing identity, which the Simulator does not need.
+- The Mac is here. S5 ran on a temporary iPhone; another one comes later. There is a free Apple account, no paid one.
+- The Mac is ready for Simulator work: Apple M5, macOS 27.2, Xcode 27.3, iOS 27.2 Simulator (iPhone 17 and others). It signs for an iPhone with the free account.
 - **Goal:** the same wallet as Android (`com.onetwoid.sdk`), with the same functions, events and errors, in Swift. A customer who has integrated one can read the other.
 - No platform, mediator or console change is needed. The SDK uses the same routes as Android.
 
@@ -78,7 +78,7 @@ Not needed on iOS: the bundled Let's Encrypt roots (F8), to be confirmed against
 | S3 | Sample app and `infra/smoke/sdk-ios.ts`, driven through the Simulator | Mac, staging | The steps of `smoke:sdk-android` pass, with simulated pushes, plus I7 and I8 with the network cut |
 | S3b | Native libraries rebuilt for iOS 15, and the script that makes the prebuilt package | Mac with Rust | Every object is built for iOS 15 or lower; the package has no coverage code and has its privacy file and Swift module files inside; the S3 smoke passes on it |
 | S4 | CI on a macOS runner; integration guide | Cloud | Green on a pull request |
-| S5 | iPhone checks | iPhone; a free Apple ID is enough | Install, camera QR, Secure Enclave, mobile data |
+| S5 | iPhone checks | iPhone; a free Apple ID is enough | ✅ 2026-12-23: install, camera QR, Secure Enclave, mobile data, locked phone |
 | S6 | Real push, release | Paid Apple account ($99 a year) | First tagged release |
 | S7 | Face check: AWS add-on | iPhone | Matches the Android smoke |
 

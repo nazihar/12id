@@ -166,3 +166,26 @@ Two faults that Android found on the phone are in the iOS code too, because both
 | Apple offers iOS 15 only as an installer package | The check unpacks it itself |
 
 **Final run on the Mac** (`e30d4f8`, 2026-12-23): 253 tests passed, 0 failed, 1 skipped; package and sample built; `smoke:sdk-ios` 19 of 19 in one run.
+
+## S5: on an iPhone (2026-12-23)
+
+iPhone 17 Pro Max, iOS 26.7.1, signed with a free Apple ID (how: `sdk-ios/README.md`). The package was the one built on the Mac with Xcode 27.3 at `d4b4f0e`.
+
+| Check | Result |
+|---|---|
+| `smoke:sdk-ios` on staging, over the cable (`fed663c`) | 19 of 19 in one run of about 7 minutes. Ready 2.1 s after a fresh start |
+| Hardware key | The wallet opens. The SDK stops with an error when there is no Secure Enclave, so its key was used; the log has no line that says so |
+| Camera | An invitation of 724 characters scanned from a screen; connected in under half a second |
+| By hand over Wi-Fi | A card accepted |
+| Mobile data | A proof shared with Wi-Fi off and no cable, sent once and verified. That it was mobile data is the owner's word: the log does not name the network, and the Mac could not reach the phone 38 s later |
+| Phone locked, app not running | Started in the background: wallet open 0.06 s after the push code began, waiting offer collected after 0.4 s. The phone had been unlocked once since it was switched on |
+
+Not tested: whether iOS wakes the app for a real push (S6), and the time between a restart and the first unlock.
+
+### Found on the way
+
+| Finding | What was done |
+|---|---|
+| Uninstalling the last app of a free Apple ID makes iOS forget that its developer is trusted | On an iPhone the smoke installs over the app and lets the debug build delete its own data |
+| A free Apple ID cannot sign the push entitlement | `sample/NoPush.entitlements` for such a build |
+| `connect` with an invitation that was already used fails as an internal error with the framework's text ("An out of band record with invitation … already exists"). Android has the same check and text | The sample no longer keeps a scanned invitation in its field. The SDKs are unchanged; both should answer the same way, so that is a change of its own |
