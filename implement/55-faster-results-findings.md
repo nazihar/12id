@@ -2,7 +2,7 @@
 
 Evidence for `54-faster-results.md`. Everything here ran on 2026-12-24.
 
-**State:** changes 1 to 4 are merged (PR 26) and on staging as `0.15.1-rc.1`. The load test and the approvals on a real phone passed. The final version is not released yet.
+**State:** changes 1 to 4 are merged (PR 26) and on staging as `0.15.1-rc.1`. The load test and the approvals on a real phone passed. Released as platform `v0.15.1` on 2026-12-24, on the owner's word: the tag is on `e14e81b`, with the images of `0.15.1-rc.1`.
 
 **Result**, from the proof's arrival to the bank's backend being told (medians, the owner's phone):
 
