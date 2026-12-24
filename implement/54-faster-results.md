@@ -1,6 +1,6 @@
 # Faster results for the customer's backend: plan
 
-**Status:** S1 to S4 done on 2026-12-24, the goals are met. Staging runs `0.15.1-rc.1`. The final version (S5) needs the owner's word. Evidence: `55-faster-results-findings.md`.
+**Status:** done. Built, tested and released on 2026-12-24 as platform `v0.15.1`; staging runs the same images (`0.15.1-rc.1`). The goals are met. Evidence: `55-faster-results-findings.md`.
 
 ## Context
 A proof takes 5 seconds or more from "Approve" to the bank's answer. The platform's check itself takes about 23 ms. Most of the rest is our own waiting.
