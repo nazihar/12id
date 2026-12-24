@@ -5,7 +5,35 @@ Evidence for `54-faster-results.md`. Everything here ran on 2026-12-24.
 **State:** changes 1 to 4 are built and tested in the cloud. Nothing is deployed.
 
 ## S1: load test of today's version
-Running on staging. The numbers follow here.
+Staging, version 0.15.0-rc.1, 10:36 to 10:46 UTC, from the Mac. 5 test wallets: 1 minute idle, 3 minutes of cards, 4 minutes of proofs without a face check, 2 at a time. Options: `--holders 5 --pickup v1 --poll 2000 --idle 60 --duration 180 --proofs 240 --parallel 2 --label before-54`.
+
+**No result was lost: 1,084 written, 1,084 received**, none twice. 92 arrived in another order than they were written.
+
+From written to delivered, the part this plan changes:
+
+| Event | Count | Median | 95% within | Longest |
+|---|---|---|---|---|
+| Proof done | 49 | 3.1 s | 3.8 s | 4.3 s |
+| Proof received | 49 | 3.0 s | 3.7 s | 3.8 s |
+| Card done | 229 | 3.0 s | 3.9 s | 4.2 s |
+
+CPU in cores, average of the phase:
+
+| | Idle | Cards (76 a minute) | Proofs (12 a minute) |
+|---|---|---|---|
+| agent-service | 0.018 | 0.622 | 0.171 |
+| platform-api | 0.022 | 0.087 | 0.033 |
+| agent-postgres | 0.028 | 0.234 | 0.057 |
+| Four ledger nodes together | 0.84 | 0.83 | 1.72 |
+
+Memory at idle: agent-service 415 MiB (562 MiB during the proofs), platform-api 139 MiB.
+
+### The proofs themselves were slow
+From request to done took 37 s (median) and up to 69 s, and 6 of 55 requests timed out. This is on today's version, so the change did not cause it, and the change will not fix it. It is not what the demo phone sees: there the same steps take a few seconds.
+
+The log has 10 errors reading the card's revocation data from the ledger, and the ledger nodes' CPU doubled in this phase. So the ledger reads are the likely cause, **not confirmed**. Whether the time goes to the test wallets or to agent-service is to be checked in S4, from the times of "request sent", "proof received" and "done" in the `outbox` table. The table still has this run's rows, so both runs can be compared.
+
+For S4 this means: compare the times from written to delivered, not from request to done.
 
 The tool: `infra/load/exchanges.ts` now also sends proofs (`--proofs <seconds>`, `--parallel <n>`), records CPU and memory for each phase, and compares every row of agent-service's `outbox` with the webhooks platform-api stored for it. It ends with an error if one is missing. It reads the staging databases only; the exchanges themselves are the ordinary load-test ones.
 
