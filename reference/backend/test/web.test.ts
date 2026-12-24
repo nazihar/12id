@@ -30,6 +30,7 @@ const config: Config = {
       transfer: { proofTemplateId: 'template-transfer', faceCheckParams: ['amount'] },
       webSignIn: { proofTemplateId: 'template-sign-in' },
       staffCheck: { proofTemplateId: 'template-staff', faceCheckParams: ['faceCheck'] },
+      cashWithdrawal: { proofTemplateId: 'template-cash', faceCheckParams: ['amount'] },
     },
   },
 }
@@ -107,18 +108,18 @@ async function signIn(user: { memberId: string }) {
   return cookieOf((await call('GET', `/web/requests/${asked.id}`, undefined, asked as { token: string })).setCookie)
 }
 
-test('website sign-in: the phone sees the request with the same number, and approving opens the account once', async () => {
+test('website sign-in: the phone sees the request, and approving opens the account once', async () => {
   const user = await customer('Ada Lovelace')
   assert.deepEqual((await call('GET', '/actions/pending', undefined, user)).json, { action: null })
 
   const asked = await call('POST', '/web/sign-in', { memberId: ` ${user.memberId.slice(0, 4)} ${user.memberId.slice(4)}` })
   assert.equal(asked.status, 200)
-  assert.match(asked.json.code, /^[1-9]\d$/)
   assert.deepEqual(proofs.at(-1), { connectionId: `connection-${user.id}`, templateId: 'template-sign-in', externalId: asked.json.id })
 
   const pending = (await call('GET', '/actions/pending', undefined, user)).json.action
-  assert.deepEqual({ id: pending.id, type: pending.type, code: pending.code, state: pending.state }, { id: asked.json.id, type: 'webSignIn', code: asked.json.code, state: 'pending' })
+  assert.deepEqual({ id: pending.id, type: pending.type, state: pending.state }, { id: asked.json.id, type: 'webSignIn', state: 'pending' })
   assert.equal(JSON.stringify(pending).includes('token'), false)
+  assert.equal(pending.code, '') // Demo app 16 reads it
 
   const path = `/web/requests/${asked.json.id}`
   const mine = { token: asked.json.token as string }
@@ -199,7 +200,7 @@ test('one request at a time per customer, and only for customers with a card', a
   assert.equal((await call('POST', '/web/sign-in', { memberId: user.memberId })).status, 200)
 
   // The app cannot start what belongs to a page.
-  for (const type of ['webSignIn', 'staffCheck']) assert.equal((await call('POST', '/actions', { type }, user)).json.error, 'unknown_action')
+  for (const type of ['webSignIn', 'staffCheck', 'cashWithdrawal']) assert.equal((await call('POST', '/actions', { type }, user)).json.error, 'unknown_action')
 })
 
 test('staff check: behind the staff ID the page shows, no name before the approval, and the face check as 12id reports it', async () => {
@@ -247,23 +248,54 @@ test('a page is off until its template is set', async () => {
   const page = async (url: string, path: string) => (await fetch(`${url}${path}`)).status
   assert.equal(await page(base, '/bank'), 200)
   assert.equal(await page(base, '/staff'), 200)
+  assert.equal(await page(base, '/atm'), 200)
   assert.equal(await page(base, '/web/common.js'), 200)
   const noTemplates = await start({ ...config, tenant: { ...config.tenant, actions: { transfer: config.tenant.actions.transfer! } } })
   try {
-    for (const path of ['/bank', '/staff']) assert.equal(await page(noTemplates.url, path), 404)
+    for (const path of ['/bank', '/staff', '/atm']) assert.equal(await page(noTemplates.url, path), 404)
     assert.equal((await fetch(`${noTemplates.url}/web/sign-in`, { method: 'POST', body: '{}' })).status, 404)
     assert.equal((await fetch(`${noTemplates.url}/staff/session`, { method: 'POST', body: '{}' })).status, 404)
+    assert.equal((await fetch(`${noTemplates.url}/atm/withdrawals`, { method: 'POST', body: '{}' })).status, 404)
   } finally {
     noTemplates.server.close()
   }
 })
 
-test('the start-up check refuses a sign-in or staff template that does not name the customer', () => {
+test('the start-up check refuses a template that does not name the customer for a web page', () => {
   const template = (id: string, attributes: string[]) => ({ id, name: id, definition: { groups: [{ attributes }] } })
   const catalogue: Catalogue = {
     definitions: [{ id: 'cred-def-1', credentialDefinitionId: null, schemaId: 's', schemaName: 'customer', schemaVersion: '1.0', tag: 'default', status: 'published' }],
     schemas: [{ id: 's', name: 'customer', version: '1.0', attributes: ['memberId', 'expiresOn'] }],
-    templates: [template('template-transfer', ['memberId']), template('template-sign-in', []), template('template-staff', ['memberId'])],
+    templates: [template('template-transfer', ['memberId']), template('template-sign-in', []), template('template-staff', ['memberId']), template('template-cash', ['memberId'])],
   }
   assert.deepEqual(tenantProblems(config.tenant, catalogue), ['the proof template of actions.webSignIn ("template-sign-in") must disclose memberId'])
+})
+
+test('cash machine: the customer ID and the amount, no session; the amount decides the face check', async () => {
+  const user = await customer('Katherine Johnson')
+  const asked = await call('POST', '/atm/withdrawals', { memberId: user.memberId, amount: '10000' })
+  assert.equal(asked.status, 200)
+  assert.deepEqual(proofs.at(-1), { connectionId: `connection-${user.id}`, templateId: 'template-cash', externalId: asked.json.id, biometric: { params: { amount: 10000 } } })
+  const pending = (await call('GET', '/actions/pending', undefined, user)).json.action
+  assert.deepEqual({ type: pending.type, details: pending.details }, { type: 'cashWithdrawal', details: { amount: '10000' } })
+
+  // No cash before the phone's answer, and none for another customer's card.
+  const mine = { token: asked.json.token as string }
+  assert.deepEqual((await call('GET', `/web/requests/${asked.json.id}`, undefined, mine)).json, { state: 'pending' })
+  await answer(asked.json.id, user.memberId)
+  const { json, setCookie } = await call('GET', `/web/requests/${asked.json.id}`, undefined, mine)
+  assert.deepEqual(json, { state: 'approved', faceChecked: false })
+  assert.equal(setCookie, null)
+  const stolen = (await call('POST', '/atm/withdrawals', { memberId: user.memberId, amount: '500' })).json
+  await answer(stolen.id, '00000000')
+  assert.equal((await call('GET', `/web/requests/${stolen.id}`, undefined, stolen as { token: string })).json.state, 'failed')
+
+  // The website's account lists the withdrawal, without a payee.
+  const payments = (await call('GET', '/web/account', undefined, { cookie: await signIn(user) })).json.payments
+  assert.deepEqual(payments.map((p: Record<string, unknown>) => ({ payee: p.payee, amount: p.amount })), [{ payee: undefined, amount: '10000' }])
+
+  for (const amount of ['0', '750', '20500', '-500', '1e3', '', 500, undefined]) {
+    assert.equal((await call('POST', '/atm/withdrawals', { memberId: user.memberId, amount })).json.error, 'invalid_details', String(amount))
+  }
+  assert.equal((await call('POST', '/atm/withdrawals', { memberId: '123', amount: '500' })).json.error, 'unknown_customer')
 })

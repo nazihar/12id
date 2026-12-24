@@ -1,4 +1,4 @@
-/** What the website and the staff page share: calls to the backend, and waiting for the phone. */
+/** What the website, the staff page and the cash machine share: calls to the backend, and waiting for the phone. */
 
 export const $ = (id) => document.getElementById(id)
 
@@ -62,14 +62,14 @@ export function onSubmit(form, send) {
 }
 
 /**
- * Shows the number and waits until the phone has answered, the time is over or Cancel is pressed. Returns the
+ * Asks for the phone and waits until the phone has answered, the time is over or Cancel is pressed. Returns the
  * backend's answer: `state` is approved, declined, failed, expired or cancelled.
  */
-export async function waitForPhone(request, { title, text, note }) {
+export async function waitForPhone(request, { title, text, note = '' }) {
   $('waiting-title').textContent = title
   $('waiting-text').textContent = text
   $('waiting-note').textContent = note
-  $('number').textContent = request.code
+  $('waiting-note').hidden = !note
   const before = [...document.querySelectorAll('main > section')].find((section) => !section.hidden)?.id
   show('waiting')
 

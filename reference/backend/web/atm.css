@@ -1,0 +1,47 @@
+/* The cash machine around the screen; what is on the screen looks like the website (style.css). */
+body { background: #dfe5ef; }
+.machine { width: calc(100% - 2rem); max-width: 56rem; margin: 2rem auto 0; padding: 1.5rem; border-radius: 28px; background: linear-gradient(#233f7d, #0f2c66 30%, #0b2250); box-shadow: 0 24px 60px #0f2c6640; }
+.sign { display: flex; align-items: center; gap: .75rem; color: #fff; padding: 0 .5rem 1.25rem; }
+.sign span { margin-left: auto; color: #c9d6f0; }
+
+main { flex: none; max-width: none; min-height: 28rem; padding: 2.5rem; border-radius: 16px; background: var(--page); border: 6px solid #07183a; display: grid; align-items: center; }
+main > section { width: 100%; }
+main > .waiting { max-width: 27rem; margin: 0 auto; }
+main > .confirmed { background: none; }
+
+.split { display: grid; grid-template-columns: minmax(0, 1fr) 15rem; gap: 3rem; align-items: center; }
+#member-id { font-size: 1.5rem; font-weight: 600; letter-spacing: .12em; height: 4rem; }
+#member-id::placeholder { font-size: 1rem; font-weight: 400; letter-spacing: 0; }
+.keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: .6rem; }
+.keys button { height: 4rem; padding: 0; border-radius: 14px; background: #fff; color: var(--ink); border: 1px solid var(--outline); font-size: 1.35rem; }
+.keys button:hover { background: var(--tint); }
+.keys .word { font-size: .95rem; }
+.tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; }
+.tiles button { height: 5.5rem; border-radius: 18px; background: #fff; color: var(--navy); border: 1px solid var(--outline); font-size: 1.35rem; font-variant-numeric: tabular-nums; }
+.tiles button:hover { background: var(--tint); border-color: var(--accent); }
+.tiles button:disabled { color: var(--muted); background: var(--field); }
+#back { justify-self: start; }
+
+/* The slot, and the notes that come out of it. */
+.cash { position: relative; height: 8.5rem; margin-top: 1.5rem; overflow: hidden; }
+.cash span { position: absolute; left: .5rem; top: -.1rem; color: #c9d6f0; font-size: .85rem; }
+.slot { position: absolute; z-index: 1; top: 0; left: 50%; width: 19rem; max-width: 70%; height: 1.1rem; transform: translateX(-50%); border-radius: 99px; background: #040d22; box-shadow: inset 0 -2px 0 #ffffff2e, 0 0 0 4px #ffffff14; }
+.paying .slot { box-shadow: inset 0 -2px 0 #ffffff2e, 0 0 0 4px #38c47d; }
+.tray { position: absolute; top: .55rem; left: 50%; width: 15rem; max-width: 56%; height: 7.9rem; transform: translateX(-50%); overflow: hidden; }
+.tray i { position: absolute; inset: 0 0 auto; height: 6.6rem; border-radius: 0 0 8px 8px; background: linear-gradient(90deg, #a9d9bf, #d3eedd 45%, #a9d9bf); border: 1px solid #5fa582; transform: translateY(-105%); }
+.tray i::after { content: 'DEMO NOTE'; position: absolute; inset: auto 0 .7rem; text-align: center; font: 700 .8rem Jakarta, sans-serif; letter-spacing: .14em; color: #1f6b46; }
+.tray i:nth-child(2) { left: .5rem; right: -.5rem; }
+.tray i:nth-child(3) { left: -.4rem; right: .4rem; }
+.paying .tray i { transform: translateY(0); transition: transform 1.1s cubic-bezier(.2, .7, .3, 1); }
+.paying .tray i:nth-child(2) { transform: translateY(.5rem); transition-delay: .35s; }
+.paying .tray i:nth-child(3) { transform: translateY(1rem); transition-delay: .7s; }
+@media (prefers-reduced-motion: reduce) { .paying .tray i { transition: none; } }
+
+@media (max-width: 50rem) {
+  .machine { padding: 1rem; margin-top: 1rem; }
+  .sign span { display: none; }
+  main { padding: 1.25rem; min-height: 0; }
+  .split { grid-template-columns: minmax(0, 1fr); gap: 1.25rem; }
+  .keys button { height: 3.25rem; }
+  .tiles { grid-template-columns: repeat(2, 1fr); }
+}

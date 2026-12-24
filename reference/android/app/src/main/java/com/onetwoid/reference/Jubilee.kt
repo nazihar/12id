@@ -45,6 +45,7 @@ import androidx.compose.material.icons.outlined.Face
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.Payments
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material.icons.outlined.PhotoCamera
@@ -128,8 +129,8 @@ import java.util.Locale
  * The Jubilee Islami Digital Bank skin: the bank's own look, designed for this demo (not a copy of an
  * existing app), with this app's two flows in it. The card is issued after sign-in (photo, then the
  * card, with the face check where the bank uses it); Send money is approved with the card. Only the
- * look is here. A request from the bank's website or its staff is approved on the same screens, with the
- * number both sides show. The flows are MainViewModel's and the SDK calls Wallet.kt's.
+ * look is here. A request from the bank's website, its staff or a cash machine is approved on the same
+ * screens. The flows are MainViewModel's and the SDK calls Wallet.kt's.
  *
  * The backend keeps no accounts, so the balance, the recent transactions and the recent recipients are
  * a demo's fixed figures. The account number shown is the last four digits of the member ID. Controls
@@ -1121,43 +1122,48 @@ private fun Waiting(screen: Screen.ActionWaiting, ui: Ui, onCancel: () -> Unit) 
                 Spacer(Modifier.height(24.dp))
                 Text(screen.message, color = Jb.ink, fontSize = 20.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
             }
-            if (screen.details.containsKey("payee")) Facts(transferRows(screen.details))
+            if (screen.details.containsKey("amount")) Facts(transferRows(screen.details))
             ui.error?.let { ErrorNote(it) }
         },
         buttons = { SecondaryButton("Cancel", onClick = onCancel) },
     )
 }
 
-/** Amount, recipient (a recent one by name), their account and the customer's own. */
+/** Amount, recipient (a recent one by name), their account and the customer's own. A cash withdrawal has no recipient. */
 private fun transferRows(details: Map<String, String>, user: Backend.User? = null): List<Pair<String, String>> {
     val account = details["payee"].orEmpty()
     return listOfNotNull(
         details["amount"]?.let { "Amount" to "BDT ${grouped(it)}" },
         payeeFor(account)?.let { "To" to it.name },
-        "To account" to spaced(account),
+        if (account.isEmpty()) null else "To account" to spaced(account),
         user?.let { "From" to "Savings account · •••• ${lastFour(it.memberId)}" },
     )
 }
 
-/** The number that the website or the staff member shows too: how users tell their own request from a stranger's. */
-@Composable
-private fun SameNumber(ask: Backend.Ask, source: String) {
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Jb.tint).padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(ask.code, color = Jb.navy, fontSize = 40.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
-        Spacer(Modifier.width(16.dp))
-        Text("Approve only if $source the same number. If not, decline.", color = Jb.noteText, fontSize = 13.5.sp, lineHeight = 20.sp)
-    }
-}
-
-/** What a request from outside is about: a sign-in or a staff check. A payment has its own heading (Approve). */
+/** What a request from outside is about: a sign-in, a staff check or cash. A payment has its own heading (Approve). */
 @Composable
 private fun AskHeading(ask: Backend.Ask, wording: AskSkin) {
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Box(Modifier.padding(bottom = 6.dp).size(64.dp).clip(CircleShape).background(Jb.avatar), contentAlignment = Alignment.Center) {
-            Icon(if (ask.type == "staffCheck") Icons.Outlined.VerifiedUser else Icons.Outlined.Lock, null, tint = Jb.navy, modifier = Modifier.size(28.dp))
+            val icon = when (ask.type) {
+                "staffCheck" -> Icons.Outlined.VerifiedUser
+                "cashWithdrawal" -> Icons.Outlined.Payments
+                else -> Icons.Outlined.Lock
+            }
+            Icon(icon, null, tint = Jb.navy, modifier = Modifier.size(28.dp))
         }
         Text(wording.question, color = Jb.ink, fontSize = 24.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.2).sp, lineHeight = 30.sp, textAlign = TextAlign.Center)
         Text(wording.body, color = Jb.body, fontSize = 15.sp, lineHeight = 22.sp, textAlign = TextAlign.Center)
+        ask.details["amount"]?.let { BigAmount(it) }
+    }
+}
+
+@Composable
+private fun BigAmount(amount: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("BDT", color = Jb.muted, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.alignByBaseline())
+        Spacer(Modifier.width(8.dp))
+        Text(grouped(amount), color = Jb.ink, fontSize = 36.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.7).sp, modifier = Modifier.alignByBaseline())
     }
 }
 
@@ -1190,17 +1196,13 @@ private fun Approve(skin: Skin, details: Map<String, String>, ask: Backend.Ask?,
                     }
                 }
                 Text("You are sending", color = Jb.muted, fontSize = 13.sp)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("BDT", color = Jb.muted, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.alignByBaseline())
-                    Spacer(Modifier.width(8.dp))
-                    Text(grouped(details["amount"].orEmpty()), color = Jb.ink, fontSize = 36.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.7).sp, modifier = Modifier.alignByBaseline())
-                }
+                BigAmount(details["amount"].orEmpty())
                 Text(
                     if (payee != null) "to ${payee.name}" else "to account ${spaced(account)}",
                     color = Jb.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
                 )
+                if (wording != null) Text(wording.body, color = Jb.body, fontSize = 14.sp, lineHeight = 20.sp, textAlign = TextAlign.Center)
             }
-            if (ask != null && wording != null) SameNumber(ask, wording.source)
             if (account.isNotEmpty()) Facts(listOf("To account" to spaced(account), "From" to "Savings account · •••• ${lastFour(ui.user?.memberId)}"))
             if (faceCheck) FaceNote(request.biometric?.attemptsRemaining, "$BANK first checks it is you")
             ui.error?.let { ErrorNote(it) }
@@ -1236,7 +1238,7 @@ private fun TransferResult(skin: Skin, ui: Ui, screen: Screen.ActionDone, onDone
                     color = Jb.body, fontSize = 15.sp, lineHeight = 22.sp, textAlign = TextAlign.Center,
                 )
             }
-            if (screen.details.containsKey("payee")) Facts(transferRows(screen.details, ui.user))
+            if (screen.details.containsKey("amount")) Facts(transferRows(screen.details, ui.user))
             ui.error?.let { ErrorNote(it) }
         },
         buttons = {

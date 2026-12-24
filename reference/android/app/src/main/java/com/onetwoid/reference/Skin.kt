@@ -27,11 +27,9 @@ data class ActionSkin(
 
 /** The wording of a request that starts on the website or at the staff. */
 data class AskSkin(
-    /** The question on the approval screen, and one line that says what approving does. */
+    /** The question on the approval screen, and where the request comes from: users decline what they did not start. */
     val question: String,
     val body: String,
-    /** Who has the other copy of the number: "… only if the website shows you the same number". */
-    val source: String,
     val approved: String,
     val approvedBody: String,
     val declined: String,
@@ -53,8 +51,7 @@ object Skins {
         asks = mapOf(
             "webSignIn" to AskSkin(
                 question = "Sign in to the website?",
-                body = "Someone is signing in to internet banking with your customer ID.",
-                source = "the website shows you",
+                body = "Someone is signing in to internet banking with your customer ID. Approve only if that is you.",
                 approved = "You are signed in",
                 approvedBody = "Go on in your browser.",
                 declined = "Not signed in",
@@ -62,17 +59,23 @@ object Skins {
             ),
             "staffCheck" to AskSkin(
                 question = "Confirm it is you?",
-                body = "A member of our staff wants to be sure they are talking to you.",
-                source = "the staff member tells you",
+                body = "A member of our staff wants to be sure they are talking to you. Approve only if you are talking to them now.",
                 approved = "You are confirmed",
                 approvedBody = "Our staff can see that it is you.",
                 declined = "Not confirmed",
                 declinedBody = "Our staff were not told who you are.",
             ),
+            "cashWithdrawal" to AskSkin(
+                question = "Withdraw cash?",
+                body = "Someone is at a cash machine with your customer ID. Approve only if that is you.",
+                approved = "Withdrawal approved",
+                approvedBody = "Take your cash from the machine.",
+                declined = "Withdrawal not approved",
+                declinedBody = "No cash was paid out. Your balance is unchanged.",
+            ),
             "transfer" to AskSkin(
                 question = "Approve payment",
-                body = "Started on the website.",
-                source = "the website shows you",
+                body = "Started on the website. Approve only if that was you.",
                 approved = "Payment approved",
                 approvedBody = "Your browser shows the result too.",
                 declined = "Payment not approved",

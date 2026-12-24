@@ -1,19 +1,21 @@
 /**
- * Requests that start outside the app: the bank's website (/bank) and the staff page (/staff). The page
- * asks, the customer's phone answers with the card, and the page follows the result:
+ * Requests that start outside the app: the bank's website (/bank), the staff page (/staff) and a pretend cash
+ * machine (/atm). The page asks, the customer's phone answers with the card, and the page follows the result:
  *
  *   page POST /web/sign-in           a customer ID → "approve on your phone"; once approved, a browser session
  *   page POST /web/payments          a payment from the signed-in website
  *   page POST /staff/checks          staff ask a customer to confirm who they are
+ *   page POST /atm/withdrawals       a customer ID and an amount, typed at the machine: no bank card, no PIN
  *   page GET  /web/requests/:id      the result, for the page that asked (its token) and nobody else
  *   page POST /web/requests/:id/cancel
  *   app  GET  /actions/pending       what the phone should ask its user now (server.ts)
  *
  * The proof request itself is the same as for an action the app starts. What is added here is what a request
- * from somewhere else needs: a time limit, one open request per customer, and a two-digit number shown on
- * both screens, so that customers can tell their own request from one a stranger started with their ID.
+ * from somewhere else needs: a time limit, one open request per customer, and a result that only the page that
+ * asked can read. Anyone can type another customer's ID, so the phone says where the request comes from and
+ * for how much, and its user declines what they did not start.
  */
-import { randomBytes, randomInt } from 'node:crypto'
+import { randomBytes } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 
@@ -29,7 +31,11 @@ import { isLate } from './webhooks.ts'
 export const DEMO_STAFF_ID = 'STAFF-1001'
 
 /** Actions that only a web page can start; the app is refused (server.ts). */
-export const WEB_ONLY = ['webSignIn', 'staffCheck']
+export const WEB_ONLY = ['webSignIn', 'staffCheck', 'cashWithdrawal']
+
+/** What the machine pays out: whole 500-taka notes, up to its limit for one withdrawal. */
+const ATM_NOTE = 500
+const ATM_LIMIT = 20_000
 
 const REQUEST_SECONDS = 180
 const BANK_SESSION_SECONDS = 15 * 60
@@ -39,10 +45,13 @@ const file = (name: string, type: string) => ({ type, body: readFileSync(new URL
 const FILES: Record<string, { type: string; body: Buffer }> = {
   '/bank': file('bank.html', 'text/html; charset=utf-8'),
   '/staff': file('staff.html', 'text/html; charset=utf-8'),
+  '/atm': file('atm.html', 'text/html; charset=utf-8'),
   '/web/style.css': file('style.css', 'text/css; charset=utf-8'),
   '/web/common.js': file('common.js', 'text/javascript; charset=utf-8'),
   '/web/bank.js': file('bank.js', 'text/javascript; charset=utf-8'),
   '/web/staff.js': file('staff.js', 'text/javascript; charset=utf-8'),
+  '/web/atm.css': file('atm.css', 'text/css; charset=utf-8'),
+  '/web/atm.js': file('atm.js', 'text/javascript; charset=utf-8'),
   '/web/jakarta-regular.woff2': file('jakarta-regular.woff2', 'font/woff2'),
   '/web/jakarta-semibold.woff2': file('jakarta-semibold.woff2', 'font/woff2'),
   '/web/jakarta-bold.woff2': file('jakarta-bold.woff2', 'font/woff2'),
@@ -111,6 +120,7 @@ export function webRoutes({ config, store, begin, readJson }: WebDeps) {
   const staff = new Sessions('staff_session', STAFF_SESSION_SECONDS)
   const bankOn = Object.hasOwn(tenant.actions, 'webSignIn')
   const staffOn = Object.hasOwn(tenant.actions, 'staffCheck')
+  const atmOn = Object.hasOwn(tenant.actions, 'cashWithdrawal')
 
   /**
    * A real bank answers the same for an unknown customer, so that nobody can try out numbers. Here a
@@ -135,9 +145,9 @@ export function webRoutes({ config, store, begin, readJson }: WebDeps) {
     // A second request would replace the first on the phone, and a stranger could flood it.
     if (openRequest(store, user) || busyInApp(user)) throw new HttpError(409, 'request_open')
     const token = randomBytes(32).toString('base64url')
-    const outside = { code: String(randomInt(10, 100)), expiresAt: new Date(Date.now() + REQUEST_SECONDS * 1_000).toISOString(), tokenHash: sha256(token) }
+    const outside = { expiresAt: new Date(Date.now() + REQUEST_SECONDS * 1_000).toISOString(), tokenHash: sha256(token) }
     const action = await begin(user, type, details, outside)
-    return { id: action.id, token, code: outside.code, seconds: REQUEST_SECONDS }
+    return { id: action.id, token, seconds: REQUEST_SECONDS }
   }
 
   /** The request, for the page that started it: anyone else learns nothing, not even that it exists. */
@@ -183,7 +193,7 @@ export function webRoutes({ config, store, begin, readJson }: WebDeps) {
     const is = (method: string, path: string) => request.method === method && pathname === path
 
     if (request.method === 'GET' && Object.hasOwn(FILES, pathname)) {
-      if ((pathname === '/bank' && !bankOn) || (pathname === '/staff' && !staffOn)) throw new HttpError(404, 'not_found')
+      if ((pathname === '/bank' && !bankOn) || (pathname === '/staff' && !staffOn) || (pathname === '/atm' && !atmOn)) throw new HttpError(404, 'not_found')
       const { type, body } = FILES[pathname]!
       response
         .writeHead(200, {
@@ -209,7 +219,7 @@ export function webRoutes({ config, store, begin, readJson }: WebDeps) {
       if (is('GET', '/web/account')) {
         const user = account(request)
         const payments = store
-          .findActions((a) => a.userId === user.id && a.type === 'transfer' && a.state === 'approved')
+          .findActions((a) => a.userId === user.id && (a.type === 'transfer' || a.type === 'cashWithdrawal') && a.state === 'approved')
           .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
           .slice(0, 3)
         return { name: user.name, memberId: user.memberId, payments: payments.map((a) => ({ ...a.details, at: a.createdAt })) }
@@ -239,6 +249,13 @@ export function webRoutes({ config, store, begin, readJson }: WebDeps) {
         // 1 or 0 for the rule in the console ("require a face check when faceCheck ≥ 1"): 12id decides, not this page.
         return ask(customer(body), 'staffCheck', { faceCheck: body.faceCheck === true ? '1' : '0' })
       }
+    }
+
+    if (atmOn && is('POST', '/atm/withdrawals')) {
+      const body = await readJson(request)
+      const amount = Number(typeof body.amount === 'string' && /^\d{1,6}$/.test(body.amount) ? body.amount : NaN)
+      if (!(amount > 0 && amount <= ATM_LIMIT && amount % ATM_NOTE === 0)) throw new HttpError(400, 'invalid_details')
+      return ask(customer(body), 'cashWithdrawal', { amount: String(amount) })
     }
     return undefined
   }

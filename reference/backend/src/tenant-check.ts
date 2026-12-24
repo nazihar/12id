@@ -4,6 +4,7 @@
  * attributes are not exactly the schema's.
  */
 import type { Tenant } from './config.ts'
+import { WEB_ONLY } from './web.ts'
 
 export interface Catalogue {
   definitions: { id: string; credentialDefinitionId: string | null; schemaId: string | null; schemaName: string; schemaVersion: string; tag: string; status: string }[]
@@ -68,7 +69,7 @@ export function tenantProblems(tenant: Tenant, catalogue: Catalogue): string[] {
     if (!catalogue.templates.some((t) => t.id === proofTemplateId)) problems.push(`actions.${action}.proofTemplateId ${proofTemplateId} is not one of this organisation's proof templates`)
   }
   // The web pages identify one customer, so what the phone answers must name them (webhooks.ts).
-  for (const action of ['webSignIn', 'staffCheck']) {
+  for (const action of WEB_ONLY) {
     const template = catalogue.templates.find((t) => t.id === tenant.actions[action]?.proofTemplateId)
     if (template && !template.definition.groups.some((g) => g.attributes.includes('memberId'))) problems.push(`the proof template of actions.${action} ("${template.name}") must disclose memberId`)
   }
