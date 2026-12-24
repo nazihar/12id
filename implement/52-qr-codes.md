@@ -1,6 +1,6 @@
 # QR codes for the demo: plan
 
-**Status:** built, not on staging or a phone yet. The owner approved it on 2026-12-24: website sign-in, cash withdrawal and a new shop payment by QR code, with typing the customer ID as the backup. Evidence: [`53-qr-codes-findings.md`](53-qr-codes-findings.md).
+**Status:** done: live on staging, Demo app 18 released and tested by the owner on their phone (2026-12-24). The owner approved it on 2026-12-24: website sign-in, cash withdrawal and a new shop payment by QR code, with typing the customer ID as the backup. Evidence: [`53-qr-codes-findings.md`](53-qr-codes-findings.md).
 
 ## The scenarios
 
@@ -36,15 +36,15 @@ The staff check keeps the customer ID, because it must also work on a phone call
 - The app opens only its own backend's codes and says so for any other.
 
 ## The home page
-The owner asked on 2026-12-24 for one page with all scenarios, instead of remembering the links. `/` lists them with the app's download, and every page links back to it. It costs one plain page and a staging update, and no app release. It names every scenario, also one whose template an organisation has not set up.
+The owner asked on 2026-12-24 for one page with all scenarios, instead of remembering the links. `/` lists them with the app's download, and every page has the same bar at the top that leads back to it. The bar stays on the screen at every step, so nobody has to look for a link at the bottom. It costs one plain page and a staging update, and no app release. It names every scenario, also one whose template an organisation has not set up.
 
 ## Steps
 
 | Step | Content | Needs from the owner |
 |---|---|---|
 | Q1 | Backend, pages, app, tests | Nothing (done) |
-| Q2 | Merge, update the demo backend on staging | **Go-ahead** |
-| Q3 | Release Demo app 18 | **Go-ahead** |
-| Q4 | Scan all three on the phone, and one code that is not ours | The phone |
+| Q2 | Merge, update the demo backend on staging | **Go-ahead** (done) |
+| Q3 | Release Demo app 18 | **Go-ahead** (done) |
+| Q4 | Scan all three on the phone, and one code that is not ours | The phone (done) |
 
 Demo app 17 keeps working after Q2 with the typed customer ID. It has no scanner.
