@@ -1,6 +1,6 @@
 # Cash without a bank card: plan
 
-**Status:** built, not on staging or a phone yet. Asked for by the owner on 2026-12-24. It is a fifth scenario beside the four of plan [48](48-demo-outside-the-app.md), on the same mechanism. Evidence: [`51-cash-without-a-bank-card-findings.md`](51-cash-without-a-bank-card-findings.md).
+**Status:** done. Asked for by the owner on 2026-12-24; live on staging and in Demo app 17 the same day, and tested on the owner's phone. It is a fifth scenario beside the four of plan [48](48-demo-outside-the-app.md), on the same mechanism. Evidence: [`51-cash-without-a-bank-card-findings.md`](51-cash-without-a-bank-card-findings.md).
 
 ## The scenario
 1. On the laptop, open `demo.12id.naziharitsolution.com/atm`: a pretend cash machine. Type the customer ID and choose 10,000.
@@ -33,6 +33,6 @@ The owner asked on 2026-12-24 to remove the two-digit number from every page and
 | Step | Content | Needs from the owner |
 |---|---|---|
 | C1 | Page, backend, app, tests | Nothing (done) |
-| C2 | Merge; create the template; deploy; add `cashWithdrawal` to the VM's `tenant.json` | **Go-ahead** |
-| C3 | Release Demo app 17 | **Go-ahead** |
-| C4 | Withdraw 10,000 and 1,000, and decline one | The phone |
+| C2 | Merge; create the template; deploy; add `cashWithdrawal` to the VM's `tenant.json` | **Go-ahead** (done) |
+| C3 | Release Demo app 17 | **Go-ahead** (done) |
+| C4 | Withdraw 10,000 and 1,000, and decline one | The phone (done) |
