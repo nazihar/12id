@@ -52,9 +52,9 @@ object Skins {
         ),
         asks = mapOf(
             "webSignIn" to AskSkin(
-                question = "Sign in to the website?",
+                question = "Sign in to internet banking?",
                 body = "Someone is signing in to internet banking with your customer ID. Approve only if that is you.",
-                scannedBody = "You scanned the code on our website. Approve only if that page is in front of you.",
+                scannedBody = "You scanned the code of our internet banking. Approve only if that page is in front of you.",
                 approved = "You are signed in",
                 approvedBody = "Go on in your browser.",
                 declined = "Not signed in",
@@ -70,16 +70,16 @@ object Skins {
             ),
             "cashWithdrawal" to AskSkin(
                 question = "Withdraw cash?",
-                body = "Someone is at a cash machine with your customer ID. Approve only if that is you.",
-                scannedBody = "The cash machine pays out as soon as you approve.",
+                body = "Someone is at an ATM with your customer ID. Approve only if that is you.",
+                scannedBody = "The ATM pays out as soon as you approve.",
                 approved = "Withdrawal approved",
-                approvedBody = "Take your cash from the machine.",
+                approvedBody = "Take your cash from the ATM.",
                 declined = "Withdrawal not approved",
                 declinedBody = "No cash was paid out. Your balance is unchanged.",
             ),
             "transfer" to AskSkin(
                 question = "Approve payment",
-                body = "Started on a website or in a shop. Approve only if that was you.",
+                body = "Started in internet banking or in a shop. Approve only if that was you.",
                 scannedBody = "You scanned the shop's code.",
                 approved = "Payment approved",
                 approvedBody = "The other screen shows the result too.",

@@ -33,7 +33,7 @@ async function openAccount() {
   }
   $('hello').textContent = `Assalamu Alaikum, ${account.name}`
   $('account-number').textContent = `Savings account •••• ${account.memberId.slice(-4)}`
-  $('transactions').replaceChildren(...[...account.payments.map((p) => [p.payeeName ?? (p.payee ? nameOf(p.payee) : 'Cash machine'), `${p.payeeName ? 'Shop' : p.payee ? 'Transfer' : 'Withdrawal'} · approved on your phone`, `− ${taka(p.amount)}`]), ...TRANSACTIONS].map(transaction))
+  $('transactions').replaceChildren(...[...account.payments.map((p) => [p.payeeName ?? (p.payee ? nameOf(p.payee) : 'ATM cash-out'), `${p.payeeName ? 'Shop' : p.payee ? 'Transfer' : 'Withdrawal'} · approved on your phone`, `− ${taka(p.amount)}`]), ...TRANSACTIONS].map(transaction))
   $('sign-out').hidden = false
   show('account')
 }
