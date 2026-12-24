@@ -1,4 +1,5 @@
-/** What the website, the staff page and the cash machine share: calls to the backend, and waiting for the phone. */
+/** What the website, the staff page, the cash machine and the shop share: calls to the backend, and waiting for the phone. */
+import { qrCode } from './qr.js'
 
 export const $ = (id) => document.getElementById(id)
 
@@ -14,6 +15,7 @@ const MESSAGES = {
   request_open: 'Another request is waiting on this phone. Answer it there first, or try again in a few minutes.',
   invalid_details: 'Check the amount: whole numbers only.',
   wrong_staff_id: 'That staff ID is not right.',
+  busy: 'Too many codes are open. Try again in a few minutes.',
   not_signed_in: 'Your session has ended. Sign in again.',
 }
 
@@ -97,6 +99,71 @@ export async function waitForPhone(request, { title, text, note = '' }) {
     }
   } finally {
     window.removeEventListener('pagehide', cancel)
+  }
+}
+
+let shown = null
+
+/** Takes the QR code away, when the customer goes another way. */
+export function stopCode() {
+  shown?.stop()
+}
+
+/**
+ * Shows a QR code in the section that is on the screen, and waits until a phone scans it and answers. `start` asks
+ * the backend for the code; `waiting` is what waitForPhone says after the scan. Returns the backend's answer, or
+ * null when stopCode() came first. A code that ran out is replaced when the customer asks for a new one.
+ */
+export async function approveByCode(start, waiting) {
+  stopCode()
+  let stopped = false
+  let wake = () => {}
+  const mine = { stop: () => { stopped = true; wake() } }
+  shown = mine
+  const sleep = (ms) => new Promise((resolve) => { wake = resolve; if (ms) setTimeout(resolve, ms) })
+  try {
+    while (!stopped) {
+      $('new-code').hidden = true
+      $('qr').classList.remove('over')
+      const request = await start()
+      $('qr').replaceChildren(qrCode(`${location.origin}/q#${request.code}`))
+      const path = `/web/requests/${request.id}`
+      const cancel = () => call('POST', `${path}/cancel`, undefined, request.token).catch(() => {})
+      window.addEventListener('pagehide', cancel)
+      try {
+        const ends = Date.now() + request.seconds * 1000
+        let over = false
+        while (!stopped && !over) {
+          await sleep(1500)
+          if (stopped) break
+          let answer
+          try {
+            answer = await call('GET', path, undefined, request.token)
+          } catch (problem) {
+            // The backend no longer knows the code (it restarted), or has been out of reach for longer than the code lasts.
+            over = problem.status === 404 || Date.now() > ends
+            continue
+          }
+          if (answer.state === 'expired' && !answer.scanned) over = true
+          else if (answer.state !== 'pending') return answer
+          else if (answer.scanned) {
+            window.removeEventListener('pagehide', cancel)
+            return await waitForPhone(request, waiting)
+          }
+        }
+        if (stopped) cancel()
+      } finally {
+        window.removeEventListener('pagehide', cancel)
+      }
+      if (stopped) break
+      $('qr').classList.add('over')
+      $('new-code').hidden = false
+      $('new-code').onclick = () => wake()
+      await sleep()
+    }
+    return null
+  } finally {
+    if (shown === mine) shown = null
   }
 }
 

@@ -3,7 +3,7 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- The camera permission would otherwise make Google Play assume a back camera is required; the face check
-         and the photo use the front one. -->
+         and the photo use the front one, and a customer ID replaces the QR code scanner. -->
     <uses-feature android:name="android.hardware.camera" android:required="false" />
 
     <!-- The backup rules keep the wallet's files out of cloud backup and device transfer: its key lives in

@@ -17,12 +17,19 @@
   <button id="sign-out" class="quiet" hidden>Sign out</button>
 </div></header>
 <main aria-live="polite">
-  <section id="sign-in" class="panel narrow" hidden>
+  <section id="sign-in" class="panel ways" hidden>
+    <div class="stack">
+      <div class="tight"><h1>Sign in with your phone</h1><p>No password. In the bank's app, tap Scan and point the camera at this code.</p></div>
+      <div class="scan">
+        <div class="qr" id="qr"></div>
+        <button type="button" class="quiet" id="new-code" hidden>Show a new code</button>
+      </div>
+    </div>
     <form class="stack">
-      <div class="tight"><h1>Sign in to your account</h1><p>No password. You approve on your phone with the card in your app.</p></div>
+      <div class="tight"><h2>Can't scan?</h2><p>Type your customer ID, and the request comes to your phone.</p></div>
       <div><label for="member-id">Customer ID</label><input type="text" id="member-id" inputmode="numeric" autocomplete="off" placeholder="8 digits" required></div>
       <p class="error" role="alert" hidden></p>
-      <button>Continue</button>
+      <button class="quiet">Continue</button>
       <p class="muted">Your customer ID is in the app, under Profile.</p>
     </form>
   </section>

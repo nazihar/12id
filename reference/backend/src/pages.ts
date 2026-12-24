@@ -54,7 +54,8 @@ export function privacyPage(contactEmail: string | null): string {
   <li><strong>An installation ID</strong>, a random number the app creates, so that the demo knows which phone holds your card.</li>
   <li><strong>A photo of your face</strong>, taken at your first sign-in. A real bank already holds one from when you opened your account; the demo asks for one instead.</li>
   <li><strong>Your face during a face check</strong>: the camera checks that a live person is there and compares the face with your photo.</li>
-  <li><strong>The transfers you start</strong>, in the app or on the demo bank's website: the account number and amount, and whether you approved them.</li>
+  <li><strong>QR codes you scan:</strong> the camera reads the code on your phone. No picture is kept or sent, only the code's text.</li>
+  <li><strong>The transfers you start</strong>, in the app, on the demo bank's website or at its pretend shop: the account number and amount, and whether you approved them.</li>
   <li><strong>Cash withdrawals</strong> at the demo bank's pretend cash machine: the amount, the time and whether you approved it. No real cash is paid out.</li>
   <li><strong>Sign-ins and identity checks</strong>: when someone signs in to the demo bank's website with your customer ID, or its staff page asks you to confirm who you are, the time and your answer. The staff page shows your name and customer ID only after you approve.</li>
 </ul>

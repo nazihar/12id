@@ -49,6 +49,8 @@ export interface OutsideRequest {
   expiresAt: string
   /** Only the page that started the request holds the token that reads its result. */
   tokenHash: string
+  /** The customer's app read the page's QR code, so nobody typed their ID. */
+  scanned?: boolean
   /** True once 12id reported a passed face check for this request. */
   faceChecked?: boolean
   /** A website sign-in opens one browser session, once. */

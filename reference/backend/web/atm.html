@@ -18,10 +18,32 @@
     <span>Cash machine</span>
   </div>
   <main aria-live="polite">
-    <section id="customer">
+    <section id="amounts">
+      <div class="stack">
+        <div class="tight"><h1>Cash without a bank card</h1><p>Choose an amount and approve it on your phone: no card and no PIN. From BDT 5,000 your phone also checks your face.</p></div>
+        <div class="tiles" id="tiles"></div>
+        <p class="error" role="alert" id="amount-error" hidden></p>
+      </div>
+    </section>
+    <section id="scan" hidden>
+      <div class="split">
+        <div class="stack">
+          <div class="tight"><h1 id="scan-title"></h1><p>In the bank's app, tap Scan and point the camera at this code.</p></div>
+          <div class="choices">
+            <button type="button" class="quiet" id="type-id">Type my customer ID instead</button>
+            <button type="button" class="quiet" id="back">Back</button>
+          </div>
+        </div>
+        <div class="scan">
+          <div class="qr" id="qr"></div>
+          <button type="button" class="quiet" id="new-code" hidden>Show a new code</button>
+        </div>
+      </div>
+    </section>
+    <section id="customer" hidden>
       <form class="split">
         <div class="stack">
-          <div class="tight"><h1>Cash without a bank card</h1><p>Type your customer ID. You approve on your phone, so there is no card and no PIN.</p></div>
+          <div class="tight"><h1>Your customer ID</h1><p>The request then comes to your phone.</p></div>
           <div><label for="member-id">Customer ID</label><input type="text" id="member-id" inputmode="numeric" autocomplete="off" placeholder="8 digits" maxlength="8" required></div>
           <p class="error" role="alert" hidden></p>
           <button>Continue</button>
@@ -29,14 +51,6 @@
         </div>
         <div class="keys" id="keys"></div>
       </form>
-    </section>
-    <section id="amounts" hidden>
-      <div class="stack">
-        <div class="tight"><h1>How much would you like?</h1><p>From BDT 5,000 your phone also checks your face.</p></div>
-        <div class="tiles" id="tiles"></div>
-        <p class="error" role="alert" id="amount-error" hidden></p>
-        <button type="button" class="quiet" id="back">Back</button>
-      </div>
     </section>
     <section id="waiting" class="stack waiting" hidden>
       <div class="tight"><h1 id="waiting-title"></h1><p id="waiting-text"></p></div>

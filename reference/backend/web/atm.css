@@ -9,7 +9,7 @@ main > section { width: 100%; }
 main > .waiting { max-width: 27rem; margin: 0 auto; }
 main > .confirmed { background: none; }
 
-.split { display: grid; grid-template-columns: minmax(0, 1fr) 15rem; gap: 3rem; align-items: center; }
+.split { display: grid; grid-template-columns: minmax(0, 1fr) 17rem; gap: 3rem; align-items: center; }
 #member-id { font-size: 1.5rem; font-weight: 600; letter-spacing: .12em; height: 4rem; }
 #member-id::placeholder { font-size: 1rem; font-weight: 400; letter-spacing: 0; }
 .keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: .6rem; }
@@ -20,7 +20,7 @@ main > .confirmed { background: none; }
 .tiles button { height: 5.5rem; border-radius: 18px; background: #fff; color: var(--navy); border: 1px solid var(--outline); font-size: 1.35rem; font-variant-numeric: tabular-nums; }
 .tiles button:hover { background: var(--tint); border-color: var(--accent); }
 .tiles button:disabled { color: var(--muted); background: var(--field); }
-#back { justify-self: start; }
+.choices { display: flex; flex-wrap: wrap; gap: .75rem; }
 
 /* The slot, and the notes that come out of it. */
 .cash { position: relative; height: 8.5rem; margin-top: 1.5rem; overflow: hidden; }

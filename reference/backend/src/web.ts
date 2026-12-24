@@ -1,21 +1,28 @@
 /**
- * Requests that start outside the app: the bank's website (/bank), the staff page (/staff) and a pretend cash
- * machine (/atm). The page asks, the customer's phone answers with the card, and the page follows the result:
+ * Requests that start outside the app: the bank's website (/bank), the staff page (/staff), a pretend cash
+ * machine (/atm) and a pretend shop (/shop). The page asks, the customer's phone answers with the card, and the
+ * page follows the result:
  *
- *   page POST /web/sign-in           a customer ID → "approve on your phone"; once approved, a browser session
+ *   page POST /web/sign-in           "approve on your phone"; once approved, a browser session
  *   page POST /web/payments          a payment from the signed-in website
  *   page POST /staff/checks          staff ask a customer to confirm who they are
- *   page POST /atm/withdrawals       a customer ID and an amount, typed at the machine: no bank card, no PIN
+ *   page POST /atm/withdrawals       an amount, chosen at the machine: no bank card, no PIN
+ *   page POST /shop/payments         an amount, typed at the shop's till
  *   page GET  /web/requests/:id      the result, for the page that asked (its token) and nobody else
  *   page POST /web/requests/:id/cancel
  *   app  GET  /actions/pending       what the phone should ask its user now (server.ts)
+ *   app  POST /actions/scan          the QR code its user scanned
+ *
+ * Sign-in, the cash machine and the shop find the customer in one of two ways. With `scan: true` the page gets a
+ * code to show as a QR code, and whoever scans it with the signed-in app is the customer: only then is 12id asked
+ * for the proof. With a `memberId`, typed on the page, the request goes to that customer's phone at once.
  *
  * The proof request itself is the same as for an action the app starts. What is added here is what a request
  * from somewhere else needs: a time limit, one open request per customer, and a result that only the page that
- * asked can read. Anyone can type another customer's ID, so the phone says where the request comes from and
- * for how much, and its user declines what they did not start.
+ * asked can read. Anyone can type another customer's ID, and anyone can send a picture of a QR code, so the
+ * phone says where the request comes from and for how much, and its user declines what they did not start.
  */
-import { randomBytes } from 'node:crypto'
+import { randomBytes, randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 
@@ -37,7 +44,12 @@ export const WEB_ONLY = ['webSignIn', 'staffCheck', 'cashWithdrawal']
 const ATM_NOTE = 500
 const ATM_LIMIT = 20_000
 
+/** The pretend shop's account. The amount decides the face check, as for any transfer. */
+const SHOP = { payee: '2050770021349', payeeName: 'Nodi Books' }
+
 const REQUEST_SECONDS = 180
+/** Codes that wait for a phone, at most: a page that asks for more without end cannot fill the memory. */
+const MAX_CODES = 1_000
 const BANK_SESSION_SECONDS = 15 * 60
 const STAFF_SESSION_SECONDS = 8 * 60 * 60
 
@@ -46,12 +58,16 @@ const FILES: Record<string, { type: string; body: Buffer }> = {
   '/bank': file('bank.html', 'text/html; charset=utf-8'),
   '/staff': file('staff.html', 'text/html; charset=utf-8'),
   '/atm': file('atm.html', 'text/html; charset=utf-8'),
+  '/shop': file('shop.html', 'text/html; charset=utf-8'),
+  '/q': file('q.html', 'text/html; charset=utf-8'),
   '/web/style.css': file('style.css', 'text/css; charset=utf-8'),
   '/web/common.js': file('common.js', 'text/javascript; charset=utf-8'),
   '/web/bank.js': file('bank.js', 'text/javascript; charset=utf-8'),
   '/web/staff.js': file('staff.js', 'text/javascript; charset=utf-8'),
   '/web/atm.css': file('atm.css', 'text/css; charset=utf-8'),
   '/web/atm.js': file('atm.js', 'text/javascript; charset=utf-8'),
+  '/web/shop.js': file('shop.js', 'text/javascript; charset=utf-8'),
+  '/web/qr.js': file('qr.js', 'text/javascript; charset=utf-8'),
   '/web/jakarta-regular.woff2': file('jakarta-regular.woff2', 'font/woff2'),
   '/web/jakarta-semibold.woff2': file('jakarta-semibold.woff2', 'font/woff2'),
   '/web/jakarta-bold.woff2': file('jakarta-bold.woff2', 'font/woff2'),
@@ -61,7 +77,7 @@ export interface WebDeps {
   config: Config
   store: Store
   /** Sends the proof request to the customer's phone (server.ts). */
-  begin: (user: User, type: string, details: Record<string, string>, outside: OutsideRequest) => Promise<Action>
+  begin: (user: User, type: string, details: Record<string, string>, outside: OutsideRequest, id?: string) => Promise<Action>
   readJson: (request: IncomingMessage) => Promise<Record<string, unknown>>
 }
 
@@ -73,6 +89,16 @@ export function settled(store: Store, action: Action): Action {
 /** The request from a page that this customer's phone should show now. */
 export function openRequest(store: Store, user: User): Action | undefined {
   return store.findActions((a) => a.userId === user.id && a.outside !== undefined && a.state === 'pending').find((a) => settled(store, a).state === 'pending')
+}
+
+/** What a page's QR code asks for, until a phone scans it. In memory: a restart ends the codes on screen. */
+interface Code {
+  id: string
+  type: string
+  details: Record<string, string>
+  codeHash: string
+  tokenHash: string
+  until: number
 }
 
 /** Browser sessions, in memory: a restart signs browsers out, which is fine for a session of minutes. */
@@ -114,13 +140,15 @@ class Sessions {
 }
 
 /** Answers the pages' routes; undefined when the path is not one of them, null when it has already answered. */
-export function webRoutes({ config, store, begin, readJson }: WebDeps) {
+export function createWeb({ config, store, begin, readJson }: WebDeps) {
   const { tenant } = config
   const bank = new Sessions('bank_session', BANK_SESSION_SECONDS)
   const staff = new Sessions('staff_session', STAFF_SESSION_SECONDS)
   const bankOn = Object.hasOwn(tenant.actions, 'webSignIn')
   const staffOn = Object.hasOwn(tenant.actions, 'staffCheck')
   const atmOn = Object.hasOwn(tenant.actions, 'cashWithdrawal')
+  const shopOn = Object.hasOwn(tenant.actions, 'transfer')
+  const codes = new Map<string, Code>()
 
   /**
    * A real bank answers the same for an unknown customer, so that nobody can try out numbers. Here a
@@ -130,6 +158,10 @@ export function webRoutes({ config, store, begin, readJson }: WebDeps) {
     const memberId = typeof body.memberId === 'string' ? body.memberId.replace(/\s/g, '') : ''
     const user = memberId ? store.findUser((u) => u.memberId === memberId) : undefined
     if (!user) throw new HttpError(404, 'unknown_customer')
+    return withCard(user)
+  }
+
+  function withCard(user: User): User {
     if (user.credentialState !== 'done' && user.credentialState !== 'credential-issued') throw new HttpError(409, 'no_card')
     return user
   }
@@ -145,23 +177,60 @@ export function webRoutes({ config, store, begin, readJson }: WebDeps) {
     // A second request would replace the first on the phone, and a stranger could flood it.
     if (openRequest(store, user) || busyInApp(user)) throw new HttpError(409, 'request_open')
     const token = randomBytes(32).toString('base64url')
-    const outside = { expiresAt: new Date(Date.now() + REQUEST_SECONDS * 1_000).toISOString(), tokenHash: sha256(token) }
-    const action = await begin(user, type, details, outside)
+    const action = await begin(user, type, details, { expiresAt: inTime(), tokenHash: sha256(token) })
     return { id: action.id, token, seconds: REQUEST_SECONDS }
   }
 
+  const inTime = () => new Date(Date.now() + REQUEST_SECONDS * 1_000).toISOString()
+
+  /** The page's way to the customer: a code to scan, or the customer ID typed on the page. */
+  const start = (body: Record<string, unknown>, type: string, details: Record<string, string>) => (body.scan === true ? newCode(type, details) : ask(customer(body), type, details))
+
+  function newCode(type: string, details: Record<string, string>) {
+    for (const code of codes.values()) if (code.until <= Date.now()) codes.delete(code.id)
+    if (codes.size >= MAX_CODES) throw new HttpError(503, 'busy')
+    const [id, token, code] = [randomUUID(), randomBytes(32).toString('base64url'), randomBytes(16).toString('base64url')]
+    codes.set(id, { id, type, details, codeHash: sha256(code), tokenHash: sha256(token), until: Date.now() + REQUEST_SECONDS * 1_000 })
+    return { id, token, code, seconds: REQUEST_SECONDS }
+  }
+
+  /**
+   * The app scanned a page's code: its user is the customer. The code works once, and the request keeps the
+   * code's id, so that the page goes on following the same one.
+   */
+  async function scan(user: User, body: Record<string, unknown>): Promise<Action> {
+    const hash = sha256(typeof body.code === 'string' ? body.code : '')
+    const code = [...codes.values()].find((c) => c.codeHash === hash && c.until > Date.now())
+    if (!code) throw new HttpError(404, 'unknown_code')
+    withCard(user)
+    codes.delete(code.id)
+    // The phone answers one request at a time, and the user has just asked for this one.
+    const open = openRequest(store, user)
+    if (open) store.saveAction({ ...open, state: 'cancelled' })
+    return begin(user, code.type, code.details, { expiresAt: inTime(), tokenHash: code.tokenHash, scanned: true }, code.id)
+  }
+
+  /** A code that no phone has scanned yet, for the page that shows it. */
+  function ownCode(request: IncomingMessage, id: string): Code | undefined {
+    const code = codes.get(id)
+    return code && sameSecret(sha256(bearer(request)), code.tokenHash) ? code : undefined
+  }
+
+  const bearer = (request: IncomingMessage) => /^Bearer (.+)$/.exec(request.headers.authorization ?? '')?.[1] ?? ''
+
   /** The request, for the page that started it: anyone else learns nothing, not even that it exists. */
   function owned(request: IncomingMessage, id: string): Action & { outside: OutsideRequest } {
-    const token = /^Bearer (.+)$/.exec(request.headers.authorization ?? '')?.[1] ?? ''
     const action = store.action(id)
-    if (!action?.outside || !sameSecret(sha256(token), action.outside.tokenHash)) throw new HttpError(404, 'not_found')
+    if (!action?.outside || !sameSecret(sha256(bearer(request)), action.outside.tokenHash)) throw new HttpError(404, 'not_found')
     return settled(store, action) as Action & { outside: OutsideRequest }
   }
 
   function result(request: IncomingMessage, response: ServerResponse, id: string) {
+    const code = ownCode(request, id)
+    if (code) return { state: code.until > Date.now() ? 'pending' : 'expired', scanned: false }
     const action = owned(request, id)
     const user = store.user(action.userId)
-    if (action.state !== 'approved' || !user) return { state: action.state }
+    if (action.state !== 'approved' || !user) return { state: action.state, ...(action.outside.scanned ? { scanned: true } : {}) }
     if (action.type === 'webSignIn') {
       if (action.outside.used) throw new HttpError(404, 'not_found')
       store.saveAction({ ...action, outside: { ...action.outside, used: true } })
@@ -182,18 +251,23 @@ export function webRoutes({ config, store, begin, readJson }: WebDeps) {
     return user
   }
 
-  function payment(body: Record<string, unknown>): Record<string, string> {
-    const payee = typeof body.payee === 'string' ? body.payee.replace(/\s/g, '') : ''
+  function amountOf(body: Record<string, unknown>): string {
     const amount = typeof body.amount === 'string' ? body.amount : ''
-    if (!/^\d{6,20}$/.test(payee) || !/^[1-9]\d{0,8}$/.test(amount)) throw new HttpError(400, 'invalid_details')
-    return { payee, amount }
+    if (!/^[1-9]\d{0,8}$/.test(amount)) throw new HttpError(400, 'invalid_details')
+    return amount
   }
 
-  return async (request: IncomingMessage, response: ServerResponse, pathname: string): Promise<unknown> => {
+  function payment(body: Record<string, unknown>): Record<string, string> {
+    const payee = typeof body.payee === 'string' ? body.payee.replace(/\s/g, '') : ''
+    if (!/^\d{6,20}$/.test(payee)) throw new HttpError(400, 'invalid_details')
+    return { payee, amount: amountOf(body) }
+  }
+
+  const route = async (request: IncomingMessage, response: ServerResponse, pathname: string): Promise<unknown> => {
     const is = (method: string, path: string) => request.method === method && pathname === path
 
     if (request.method === 'GET' && Object.hasOwn(FILES, pathname)) {
-      if ((pathname === '/bank' && !bankOn) || (pathname === '/staff' && !staffOn) || (pathname === '/atm' && !atmOn)) throw new HttpError(404, 'not_found')
+      if ((pathname === '/bank' && !bankOn) || (pathname === '/staff' && !staffOn) || (pathname === '/atm' && !atmOn) || (pathname === '/shop' && !shopOn)) throw new HttpError(404, 'not_found')
       const { type, body } = FILES[pathname]!
       response
         .writeHead(200, {
@@ -209,13 +283,17 @@ export function webRoutes({ config, store, begin, readJson }: WebDeps) {
     const [, id, cancel] = /^\/web\/requests\/([0-9a-f-]{36})(\/cancel)?$/.exec(pathname) ?? []
     if (id && !cancel && request.method === 'GET') return result(request, response, id)
     if (id && cancel && request.method === 'POST') {
+      if (ownCode(request, id)) {
+        codes.delete(id)
+        return { state: 'cancelled' }
+      }
       const action = owned(request, id)
       if (action.state === 'pending') store.saveAction({ ...action, state: 'cancelled' })
       return { state: store.action(id)!.state }
     }
 
     if (bankOn) {
-      if (is('POST', '/web/sign-in')) return ask(customer(await readJson(request)), 'webSignIn', {})
+      if (is('POST', '/web/sign-in')) return start(await readJson(request), 'webSignIn', {})
       if (is('GET', '/web/account')) {
         const user = account(request)
         const payments = store
@@ -253,10 +331,17 @@ export function webRoutes({ config, store, begin, readJson }: WebDeps) {
 
     if (atmOn && is('POST', '/atm/withdrawals')) {
       const body = await readJson(request)
-      const amount = Number(typeof body.amount === 'string' && /^\d{1,6}$/.test(body.amount) ? body.amount : NaN)
-      if (!(amount > 0 && amount <= ATM_LIMIT && amount % ATM_NOTE === 0)) throw new HttpError(400, 'invalid_details')
-      return ask(customer(body), 'cashWithdrawal', { amount: String(amount) })
+      const amount = amountOf(body)
+      if (Number(amount) > ATM_LIMIT || Number(amount) % ATM_NOTE !== 0) throw new HttpError(400, 'invalid_details')
+      return start(body, 'cashWithdrawal', { amount })
+    }
+
+    if (shopOn && is('POST', '/shop/payments')) {
+      const body = await readJson(request)
+      return start(body, 'transfer', { ...SHOP, amount: amountOf(body) })
     }
     return undefined
   }
+
+  return { route, scan }
 }

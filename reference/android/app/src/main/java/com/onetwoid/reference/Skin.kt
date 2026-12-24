@@ -30,6 +30,8 @@ data class AskSkin(
     /** The question on the approval screen, and where the request comes from: users decline what they did not start. */
     val question: String,
     val body: String,
+    /** The same for a request whose QR code the user scanned: they started it themselves. */
+    val scannedBody: String = body,
     val approved: String,
     val approvedBody: String,
     val declined: String,
@@ -52,6 +54,7 @@ object Skins {
             "webSignIn" to AskSkin(
                 question = "Sign in to the website?",
                 body = "Someone is signing in to internet banking with your customer ID. Approve only if that is you.",
+                scannedBody = "You scanned the code on our website. Approve only if that page is in front of you.",
                 approved = "You are signed in",
                 approvedBody = "Go on in your browser.",
                 declined = "Not signed in",
@@ -68,6 +71,7 @@ object Skins {
             "cashWithdrawal" to AskSkin(
                 question = "Withdraw cash?",
                 body = "Someone is at a cash machine with your customer ID. Approve only if that is you.",
+                scannedBody = "The cash machine pays out as soon as you approve.",
                 approved = "Withdrawal approved",
                 approvedBody = "Take your cash from the machine.",
                 declined = "Withdrawal not approved",
@@ -75,9 +79,10 @@ object Skins {
             ),
             "transfer" to AskSkin(
                 question = "Approve payment",
-                body = "Started on the website. Approve only if that was you.",
+                body = "Started on a website or in a shop. Approve only if that was you.",
+                scannedBody = "You scanned the shop's code.",
                 approved = "Payment approved",
-                approvedBody = "Your browser shows the result too.",
+                approvedBody = "The other screen shows the result too.",
                 declined = "Payment not approved",
                 declinedBody = "No money was sent. Your balance is unchanged.",
             ),

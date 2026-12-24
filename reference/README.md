@@ -40,19 +40,21 @@ app                         backend                          12iD
 
 No code is sent by SMS and nothing is typed: the phone proves it holds the card the bank issued, and reveals only what the request names.
 
-**3. Something outside the app asks, and the phone approves.** The bank's website (`/bank`: sign in, then a payment), a staff page (`/staff`: a call centre or a branch confirms who a customer is) and a pretend cash machine (`/atm`: cash without a bank card).
+**3. Something outside the app asks, and the phone approves.** The bank's website (`/bank`: sign in, then a payment), a staff page (`/staff`: a call centre or a branch confirms who a customer is) a pretend cash machine (`/atm`: cash without a bank card) and a pretend shop (`/shop`: pay at the till). Except on the staff page, the customer scans a QR code; typing the customer ID is the backup.
 
 ```
 page                        backend                          12iD
- │ POST /web/sign-in ───────▶│ POST /v1/proofs/request ──────▶│
- │◀── waiting ───────────────│                                │
+ │ POST /web/sign-in ───────▶│ a code, for the QR code         │
 app                          │                                │
- │ GET /actions/pending ────▶│ the request                    │
+ │ POST /actions/scan ──────▶│ POST /v1/proofs/request ──────▶│
+ │◀── what to ask ───────────│                                │
  │ expectMessages(), respondToProofRequest() ────────────────▶│
  │                           │◀─ webhook proof done, verified ─│
 page                         │                                │
  │ GET /web/requests/:id ───▶│ "approved": the page goes on    │
 ```
+
+With a typed customer ID the backend sends the proof request at once, and the app finds it with `GET /actions/pending`.
 
 ## Where to look
 
@@ -61,7 +63,7 @@ page                         │                                │
 | The calls to the 12iD API | `backend/src/platform.ts` |
 | Checking a webhook's signature, and what to do on each event | `backend/src/webhooks.ts` |
 | The routes an app needs from its backend | `backend/src/server.ts` |
-| Requests that start on a web page: the time limit, the page's token, the browser session | `backend/src/web.ts`, the pages in `backend/web/` |
+| Requests that start on a web page: the QR code, the time limit, the page's token, the browser session | `backend/src/web.ts`, the pages in `backend/web/` |
 | What a backend must remember | `backend/src/store.ts` |
 | Deleting a user's account (the app's "Delete my account", or a request by email) | `backend/src/account.ts`, `backend/src/delete-user.ts` |
 | The privacy policy and account-deletion pages an app store asks for | `backend/src/pages.ts` (`/privacy`, `/delete-account`) |
@@ -81,7 +83,8 @@ page                         │                                │
 - **Keep the app's session out of backups, like the wallet.** The wallet cannot be restored (its key is in the phone's Keystore), so anything that names it must not be restored either: here the session token and the installation id (`res/xml/backup_rules.xml`, `data_extraction_rules.xml`). Otherwise a reinstalled app comes back signed in, with an empty wallet.
 - **Deleting an account reaches 12id too.** `DELETE /v1/wallets/{id}` revokes the wallet and `POST /v1/connections/{id}/erase` erases the person's exchanges; then delete your own copies (`account.ts`). App stores require an in-app way and a web page.
 - **Trust `verified`, nothing else.** An action is approved only by a `proof.state_changed` event with `state: done` and `verified: true`.
-- **A request from outside needs more care than one the app started** (`web.ts`). Anyone can type someone else's customer ID, so one request is open at a time, it ends after 3 minutes, only the page that asked can read the result, and the phone says where the request comes from. The user must still decline what they did not start. Consider a number shown on both screens for your own app: it makes a stranger's request easier to spot.
+- **A QR code names a request, never a customer** (`web.ts`). It holds a random code that works once and for 3 minutes. The customer is whoever scans it with the signed-in app, and the app opens only its own backend's codes (`Backend.kt`).
+- **A request from outside needs more care than one the app started** (`web.ts`). Anyone can type someone else's customer ID or send them a picture of a QR code, so one request is open at a time, it ends after 3 minutes, only the page that asked can read the result, and the phone says where the request comes from. The user must still decline what they did not start. Consider a number shown on both screens for your own app: it makes a stranger's request easier to spot.
 - **Every wait ends.** A message may never arrive; the app gives up after a time and lets the user try again.
 
 ## With a face check

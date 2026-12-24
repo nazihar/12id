@@ -1,5 +1,5 @@
-/** The pretend cash machine: a customer ID and an amount here, the approval on the phone, then the cash. */
-import { $, call, NOT_APPROVED, onSubmit, show, showResult, waitForPhone } from './common.js'
+/** The pretend cash machine: an amount, then the code to scan (or a customer ID), the approval on the phone, the cash. */
+import { $, approveByCode, call, NOT_APPROVED, onSubmit, show, showResult, stopCode, waitForPhone } from './common.js'
 
 const AMOUNTS = ['1000', '2000', '5000', '10000', '15000', '20000']
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'Clear', '0', 'Delete']
@@ -8,55 +8,51 @@ const RESTART_SECONDS = 45
 
 const taka = (digits) => Number(digits).toLocaleString('en-IN')
 let restart
+let amount
 
 function start() {
   clearTimeout(restart)
+  stopCode()
   $('cash').classList.remove('paying')
   $('member-id').value = ''
   $('amount-error').hidden = true
   document.querySelector('#customer .error').hidden = true
-  show('customer')
-  $('member-id').focus()
+  show('amounts')
 }
 
-function finish(result) {
-  showResult({ ...result, onAgain: start })
+const waiting = () => ({
+  title: 'Approve on your phone',
+  text: `Withdraw BDT ${taka(amount)} in the bank's app.`,
+  note: 'Approve only if your phone shows this same amount.',
+})
+
+function finish({ state, faceChecked }) {
   restart = setTimeout(start, RESTART_SECONDS * 1000)
+  if (state !== 'approved') return showResult({ good: false, title: 'No cash paid out', text: NOT_APPROVED[state], again: 'Start again', onAgain: start })
+  $('cash').classList.add('paying')
+  showResult({
+    good: true,
+    title: 'Take your cash',
+    text: faceChecked ? 'Approved on your phone, with a face check.' : 'Approved on your phone.',
+    facts: [['Amount', `BDT ${taka(amount)}`]],
+    again: 'Finish',
+    onAgain: start,
+  })
 }
 
-/** The backend knows only now whether the customer ID is right: what is wrong with it is said beside it. */
-function refused(problem) {
-  const aboutCustomer = ['unknown_customer', 'no_card', 'photo_required'].includes(problem.code)
-  const error = aboutCustomer ? document.querySelector('#customer .error') : $('amount-error')
-  error.textContent = problem.message
-  error.hidden = false
-  show(aboutCustomer ? 'customer' : 'amounts')
-}
-
-async function withdraw(amount) {
+async function choose(chosen) {
+  amount = chosen
   $('amount-error').hidden = true
-  const tiles = [...$('tiles').children]
-  for (const tile of tiles) tile.disabled = true
+  $('scan-title').textContent = `Scan to withdraw BDT ${taka(amount)}`
+  $('qr').replaceChildren()
+  show('scan')
   try {
-    const request = await call('POST', '/atm/withdrawals', { memberId: $('member-id').value, amount })
-    const { state, faceChecked } = await waitForPhone(request, {
-      title: 'Approve on your phone',
-      text: `Withdraw BDT ${taka(amount)}. Open the bank's app to approve.`,
-      note: 'Approve only if your phone shows this same amount.',
-    })
-    if (state !== 'approved') return finish({ good: false, title: 'No cash paid out', text: NOT_APPROVED[state], again: 'Start again' })
-    $('cash').classList.add('paying')
-    finish({
-      good: true,
-      title: 'Take your cash',
-      text: faceChecked ? 'Approved on your phone, with a face check.' : 'Approved on your phone.',
-      facts: [['Amount', `BDT ${taka(amount)}`]],
-      again: 'Finish',
-    })
+    const answer = await approveByCode(() => call('POST', '/atm/withdrawals', { scan: true, amount: chosen }), waiting())
+    if (answer) finish(answer)
   } catch (problem) {
-    refused(problem)
-  } finally {
-    for (const tile of tiles) tile.disabled = false
+    $('amount-error').textContent = problem.message
+    $('amount-error').hidden = false
+    show('amounts')
   }
 }
 
@@ -77,10 +73,15 @@ function button(label, onClick, className = '') {
 }
 
 $('keys').append(...KEYS.map((key) => button(key, () => press(key), key.length > 1 ? 'word' : '')))
-$('tiles').append(...AMOUNTS.map((amount) => button(taka(amount), () => withdraw(amount))))
+$('tiles').append(...AMOUNTS.map((each) => button(taka(each), () => choose(each))))
 $('back').addEventListener('click', start)
+$('type-id').addEventListener('click', () => {
+  stopCode()
+  show('customer')
+  $('member-id').focus()
+})
 onSubmit(document.querySelector('#customer form'), async () => {
-  $('amount-error').hidden = true
-  show('amounts')
+  const request = await call('POST', '/atm/withdrawals', { memberId: $('member-id').value, amount })
+  finish(await waitForPhone(request, waiting()))
 })
 start()

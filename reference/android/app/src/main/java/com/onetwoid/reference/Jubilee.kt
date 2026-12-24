@@ -49,6 +49,7 @@ import androidx.compose.material.icons.outlined.Payments
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material.icons.outlined.PhotoCamera
+import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material.icons.outlined.Visibility
@@ -85,14 +86,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -198,6 +204,9 @@ private val recentPayees = listOf(
     Payee("Ayesha Rahman", "2050110067024"),
 )
 
+/** A recent recipient by name; a shop comes with its own (backend/src/web.ts). */
+private fun payeeName(details: Map<String, String>): String? = payeeFor(details["payee"])?.name ?: details["payeeName"]
+
 private fun payeeFor(account: String?): Payee? = account?.filter(Char::isDigit)?.let { digits -> recentPayees.firstOrNull { it.account == digits } }
 
 /** "2050 1100 4417 2". */
@@ -246,7 +255,7 @@ fun JubileeApp(viewModel: MainViewModel, skin: Skin) {
     val request = if (waiting != null) ui.request else null
 
     MaterialTheme(colorScheme = lightColorScheme(primary = Jb.accent, onPrimary = Color.White, background = Jb.page, surface = Color.White), typography = jakarta()) {
-        SystemBarIcons(lightIcons = ui.screen is Screen.SignIn && offer == null)
+        SystemBarIcons(lightIcons = (ui.screen is Screen.SignIn || ui.screen is Screen.Scan) && offer == null)
         Box(Modifier.fillMaxSize().background(Jb.page)) {
             when {
                 // The offer and the approval are the bank's questions: each has a whole screen, which only its buttons leave.
@@ -257,6 +266,7 @@ fun JubileeApp(viewModel: MainViewModel, skin: Skin) {
                     is Screen.Working -> Working(screen.message)
                     Screen.Photo -> PhotoStep(ui, viewModel::submitPhoto, onClose = viewModel::backHome)
                     Screen.Home -> Home(skin, ui, viewModel, notInDemo)
+                    Screen.Scan -> ScanStep(viewModel::scanned, onClose = viewModel::backHome)
                     Screen.ActionForm -> SendMoney(ui, viewModel::startAction, viewModel::backHome)
                     is Screen.ActionWaiting -> Waiting(screen, ui, viewModel::backHome)
                     is Screen.ActionDone -> TransferResult(skin, ui, screen, onDone = viewModel::backHome, onTryAgain = viewModel::openActionForm)
@@ -265,7 +275,7 @@ fun JubileeApp(viewModel: MainViewModel, skin: Skin) {
             SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 88.dp))
         }
         BackHandler(enabled = offer != null || request != null) {}
-        BackHandler(enabled = offer == null && request == null && (ui.screen is Screen.ActionForm || ui.screen is Screen.ActionDone || ui.screen is Screen.Photo), onBack = viewModel::backHome)
+        BackHandler(enabled = offer == null && request == null && (ui.screen is Screen.ActionForm || ui.screen is Screen.ActionDone || ui.screen is Screen.Photo || ui.screen is Screen.Scan), onBack = viewModel::backHome)
     }
 }
 
@@ -724,7 +734,7 @@ private fun Home(skin: Skin, ui: Ui, viewModel: MainViewModel, notInDemo: () -> 
                 else -> ProfileTab(skin, ui, viewModel, onVerify = onVerify)
             }
         }
-        BottomNav(tab, onHome = { tab = 0 }, onProfile = { tab = 3 }, notInDemo)
+        BottomNav(tab, onHome = { tab = 0 }, onProfile = { tab = 3 }, onScan = needsCard(viewModel::openScanner), notInDemo)
     }
 
     if (verifySheet) {
@@ -952,12 +962,23 @@ private fun ProfileTab(skin: Skin, ui: Ui, viewModel: MainViewModel, onVerify: (
 }
 
 @Composable
-private fun BottomNav(tab: Int, onHome: () -> Unit, onProfile: () -> Unit, notInDemo: () -> Unit) {
+private fun BottomNav(tab: Int, onHome: () -> Unit, onProfile: () -> Unit, onScan: () -> Unit, notInDemo: () -> Unit) {
     Column(Modifier.fillMaxWidth().background(Color.White)) {
         HorizontalDivider(color = Jb.line)
         Row(Modifier.fillMaxWidth().navigationBarsPadding().height(72.dp).padding(horizontal = 8.dp)) {
             NavItem("Home", Icons.Outlined.Home, tab == 0, onHome)
             NavItem("Payments", Icons.Outlined.SwapHoriz, false, notInDemo)
+            Column(
+                Modifier.weight(1f).fillMaxHeight().clickable(onClick = onScan),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Box(Modifier.size(44.dp).clip(CircleShape).background(Jb.accent), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Outlined.QrCodeScanner, null, tint = Color.White, modifier = Modifier.size(24.dp))
+                }
+                Spacer(Modifier.height(2.dp))
+                Text("Scan", color = Jb.accent, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            }
             NavItem("Accounts", Icons.Outlined.CreditCard, false, notInDemo)
             NavItem("Profile", Icons.Outlined.Person, tab == 3, onProfile)
         }
@@ -977,6 +998,51 @@ private fun RowScope.NavItem(label: String, icon: ImageVector, selected: Boolean
         }
         Spacer(Modifier.height(4.dp))
         Text(label, color = color, fontSize = 11.5.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1)
+    }
+}
+
+// ---- Scan ----
+
+/** The camera over the whole screen, with a frame to hold the code in and a way out. */
+@Composable
+private fun ScanStep(onCode: (String) -> Boolean, onClose: () -> Unit) {
+    var notOurs by remember { mutableStateOf(false) }
+    var problem by remember { mutableStateOf<String?>(null) }
+    if (notOurs) LaunchedEffect(Unit) {
+        delay(3_000)
+        notOurs = false
+    }
+    ScanScreen(
+        message = problem ?: if (notOurs) "This is not a $BANK code." else null,
+        onClose = onClose,
+        camera = { QrScanner(onText = { text -> onCode(text).also { opened -> if (!opened) notOurs = true } }, onProblem = { problem = it }) },
+    )
+}
+
+@Composable
+private fun ScanScreen(message: String?, onClose: () -> Unit, camera: @Composable () -> Unit) {
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        camera()
+        // Darker around the frame. The camera reads the whole picture: the frame only shows where to point.
+        Canvas(Modifier.fillMaxSize()) {
+            val side = size.width * 0.72f
+            val corner = CornerRadius(28.dp.toPx())
+            val at = Offset((size.width - side) / 2, (size.height - side) * 0.42f)
+            val frame = Path().apply { addRoundRect(RoundRect(Rect(at, Size(side, side)), corner)) }
+            clipPath(frame, ClipOp.Difference) { drawRect(Color.Black.copy(alpha = 0.55f)) }
+            drawRoundRect(Color.White, at, Size(side, side), corner, style = Stroke(3.dp.toPx()))
+        }
+        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                RoundButton(Icons.Outlined.Close, "Close", onClose)
+                Text("Scan a code", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.weight(1f).padding(end = 44.dp))
+            }
+            Spacer(Modifier.weight(1f))
+            if (message != null) ErrorNote(message)
+            Spacer(Modifier.height(16.dp))
+            Text("Point the camera at the code on our website, on a cash machine or in a shop.", color = Color.White, fontSize = 15.sp, lineHeight = 22.sp, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(24.dp))
+        }
     }
 }
 
@@ -1134,7 +1200,7 @@ private fun transferRows(details: Map<String, String>, user: Backend.User? = nul
     val account = details["payee"].orEmpty()
     return listOfNotNull(
         details["amount"]?.let { "Amount" to "BDT ${grouped(it)}" },
-        payeeFor(account)?.let { "To" to it.name },
+        payeeName(details)?.let { "To" to it },
         if (account.isEmpty()) null else "To account" to spaced(account),
         user?.let { "From" to "Savings account · •••• ${lastFour(it.memberId)}" },
     )
@@ -1153,7 +1219,7 @@ private fun AskHeading(ask: Backend.Ask, wording: AskSkin) {
             Icon(icon, null, tint = Jb.navy, modifier = Modifier.size(28.dp))
         }
         Text(wording.question, color = Jb.ink, fontSize = 24.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.2).sp, lineHeight = 30.sp, textAlign = TextAlign.Center)
-        Text(wording.body, color = Jb.body, fontSize = 15.sp, lineHeight = 22.sp, textAlign = TextAlign.Center)
+        Text(if (ask.scanned) wording.scannedBody else wording.body, color = Jb.body, fontSize = 15.sp, lineHeight = 22.sp, textAlign = TextAlign.Center)
         ask.details["amount"]?.let { BigAmount(it) }
     }
 }
@@ -1172,7 +1238,7 @@ private fun Approve(skin: Skin, details: Map<String, String>, ask: Backend.Ask?,
     val wording = ask?.let { skin.asks[it.type] }
     val faceCheck = request.biometric?.status == BiometricStatus.Pending
     val account = details["payee"].orEmpty()
-    val payee = payeeFor(account)
+    val payee = payeeName(details)
     PageWithButtons(
         body = {
             Box(Modifier.fillMaxWidth().height(44.dp), contentAlignment = Alignment.Center) {
@@ -1182,7 +1248,7 @@ private fun Approve(skin: Skin, details: Map<String, String>, ask: Backend.Ask?,
             else Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Box(Modifier.padding(bottom = 8.dp)) {
                     if (payee != null) {
-                        Avatar(initials(payee.name), size = 64.dp, fontSize = 20.sp)
+                        Avatar(initials(payee), size = 64.dp, fontSize = 20.sp)
                     } else {
                         Box(Modifier.size(64.dp).clip(CircleShape).background(Jb.avatar), contentAlignment = Alignment.Center) {
                             Icon(Icons.Outlined.AccountBalance, null, tint = Jb.navy, modifier = Modifier.size(28.dp))
@@ -1198,10 +1264,10 @@ private fun Approve(skin: Skin, details: Map<String, String>, ask: Backend.Ask?,
                 Text("You are sending", color = Jb.muted, fontSize = 13.sp)
                 BigAmount(details["amount"].orEmpty())
                 Text(
-                    if (payee != null) "to ${payee.name}" else "to account ${spaced(account)}",
+                    if (payee != null) "to $payee" else "to account ${spaced(account)}",
                     color = Jb.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
                 )
-                if (wording != null) Text(wording.body, color = Jb.body, fontSize = 14.sp, lineHeight = 20.sp, textAlign = TextAlign.Center)
+                if (wording != null) Text(if (ask.scanned) wording.scannedBody else wording.body, color = Jb.body, fontSize = 14.sp, lineHeight = 20.sp, textAlign = TextAlign.Center)
             }
             if (account.isNotEmpty()) Facts(listOf("To account" to spaced(account), "From" to "Savings account · •••• ${lastFour(ui.user?.memberId)}"))
             if (faceCheck) FaceNote(request.biometric?.attemptsRemaining, "$BANK first checks it is you")
@@ -1216,7 +1282,7 @@ private fun Approve(skin: Skin, details: Map<String, String>, ask: Backend.Ask?,
 
 @Composable
 private fun TransferResult(skin: Skin, ui: Ui, screen: Screen.ActionDone, onDone: () -> Unit, onTryAgain: () -> Unit) {
-    val payee = payeeFor(screen.details["payee"])
+    val payee = payeeName(screen.details)
     val wording = screen.ask?.let { skin.asks[it.type] }
     val amount = screen.details["amount"]?.let { "BDT ${grouped(it)}" }
     PageWithButtons(
@@ -1233,7 +1299,7 @@ private fun TransferResult(skin: Skin, ui: Ui, screen: Screen.ActionDone, onDone
                 Spacer(Modifier.height(8.dp))
                 Text(
                     if (wording != null) { if (screen.approved) wording.approvedBody else wording.declinedBody }
-                    else if (screen.approved) "${amount ?: "Your money"} is on its way to ${payee?.name ?: "account ${spaced(screen.details["payee"].orEmpty())}"}."
+                    else if (screen.approved) "${amount ?: "Your money"} is on its way to ${payee ?: "account ${spaced(screen.details["payee"].orEmpty())}"}."
                     else "No money was sent. Your balance is unchanged.",
                     color = Jb.body, fontSize = 15.sp, lineHeight = 22.sp, textAlign = TextAlign.Center,
                 )

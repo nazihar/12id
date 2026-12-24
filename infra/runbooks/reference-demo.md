@@ -43,7 +43,7 @@ REFERENCE_ACCESS_CODE=<the access code> node smoke/reference-credo.ts
 
 Each run leaves one user, wallet and connection in the tenant.
 
-## The website, the staff page and the cash machine
+## The website, the staff page, the cash machine and the shop
 
 `/bank` (sign-in and payments), `/staff` (customer check) and `/atm` (cash without a bank card) stay off until their templates are set. Once per tenant:
 
@@ -58,6 +58,8 @@ Each run leaves one user, wallet and connection in the tenant.
    "cashWithdrawal": { "proofTemplateId": "…", "faceCheckParams": ["amount"] }
    ```
 3. Run step 2's command again: it must end with "fits this catalogue". Then `docker compose up -d --force-recreate`.
+
+`/shop` needs nothing of its own: a payment there is a `transfer`.
 
 Do this after the new backend code is on the VM; the old code ignores the extra actions but has no pages.
 
@@ -139,12 +141,15 @@ Each release: tag `reference-app-vN` on `master` (N = the next whole number) and
 1. Phone: open `https://demo.12id.naziharitsolution.com/app`, install, sign in with any name and the access code. The card arrives in about 10 seconds.
 2. Second screen: the console, signed in as the tenant's owner, on **Exchanges**. Each step on the phone appears there.
 3. "Send money" on the phone, approve; the console shows the proof as verified with what was disclosed.
-4. **Website sign-in:** on the laptop open `https://demo.12id.naziharitsolution.com/bank` and type the customer ID (the app's Profile shows it). With the app open, the request appears within a few seconds; approve. The laptop opens the account.
+4. **Website sign-in:** on the laptop open `https://demo.12id.naziharitsolution.com/bank` and scan its code with **Scan** in the app (Demo app 18 or newer); approve. The laptop opens the account.
 5. **Large payment:** on that page, "New payment", BDT 50,000. The phone shows the amount and the name, checks the face, and the laptop shows "Payment approved".
 6. **Call centre or branch:** `https://demo.12id.naziharitsolution.com/staff` with the staff ID shown on the page (`STAFF-1001`). Type the customer ID, ask with or without a face check. The page turns green with the customer's name once they approve.
-7. **Cash without a bank card** (Demo app 17 or newer): `https://demo.12id.naziharitsolution.com/atm`. Type the customer ID, choose 10,000. The phone shows the amount and checks the face; the page pays out. Under 5,000 there is no face check.
-8. **The bank stops a card:** console → Exchanges → **Proof exchanges** → the customer's newest request → **Customer activity** → their credential → **Suspend credential** (never Revoke: it is final). The lists show no name or customer ID, so make a request first and keep this page open. The next approval fails, on the phone and on the pages. **Reinstate** brings it back.
-9. To start clean for the next client: "Delete my account" (Profile) on the phone; it also deletes that demo user and photo on the backend.
+7. **Cash without a bank card** `https://demo.12id.naziharitsolution.com/atm`. Choose 10,000 and scan the code. The phone shows the amount and checks the face; the page pays out. Under 5,000 there is no face check.
+8. **Pay in a shop:** `https://demo.12id.naziharitsolution.com/shop`. Type an amount, scan the code, approve; the till shows "Paid". From 5,000 the phone checks the face.
+9. **The bank stops a card:** console → Exchanges → **Proof exchanges** → the customer's newest request → **Customer activity** → their credential → **Suspend credential** (never Revoke: it is final). The lists show no name or customer ID, so make a request first and keep this page open. The next approval fails, on the phone and on the pages. **Reinstate** brings it back.
+10. To start clean for the next client: "Delete my account" (Profile) on the phone; it also deletes that demo user and photo on the backend.
+
+If the camera does not work, 4, 7 and 8 also take the customer ID (the app's Profile shows it); the request then comes to the open app within a few seconds.
 
 ## When something is wrong
 
