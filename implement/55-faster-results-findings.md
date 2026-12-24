@@ -2,9 +2,16 @@
 
 Evidence for `54-faster-results.md`. Everything here ran on 2026-12-24.
 
-**State:** changes 1 to 4 are merged (PR 26) and on staging as `0.15.1-rc.1`. Load test passed. Approvals on a real phone are not done yet, and nothing is released.
+**State:** changes 1 to 4 are merged (PR 26) and on staging as `0.15.1-rc.1`. The load test and the approvals on a real phone passed. The final version is not released yet.
 
-**Result:** a finished proof reaches the bank's backend 0.16 s after it is written, before 3.1 s (medians). No result was lost.
+**Result**, from the proof's arrival to the bank's backend being told (medians, the owner's phone):
+
+| | Before | After | Goal |
+|---|---|---|---|
+| Without a face check | 3.2 s | **0.14 s** | under 0.5 s |
+| With a face check | 5.1 s | **0.19 s** | under 1 s |
+
+No result was lost in any run.
 
 ## S1: load test of today's version
 Staging, version 0.15.0-rc.1, 10:36 to 10:46 UTC, from the Mac. 5 test wallets: 1 minute idle, 3 minutes of cards, 4 minutes of proofs without a face check, 2 at a time. Options: `--holders 5 --pickup v1 --poll 2000 --idle 60 --duration 180 --proofs 240 --parallel 2 --label before-54`.
@@ -120,6 +127,19 @@ A real wallet with many cards of one kind could also become slow this way. To be
 ### Three timeouts in run 2
 3 of 314 proofs timed out, all requested in the first half second. The errors (code 3) are in the test wallets' log; agent-service and platform-api logged none. Perhaps the five test wallets, which share one folder, read the same revocation file while it was being written. Not confirmed.
 
-## Not tested yet
-- Real approvals on a phone, with and without a face check. The 5.1 s of a face-check proof was measured before the change; there is no number for it after.
+## S4: approvals on a real phone
+The owner's phone, the demo bank, staging `0.15.1-rc.1`. Times in ms, from the databases.
+
+| | Without a face check (3) | With a face check (2) |
+|---|---|---|
+| Proof received to its "done" webhook delivered | 138, 135, 196 | 191, 184 |
+| Of which: proof received to done | 48, 41, 23 | 58, 51 |
+| Request sent to proof received | 4820, 4164, 5513 | 17295, 17789 |
+
+- All 17 webhooks were delivered on the first attempt. agent-service and platform-api logged no warning or error.
+- The face check had passed about 1.4 s before the proof arrived, so the platform had nothing to wait for.
+- **Few samples:** 5 approvals after the change, 36 before it. The difference is far larger than the spread, but the exact medians are rough.
+- What is left is before the proof arrives: opening the request, reading it, the face check (about 11 s) and the phone's own work.
+
+## Not tested
 - A new agent-service with an old platform-api. An old platform-api does not send `waitMs`, and the feed then answers at once as before.
