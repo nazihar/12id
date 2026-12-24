@@ -34,9 +34,10 @@ class Backend(context: Context, private val baseUrl: String) {
 
     /**
      * A request that started outside the app, on the bank's website or at its staff (backend/src/web.ts), and
-     * waits for this user. [ageSeconds] is how long ago it was made.
+     * waits for this user. [ageSeconds] is how long ago it was made;
+     * [scanned] when this user scanned its QR code, rather than somebody typing their customer ID.
      */
-    data class Ask(val id: String, val type: String, val details: Map<String, String>, val ageSeconds: Long)
+    data class Ask(val id: String, val type: String, val details: Map<String, String>, val ageSeconds: Long, val scanned: Boolean = false)
     data class ActionResult(val id: String, val state: String, val disclosed: Map<String, String>)
 
     /** Created once per installation and sent to the backend, which creates one 12id wallet for it. */
@@ -81,9 +82,17 @@ class Backend(context: Context, private val baseUrl: String) {
     }
 
     /** What waits for this user now, or null. Asked while the app is open (Jubilee.kt); a real app gets a push instead. */
-    suspend fun pendingAsk(): Ask? = get("/actions/pending").optJSONObject("action")?.let { json ->
+    suspend fun pendingAsk(): Ask? = get("/actions/pending").optJSONObject("action")?.let(::ask)
+
+    /** The code in a scanned QR code, or null when it is not one of this backend's: only those are ever opened. */
+    fun codeIn(scanned: String): String? = scanned.removePrefix("$baseUrl/q#").takeIf { it != scanned && it.isNotEmpty() }
+
+    /** Tells the backend that this user scanned a page's code. It sends the proof request, and answers what to ask. */
+    suspend fun scan(code: String): Ask = ask(post("/actions/scan", JSONObject().put("code", code)).getJSONObject("action"))
+
+    private fun ask(json: JSONObject): Ask {
         val details = json.getJSONObject("details")
-        Ask(json.getString("id"), json.getString("type"), details.keys().asSequence().associateWith(details::getString), json.getLong("ageSeconds"))
+        return Ask(json.getString("id"), json.getString("type"), details.keys().asSequence().associateWith(details::getString), json.getLong("ageSeconds"), json.optBoolean("scanned"))
     }
 
     /** The user gave up on an action. An approval that still arrives then counts for nothing. */

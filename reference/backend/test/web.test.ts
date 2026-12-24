@@ -249,6 +249,8 @@ test('a page is off until its template is set', async () => {
   assert.equal(await page(base, '/bank'), 200)
   assert.equal(await page(base, '/staff'), 200)
   assert.equal(await page(base, '/atm'), 200)
+  assert.equal(await page(base, '/shop'), 200)
+  assert.equal(await page(base, '/q'), 200)
   assert.equal(await page(base, '/web/common.js'), 200)
   const noTemplates = await start({ ...config, tenant: { ...config.tenant, actions: { transfer: config.tenant.actions.transfer! } } })
   try {
@@ -298,4 +300,69 @@ test('cash machine: the customer ID and the amount, no session; the amount decid
     assert.equal((await call('POST', '/atm/withdrawals', { memberId: user.memberId, amount })).json.error, 'invalid_details', String(amount))
   }
   assert.equal((await call('POST', '/atm/withdrawals', { memberId: '123', amount: '500' })).json.error, 'unknown_customer')
+})
+
+const scan = (code: unknown, user?: { token: string }) => call('POST', '/actions/scan', { code }, user)
+
+test('a QR code: whoever scans it is the customer, once, and the page follows the same request', async () => {
+  const user = await customer('Annie Easley')
+  const page = (await call('POST', '/web/sign-in', { scan: true })).json as { id: string; token: string; code: string }
+  const path = `/web/requests/${page.id}`
+  const before = proofs.length
+  assert.deepEqual((await call('GET', path, undefined, page)).json, { state: 'pending', scanned: false })
+  assert.equal((await call('GET', path)).status, 404)
+  assert.equal(proofs.length, before) // Nobody is asked before the scan.
+
+  assert.equal((await scan(page.code)).status, 401)
+  assert.equal((await scan('guess', user)).json.error, 'unknown_code')
+  assert.equal((await scan(undefined, user)).json.error, 'unknown_code')
+  assert.equal((await scan(page.code, await customer('No card', false))).json.error, 'no_card')
+  const { action } = (await scan(page.code, user)).json
+  assert.deepEqual({ id: action.id, type: action.type, scanned: action.scanned, state: action.state }, { id: page.id, type: 'webSignIn', scanned: true, state: 'pending' })
+  assert.deepEqual(proofs.at(-1), { connectionId: `connection-${user.id}`, templateId: 'template-sign-in', externalId: page.id })
+  assert.equal((await scan(page.code, await customer('Second phone'))).json.error, 'unknown_code')
+  assert.deepEqual((await call('GET', path, undefined, page)).json, { state: 'pending', scanned: true })
+
+  await answer(page.id, user.memberId)
+  const done = await call('GET', path, undefined, page)
+  assert.equal(done.json.state, 'approved')
+  assert.equal((await call('GET', '/web/account', undefined, { cookie: cookieOf(done.setCookie) })).json.name, 'Annie Easley')
+})
+
+test('a QR code that was cancelled or ran out does nothing; a scan replaces what waited on that phone', async (t) => {
+  const user = await customer('Mary Jackson')
+  const withdraw = async () => (await call('POST', '/atm/withdrawals', { scan: true, amount: '10000' })).json as { id: string; token: string; code: string }
+  const cancelled = await withdraw()
+  assert.equal((await call('POST', `/web/requests/${cancelled.id}/cancel`, {})).status, 404)
+  assert.equal((await call('POST', `/web/requests/${cancelled.id}/cancel`, {}, cancelled)).json.state, 'cancelled')
+  assert.equal((await scan(cancelled.code, user)).json.error, 'unknown_code')
+
+  const late = await withdraw()
+  const now = Date.now()
+  t.mock.method(Date, 'now', () => now + 181_000)
+  assert.equal((await call('GET', `/web/requests/${late.id}`, undefined, late)).json.state, 'expired')
+  assert.equal((await scan(late.code, user)).json.error, 'unknown_code')
+  t.mock.restoreAll()
+
+  const typed = (await call('POST', '/web/sign-in', { memberId: user.memberId })).json
+  const cash = await withdraw()
+  const { action } = (await scan(cash.code, user)).json
+  assert.equal(store.action(typed.id)?.state, 'cancelled')
+  assert.deepEqual(action.details, { amount: '10000' })
+  assert.deepEqual(proofs.at(-1).biometric, { params: { amount: 10000 } })
+  await webhook('proof.state_changed', { state: 'abandoned', externalId: cash.id })
+  assert.equal((await call('GET', `/web/requests/${cash.id}`, undefined, cash)).json.state, 'declined')
+})
+
+test('shop: scanned or with a customer ID, a transfer to the shop, which the amount decides', async () => {
+  const user = await customer('Dorothy Vaughan')
+  const sale = (await call('POST', '/shop/payments', { scan: true, amount: '1250' })).json as { id: string; token: string; code: string }
+  const { action } = (await scan(sale.code, user)).json
+  assert.deepEqual({ type: action.type, details: action.details }, { type: 'transfer', details: { payee: '2050770021349', payeeName: 'Nodi Books', amount: '1250' } })
+  assert.deepEqual(proofs.at(-1), { connectionId: `connection-${user.id}`, templateId: 'template-transfer', externalId: sale.id, biometric: { params: { amount: 1250 } } })
+  await answer(sale.id, user.memberId)
+  assert.equal((await call('GET', `/web/requests/${sale.id}`, undefined, sale)).json.state, 'approved')
+
+  assert.equal((await call('POST', '/shop/payments', { memberId: user.memberId, amount: '6000' })).status, 200)
+  for (const amount of ['0', '-5', '1.5', '', undefined]) assert.equal((await call('POST', '/shop/payments', { scan: true, amount })).json.error, 'invalid_details')
 })

@@ -24,7 +24,7 @@ import { HttpError, sameSecret, sha256 } from './http.ts'
 import { deletionPage, privacyPage } from './pages.ts'
 import { type Platform, PlatformError } from './platform.ts'
 import type { Action, OutsideRequest, Store, User } from './store.ts'
-import { openRequest, settled, WEB_ONLY, webRoutes } from './web.ts'
+import { createWeb, openRequest, settled, WEB_ONLY } from './web.ts'
 import { faceReference, handleEvent, offerCredential, verifySignature, type WebhookEvent } from './webhooks.ts'
 
 export interface AppDeps {
@@ -140,7 +140,7 @@ export function createApp(deps: AppDeps): Server {
   }
 
   /** Sends the proof request for an action: one the app started, or one from a web page (`outside`, web.ts). */
-  async function begin(user: User, type: string, details: Record<string, string>, outside?: OutsideRequest): Promise<Action> {
+  async function begin(user: User, type: string, details: Record<string, string>, outside?: OutsideRequest, id: string = randomUUID()): Promise<Action> {
     const template = Object.hasOwn(tenant.actions, type) ? tenant.actions[type] : undefined
     if (!template) throw new HttpError(400, 'unknown_action')
     if (!user.connectionId) throw new HttpError(409, 'not_enrolled')
@@ -154,7 +154,7 @@ export function createApp(deps: AppDeps): Server {
     }
     const biometric = { ...faceReference(store, user).biometric, ...(template.faceCheckParams?.length ? { params } : {}) }
 
-    const action = store.saveAction({ id: randomUUID(), userId: user.id, type, details, state: 'pending', proofId: null, disclosed: null, createdAt: new Date().toISOString(), ...(outside ? { outside } : {}) })
+    const action = store.saveAction({ id, userId: user.id, type, details, state: 'pending', proofId: null, disclosed: null, createdAt: new Date().toISOString(), ...(outside ? { outside } : {}) })
     try {
       const proof = await platform.requestProof({ connectionId: user.connectionId, templateId: template.proofTemplateId, externalId: action.id, ...(Object.keys(biometric).length > 0 ? { biometric } : {}) }, `action:${action.id}`)
       return store.saveAction({ ...store.action(action.id)!, proofId: proof.id })
@@ -180,7 +180,7 @@ export function createApp(deps: AppDeps): Server {
     return user
   }
 
-  const web = webRoutes({ config, store, begin, readJson })
+  const web = createWeb({ config, store, begin, readJson })
 
   async function route(request: IncomingMessage, response: ServerResponse): Promise<unknown> {
     const { pathname } = new URL(request.url ?? '/', 'http://localhost')
@@ -213,7 +213,11 @@ export function createApp(deps: AppDeps): Server {
     if (is('GET', '/actions/pending')) {
       const open = openRequest(store, authenticated(request))
       // Demo app 16 needs `code`, a number it showed, and finds no request without it; app 17 ignores it.
-      return { action: open ? { ...publicAction(open), code: '', ageSeconds: Math.round((Date.now() - Date.parse(open.createdAt)) / 1_000) } : null }
+      return { action: open ? { ...publicAsk(open), code: '' } : null }
+    }
+    if (is('POST', '/actions/scan')) {
+      const user = authenticated(request)
+      return { action: publicAsk(await web.scan(user, await readJson(request))) }
     }
     if (is('POST', '/actions')) return startAction(authenticated(request), await readJson(request))
     const [, actionId, cancel] = /^\/actions\/([0-9a-f-]{36})(\/cancel)?$/.exec(pathname) ?? []
@@ -224,7 +228,7 @@ export function createApp(deps: AppDeps): Server {
       const now = settled(store, action)
       return publicAction(cancel && now.state === 'pending' ? store.saveAction({ ...now, state: 'cancelled' }) : now)
     }
-    const answer = await web(request, response, pathname)
+    const answer = await web.route(request, response, pathname)
     if (answer === null) return undefined
     if (answer !== undefined) return answer
     throw new HttpError(404, 'not_found')
@@ -245,6 +249,9 @@ export function createApp(deps: AppDeps): Server {
 }
 
 const publicAction = (action: Action) => ({ id: action.id, type: action.type, details: action.details, state: action.state, disclosed: action.disclosed })
+
+/** A request from a web page, for the phone that must ask its user. */
+const publicAsk = (action: Action) => ({ ...publicAction(action), scanned: action.outside?.scanned === true, ageSeconds: Math.round((Date.now() - Date.parse(action.createdAt)) / 1_000) })
 
 function send(response: ServerResponse, status: number, body: unknown) {
   if (response.headersSent) return

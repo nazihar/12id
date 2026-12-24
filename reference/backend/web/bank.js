@@ -1,5 +1,5 @@
 /** The bank's website: sign in with the phone, see the account, start a payment that the phone approves. */
-import { $, call, NOT_APPROVED, onSubmit, show, showResult, waitForPhone } from './common.js'
+import { $, approveByCode, call, NOT_APPROVED, onSubmit, show, showResult, stopCode, waitForPhone } from './common.js'
 
 /** The demo's fixed figures, the same as in the app (Jubilee.kt). */
 const PAYEES = [['Karim Ahmed', '2050110044172'], ['Nasrin Sultana', '2050110088236'], ['Tanvir Islam', '2050110031509'], ['Ayesha Rahman', '2050110067024']]
@@ -29,23 +29,39 @@ async function openAccount() {
   } catch (problem) {
     if (problem.status !== 401) throw problem
     $('sign-out').hidden = true
-    return show('sign-in')
+    return signIn()
   }
   $('hello').textContent = `Assalamu Alaikum, ${account.name}`
   $('account-number').textContent = `Savings account •••• ${account.memberId.slice(-4)}`
-  $('transactions').replaceChildren(...[...account.payments.map((p) => [p.payee ? nameOf(p.payee) : 'Cash machine', `${p.payee ? 'Transfer' : 'Withdrawal'} · approved on your phone`, `− ${taka(p.amount)}`]), ...TRANSACTIONS].map(transaction))
+  $('transactions').replaceChildren(...[...account.payments.map((p) => [p.payeeName ?? (p.payee ? nameOf(p.payee) : 'Cash machine'), `${p.payeeName ? 'Shop' : p.payee ? 'Transfer' : 'Withdrawal'} · approved on your phone`, `− ${taka(p.amount)}`]), ...TRANSACTIONS].map(transaction))
   $('sign-out').hidden = false
   show('account')
 }
 
+const WAITING = { title: 'Approve on your phone', text: "Open the bank's app. It asks whether you are signing in." }
+
+function signedIn({ state }) {
+  if (state === 'approved') return openAccount()
+  showResult({ good: false, title: 'Not signed in', text: NOT_APPROVED[state], again: 'Try again', onAgain: signIn })
+}
+
+/** The code is there at once; the customer ID beside it takes over when it is sent. */
+async function signIn() {
+  show('sign-in')
+  const error = document.querySelector('#sign-in .error')
+  try {
+    const answer = await approveByCode(() => call('POST', '/web/sign-in', { scan: true }), WAITING)
+    if (answer) await signedIn(answer)
+  } catch (problem) {
+    error.textContent = problem.message
+    error.hidden = false
+  }
+}
+
 onSubmit(document.querySelector('#sign-in form'), async () => {
   const request = await call('POST', '/web/sign-in', { memberId: $('member-id').value })
-  const { state } = await waitForPhone(request, {
-    title: 'Approve on your phone',
-    text: "Open the bank's app. It asks whether you are signing in.",
-  })
-  if (state === 'approved') return openAccount()
-  showResult({ good: false, title: 'Not signed in', text: NOT_APPROVED[state], again: 'Try again', onAgain: () => show('sign-in') })
+  stopCode()
+  await signedIn(await waitForPhone(request, WAITING))
 })
 
 onSubmit($('payment'), async () => {

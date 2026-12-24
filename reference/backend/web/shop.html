@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Nodi Books: till</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/web/style.css">
+<script type="module" src="/web/shop.js"></script>
+</head>
+<body>
+<header><div>
+  <strong>Nodi Books</strong>
+  <span class="where">Till</span>
+</div></header>
+<main aria-live="polite">
+  <section id="till" class="panel narrow">
+    <form class="stack">
+      <div class="tight"><h1>New sale</h1><p>The customer scans a code and pays from their bank's app.</p></div>
+      <div><label for="amount">Amount (BDT)</label><input type="text" id="amount" inputmode="numeric" autocomplete="off" value="1,250" required></div>
+      <p class="error" role="alert" hidden></p>
+      <button>Show the code</button>
+      <p class="muted">From BDT 5,000 the customer's phone also checks their face.</p>
+    </form>
+  </section>
+  <section id="scan" class="panel ways" hidden>
+    <div class="stack">
+      <div class="tight"><h1 id="scan-title"></h1><p>Pay Nodi Books: in the bank's app, tap Scan and point the camera at this code.</p></div>
+      <div class="scan">
+        <div class="qr" id="qr"></div>
+        <button type="button" class="quiet" id="new-code" hidden>Show a new code</button>
+      </div>
+    </div>
+    <form class="stack">
+      <div class="tight"><h2>Can't scan?</h2><p>Type the customer ID, and the request comes to the customer's phone.</p></div>
+      <div><label for="member-id">Customer ID</label><input type="text" id="member-id" inputmode="numeric" autocomplete="off" placeholder="8 digits" required></div>
+      <p class="error" role="alert" hidden></p>
+      <button class="quiet">Continue</button>
+      <button type="button" class="quiet" id="back">Back</button>
+    </form>
+  </section>
+  <section id="waiting" class="panel narrow stack waiting" hidden>
+    <div class="tight"><h1 id="waiting-title"></h1><p id="waiting-text"></p></div>
+    <svg class="phone" viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M10.5 18.5h3"/></svg>
+    <p class="muted" id="waiting-note"></p>
+    <div class="bar"><i id="bar"></i></div>
+    <button class="quiet" id="cancel">Cancel</button>
+  </section>
+  <section id="result" class="panel narrow stack waiting" hidden>
+    <div class="mark" id="mark"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="mark-path"/></svg></div>
+    <div class="tight"><h1 id="result-title"></h1><p id="result-text"></p></div>
+    <dl id="facts" hidden></dl>
+    <button id="again"></button>
+  </section>
+</main>
+<footer>A pretend shop for the 12iD demo. Nothing is sold and no real money moves. <a href="/privacy">Privacy</a></footer>
+</body>
+</html>

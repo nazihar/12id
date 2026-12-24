@@ -55,7 +55,7 @@ The privacy page gets a line about website sign-ins and staff checks, because it
 
 **The message:** no password and no code by SMS, so nothing to steal.
 
-**Member ID, not a QR code:** the app has no scanner. A QR code would add a camera screen or a link into the app, and shows nothing more about 12iD.
+**Since Demo app 18** the website shows a QR code to scan; typing the member ID is the backup. See [52](52-qr-codes.md).
 
 ### 2. Call centre or branch
 1. On the staff page, type the member ID the caller gives and choose "Confirm" or "Confirm with a face check".
@@ -101,4 +101,4 @@ Plan [46](https://github.com/nazihar/12id/blob/claude/project-thread-8m3zuu/impl
 ## Not in this plan
 - **Push**, so that the phone rings while the app is closed. It needs a Firebase project, a push service in the app and in the backend, and a paid Apple account for iPhones. The demo works without it, so it can follow if clients ask.
 - **Another organisation accepting the bank's card.** A proof template can only name the organisation's own cards today, so this is a platform change.
-- A QR code, real accounts or balances, and other banks' looks.
+- Real accounts or balances, and other banks' looks.

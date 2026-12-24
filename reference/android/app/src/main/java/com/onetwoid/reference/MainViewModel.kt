@@ -29,6 +29,9 @@ sealed interface Screen {
     data object Home : Screen
     data object ActionForm : Screen
 
+    /** The camera, for the QR code of a page outside the app. */
+    data object Scan : Screen
+
     /** [ask] is set when the request started outside the app; null for one the user started here. */
     data class ActionWaiting(val details: Map<String, String>, val message: String, val ask: Backend.Ask? = null) : Screen
     data class ActionDone(val approved: Boolean, val details: Map<String, String>, val shared: Map<String, String>, val ask: Backend.Ask? = null) : Screen
@@ -51,7 +54,7 @@ data class Ui(
  *  - sign-in → connect → the organisation offers a credential → the user accepts it;
  *  - an action → the organisation asks for a proof → the user approves → the backend allows the action.
  * A third way in is [checkForAsk]: the same approval, for a request that started on the bank's website or at its
- * staff. Where the organisation requires it, a face check comes before the accept and before the approval.
+ * staff, or whose QR code the user scans ([scanned]). Where the organisation requires it, a face check comes before the accept and before the approval.
  */
 class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val app = application as ReferenceApp
@@ -141,6 +144,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun openActionForm() = show(Screen.ActionForm)
 
+    fun openScanner() = _ui.update { it.copy(screen = Screen.Scan, error = null) }
+
+    /** The scanner read a QR code. False when it is not one of ours: the scanner says so and goes on. */
+    fun scanned(text: String): Boolean {
+        val code = backend.codeIn(text) ?: return false
+        task("Could not open the code") {
+            show(Screen.Working("Opening the request…"))
+            val ask = backend.scan(code)
+            if (ask.type !in skin.asks) {
+                actionId = ask.id
+                giveUpAction()
+                return@task fail("Update the app to use this code.")
+            }
+            open(ask)
+        }
+        return true
+    }
+
     fun backHome() {
         waiting?.cancel()
         if (_ui.value.screen is Screen.ActionWaiting) giveUpAction()
@@ -171,20 +192,27 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (ask == null || ask.id == lastAsk || ask.type !in skin.asks) return
         // The user may have moved on while the backend was answering.
         if (_ui.value.busy || (_ui.value.screen !is Screen.Home && _ui.value.screen !is Screen.ActionDone)) return
+        waitingFor(ask)
+        task("Could not open the request") { open(ask) }
+    }
+
+    private fun waitingFor(ask: Backend.Ask) {
         lastAsk = ask.id
         actionId = ask.id
         approvalInDoubt = false
-        val screen = Screen.ActionWaiting(ask.details, "Opening the request…", ask)
-        _ui.update { it.copy(screen = screen, request = null, error = null) }
-        task("Could not open the request") {
-            // Requests from before this one were cancelled or ran out of time; they count for nothing.
-            val made = System.currentTimeMillis() / 1_000 - ask.ageSeconds
-            for (old in wallet.pendingRequests().filter { it.receivedAtEpochSeconds < made - 2 }) runCatching { wallet.decline(old) }
-            wallet.expect()
-            refresh()
-            giveUpAfter(45, "The request did not arrive. Try again.")
-            viewModelScope.launch { followAsk(ask) }
-        }
+        _ui.update { it.copy(screen = Screen.ActionWaiting(ask.details, "Opening the request…", ask), request = null, error = null) }
+    }
+
+    /** Waits for the proof request that belongs to [ask]; the approval screen follows when it arrives. */
+    private suspend fun open(ask: Backend.Ask) {
+        waitingFor(ask)
+        // Requests from before this one were cancelled or ran out of time; they count for nothing.
+        val made = System.currentTimeMillis() / 1_000 - ask.ageSeconds
+        for (old in wallet.pendingRequests().filter { it.receivedAtEpochSeconds < made - 2 }) runCatching { wallet.decline(old) }
+        wallet.expect()
+        refresh()
+        giveUpAfter(45, "The request did not arrive. Try again.")
+        viewModelScope.launch { followAsk(ask) }
     }
 
     /** Closes the question when the other side cancels it or its time is over. */
@@ -422,9 +450,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 Log.w(TAG, failure, e)
                 when (e.code) {
                     "wrong_access_code" -> _ui.update { it.copy(error = "That access code is not right.") }
-                    // The backend no longer knows this session (or this installation): start over.
+                    "unknown_code" -> fail("This code was used already or has run out. Scan a new one.")
                     // The organisation requires a face check for this and has no photo of the user yet.
                     "photo_required" -> show(Screen.Photo)
+                    // The backend no longer knows this session (or this installation): start over.
                     "not_signed_in" -> {
                         backend.forget()
                         _ui.value = Ui(error = "Please sign in again.")

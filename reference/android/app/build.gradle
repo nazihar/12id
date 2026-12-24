@@ -95,4 +95,11 @@ dependencies {
     implementation 'androidx.core:core-ktx:1.17.0'
     implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2'
     implementation 'com.squareup.okhttp3:okhttp:4.12.0'
+
+    // The scanner (Scanner.kt). CameraX is in the app already, for the face check: the same version. ZXing reads
+    // the code on the phone; ML Kit does it too, but adds megabytes and reports usage to Google.
+    implementation 'androidx.camera:camera-camera2:1.4.2'
+    implementation 'androidx.camera:camera-lifecycle:1.4.2'
+    implementation 'androidx.camera:camera-view:1.4.2'
+    implementation 'com.google.zxing:core:3.5.3'
 }

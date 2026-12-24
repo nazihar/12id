@@ -74,7 +74,7 @@ person's name or face is shown, and leave out the camera screen. Most phones tod
 
 **App access instructions** (name: "Demo access"):
 
-> Sign in with any name. The access code is shown under the code field on the sign-in screen; tap it to fill it in. At the first sign-in the app asks for a photo of your face (it uses the phone's camera app), then a short face check with the front camera; the card arrives after it. "Send money" with an amount under 5000 is approved without the camera; 5000 or more asks for the face check again. Profile → Delete my account removes everything. No real money is involved.
+> Sign in with any name. The access code is shown under the code field on the sign-in screen; tap it to fill it in. At the first sign-in the app asks for a photo of your face (it uses the phone's camera app), then a short face check with the front camera; the card arrives after it. "Send money" with an amount under 5000 is approved without the camera; 5000 or more asks for the face check again. "Scan" reads the QR code of the demo's own web pages with the back camera (for example https://demo.12id.naziharitsolution.com/shop); no picture is kept or sent. Profile → Delete my account removes everything. No real money is involved.
 
 **Content rating questionnaire:** email `licence@nazihargroup.com`; category **All other app types**. Answer **No** to: violence, sexuality, language, controlled substances, gambling, user-generated content or user-to-user interaction, sharing the user's location, purchases of digital goods, unrestricted web access. (The app shows the user's own name and a photo they take of themselves; nothing is shared with other users.)
 

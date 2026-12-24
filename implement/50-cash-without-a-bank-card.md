@@ -9,6 +9,8 @@
 
 **The message:** no bank card and no PIN, so nothing to skim, copy or watch over a shoulder.
 
+Since Demo app 18 the machine asks for the amount first and shows a QR code; the customer ID is the backup. See [52](52-qr-codes.md).
+
 Under 5,000 there is no face check, like the payments. The machine offers 1,000 to 20,000.
 
 ## What gets built
