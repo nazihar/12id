@@ -1,6 +1,6 @@
 # Demo scenarios that start outside the app: plan
 
-**Status:** approved by the owner 2026-12-23 ("you can include it and start building"), with the two-digit number and without push for now. O2 to O4 are built and tested in the cloud. The pages are on staging (O5). Open: the rehearsal (O1), and the phone test and release (O6). Evidence: [`49-demo-outside-the-app-findings.md`](49-demo-outside-the-app-findings.md).
+**Status:** done. Approved by the owner 2026-12-23 ("you can include it and start building"), with the two-digit number and without push for now. Live on staging and in Demo app 16; the owner ran all four scenarios on their phone on 2026-12-23 and 24. Evidence: [`49-demo-outside-the-app-findings.md`](49-demo-outside-the-app-findings.md).
 
 ## Goal
 Today both flows of the 12iD Demo app start on the phone. These four start somewhere else, and the phone only approves:
@@ -81,7 +81,7 @@ The face-check choice is a rule in the console ("require a face check when `face
 - If the demo bank requires approvals, Reinstate waits for a second person. Check that in the rehearsal.
 - After 1 to 3 are built it is stronger: the website sign-in and the staff check fail too.
 
-This works in our phone test with the SDK's sample app, but it has not been recorded with the Demo app. So it is rehearsed before a client sees it.
+Rehearsed with Demo app 16 on 2026-12-24.
 
 ## Steps
 
