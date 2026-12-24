@@ -16,6 +16,11 @@ h2 { font-size: 1.05rem; margin: 0; }
 p { margin: 0; color: var(--body); }
 .muted { color: var(--muted); font-size: .9rem; }
 
+/* The way back to the demo's home page, the same on every page. It stays on the screen and is no part of the bank or the shop. */
+.demos { position: sticky; top: 0; z-index: 1; background: #fff; border-bottom: 1px solid var(--line); }
+.demos a { display: block; width: fit-content; padding: .7rem 1.5rem; color: var(--accent); font-weight: 600; font-size: .95rem; text-decoration: none; }
+.demos a:hover { text-decoration: underline; }
+
 header { background: var(--navy); color: #fff; }
 header > div { min-height: 4.5rem; max-width: 68rem; margin: 0 auto; padding: 1rem 1.5rem; display: flex; align-items: center; gap: .75rem; }
 header strong { font-weight: 700; }

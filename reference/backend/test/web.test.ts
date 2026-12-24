@@ -256,6 +256,8 @@ test('a page is off until its template is set', async () => {
   const links = [...home.matchAll(/(?:href|src)="(\/[^"]*)"/g)].map(([, link]) => link!).filter((link) => link !== '/app')
   for (const path of ['/bank', '/staff', '/atm', '/shop']) assert.ok(links.includes(path), path)
   for (const link of links) assert.equal(await page(base, link), 200, link)
+  // And every page of a scenario leads back.
+  for (const path of ['/bank', '/staff', '/atm', '/shop', '/q']) assert.match(await (await fetch(`${base}${path}`)).text(), /<nav class="demos"><a href="\/">/, path)
   assert.equal(await page(base, '/web/common.js'), 200)
   const noTemplates = await start({ ...config, tenant: { ...config.tenant, actions: { transfer: config.tenant.actions.transfer! } } })
   try {

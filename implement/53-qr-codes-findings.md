@@ -10,3 +10,9 @@ Plan: [`52-qr-codes.md`](52-qr-codes.md).
 - **Size:** the release app is 47.16 MB; app 17 is 47.11 MB.
 
 **Not checked:** a real camera, the camera permission, and the steps after a scan against a real wallet. That is Q4.
+
+## Q2 to Q4: live and on the phone (2026-12-24)
+- **Staging:** the demo backend was updated from GitHub; every page answers.
+- **App 18:** installed over app 17 on the owner's phone. The sign-in and the card were kept, and Scan opens the camera.
+- **The scans:** the owner tested them on their phone and reported "all tested. ok". That is their word: the single scans were not looked up in staging's records, and they did not say whether a code that is not ours was among them.
+- **From the test:** the way back to the home page was hard to find, because the link was in small print at the bottom. It is now a bar at the top of every page.
