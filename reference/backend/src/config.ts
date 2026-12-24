@@ -27,7 +27,7 @@ export interface Tenant {
    * "Require a face check when…", e.g. amount ≥ 5000), the names of the action's details that its rule
    * is decided from. They are sent as numbers with every request; 12id holds the rule and decides.
    *
-   * `webSignIn` and `staffCheck` start on the web pages (web.ts), not in the app. A page whose action is
+   * `webSignIn`, `staffCheck` and `cashWithdrawal` start on the web pages (web.ts), not in the app. A page whose action is
    * not listed is off.
    */
   actions: Record<string, { proofTemplateId: string; faceCheckParams?: string[] }>

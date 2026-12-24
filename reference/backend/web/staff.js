@@ -26,7 +26,6 @@ onSubmit(document.querySelector('#check form'), async () => {
     answer = await waitForPhone(request, {
       title: 'Waiting for the customer',
       text: "Ask them to open the bank's app.",
-      note: 'Read this number to the customer. Their phone shows the same one.',
     })
   } catch (problem) {
     if (problem.status === 401) ready(false)

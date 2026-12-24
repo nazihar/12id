@@ -40,14 +40,14 @@ app                         backend                          12iD
 
 No code is sent by SMS and nothing is typed: the phone proves it holds the card the bank issued, and reveals only what the request names.
 
-**3. Something outside the app asks, and the phone approves.** The bank's website (`/bank`: sign in, then a payment) and a staff page (`/staff`: a call centre or a branch confirms who a customer is).
+**3. Something outside the app asks, and the phone approves.** The bank's website (`/bank`: sign in, then a payment), a staff page (`/staff`: a call centre or a branch confirms who a customer is) and a pretend cash machine (`/atm`: cash without a bank card).
 
 ```
 page                        backend                          12iD
  │ POST /web/sign-in ───────▶│ POST /v1/proofs/request ──────▶│
- │◀── a two-digit number ────│                                │
+ │◀── waiting ───────────────│                                │
 app                          │                                │
- │ GET /actions/pending ────▶│ the request, the same number   │
+ │ GET /actions/pending ────▶│ the request                    │
  │ expectMessages(), respondToProofRequest() ────────────────▶│
  │                           │◀─ webhook proof done, verified ─│
 page                         │                                │
@@ -61,7 +61,7 @@ page                         │                                │
 | The calls to the 12iD API | `backend/src/platform.ts` |
 | Checking a webhook's signature, and what to do on each event | `backend/src/webhooks.ts` |
 | The routes an app needs from its backend | `backend/src/server.ts` |
-| Requests that start on a web page: the time limit, the number, the browser session | `backend/src/web.ts`, the pages in `backend/web/` |
+| Requests that start on a web page: the time limit, the page's token, the browser session | `backend/src/web.ts`, the pages in `backend/web/` |
 | What a backend must remember | `backend/src/store.ts` |
 | Deleting a user's account (the app's "Delete my account", or a request by email) | `backend/src/account.ts`, `backend/src/delete-user.ts` |
 | The privacy policy and account-deletion pages an app store asks for | `backend/src/pages.ts` (`/privacy`, `/delete-account`) |
@@ -81,7 +81,7 @@ page                         │                                │
 - **Keep the app's session out of backups, like the wallet.** The wallet cannot be restored (its key is in the phone's Keystore), so anything that names it must not be restored either: here the session token and the installation id (`res/xml/backup_rules.xml`, `data_extraction_rules.xml`). Otherwise a reinstalled app comes back signed in, with an empty wallet.
 - **Deleting an account reaches 12id too.** `DELETE /v1/wallets/{id}` revokes the wallet and `POST /v1/connections/{id}/erase` erases the person's exchanges; then delete your own copies (`account.ts`). App stores require an in-app way and a web page.
 - **Trust `verified`, nothing else.** An action is approved only by a `proof.state_changed` event with `state: done` and `verified: true`.
-- **A request from outside needs more care than one the app started** (`web.ts`). Anyone can type someone else's customer ID, so both screens show the same two-digit number, one request is open at a time, it ends after 3 minutes, and only the page that asked can read the result. The number lowers the risk of approving a stranger's request; it does not remove it, because a caller can read a number out.
+- **A request from outside needs more care than one the app started** (`web.ts`). Anyone can type someone else's customer ID, so one request is open at a time, it ends after 3 minutes, only the page that asked can read the result, and the phone says where the request comes from. The user must still decline what they did not start. Consider a number shown on both screens for your own app: it makes a stranger's request easier to spot.
 - **Every wait ends.** A message may never arrive; the app gives up after a time and lets the user try again.
 
 ## With a face check
@@ -123,7 +123,7 @@ Replace these with your own:
 
 - **Sign-in.** `POST /session` takes a name and a shared access code. Yours authenticates a real user.
 - **The photo on file.** Where face checks are on, the app takes a photo at the first sign-in (`POST /photo`). You already hold one from your own customer onboarding.
-- **The website and the staff page.** They stand for your own channels. The staff page opens with a demo staff ID that it shows itself; your staff sign in as themselves. An unknown customer ID gets an honest error here; a real bank gives the same answer for every number, so that nobody can try them out.
+- **The website, the staff page and the cash machine.** They stand for your own channels. The staff page opens with a demo staff ID that it shows itself; your staff sign in as themselves. An unknown customer ID gets an honest error here; a real bank gives the same answer for every number, so that nobody can try them out.
 - **The store.** One JSON file. Yours is your database.
 - **Push.** While the app is on the screen it asks this backend every 3 seconds whether a request from the website or the staff waits (`checkForAsk` in `MainViewModel.kt`); a closed app finds it when it is opened. Yours should make the phone ring: your backend sends a push when it receives `wallet.sync_requested`, and the app calls the SDK's `sync()` (the SDK guide has the code).
 
@@ -137,7 +137,7 @@ Replace these with your own:
 2. **Catalogue → Credential definitions → Publish** for that schema.
 3. **Proof templates → New.** One group that uses the schema; disclose `memberId`; add the predicate `level >= 1`. The template's name is what the user's phone shows.
 4. **API keys → Create.** Copy the key; it is shown once.
-   - For the web pages, two more, each disclosing `memberId` and with `level >= 1`: "Sign in to the website" and "Confirm it is you". For the staff's face-check choice, give the second one the rule "Require a face check when `faceCheck` ≥ 1" (button on the template).
+   - For the web pages, three more, each disclosing `memberId` and with `level >= 1`: "Sign in to the website", "Confirm it is you" and "Withdraw cash". For the staff's face-check choice, give the second one the rule "Require a face check when `faceCheck` ≥ 1" (button on the template).
 5. **Webhooks → Set endpoint** to `https://<your backend>/webhooks/12id`. Copy the secret; it is shown once.
 
 ### 2. The backend
@@ -165,10 +165,11 @@ It listens on `127.0.0.1:3700`. Put your HTTPS reverse proxy in front: the app a
 
 - `photoOnFile`: `true` when the organisation uses face checks (see "With a face check").
 - `actions.<name>.faceCheckParams` (optional): the details a conditional face-check rule is decided from, e.g. `["amount"]` (see "Only for some requests").
-- `actions.webSignIn` and `actions.staffCheck` (optional) switch on `/bank` and `/staff`. Without them the pages answer 404.
+- `actions.webSignIn`, `actions.staffCheck` and `actions.cashWithdrawal` (optional) switch on `/bank`, `/staff` and `/atm`. Without them the pages answer 404.
   ```json
   "webSignIn": { "proofTemplateId": "…" },
-  "staffCheck": { "proofTemplateId": "…", "faceCheckParams": ["faceCheck"] }
+  "staffCheck": { "proofTemplateId": "…", "faceCheckParams": ["faceCheck"] },
+  "cashWithdrawal": { "proofTemplateId": "…", "faceCheckParams": ["amount"] }
   ```
 - One attribute per schema attribute, except `expiresOn`, which is computed from `validDays`.
 - `{name}` and `{memberId}` come from the signed-in user; anything else is issued as written. A real backend takes every value from its own records.

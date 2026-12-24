@@ -33,7 +33,7 @@ async function openAccount() {
   }
   $('hello').textContent = `Assalamu Alaikum, ${account.name}`
   $('account-number').textContent = `Savings account •••• ${account.memberId.slice(-4)}`
-  $('transactions').replaceChildren(...[...account.payments.map((p) => [nameOf(p.payee), 'Transfer · approved on your phone', `− ${taka(p.amount)}`]), ...TRANSACTIONS].map(transaction))
+  $('transactions').replaceChildren(...[...account.payments.map((p) => [p.payee ? nameOf(p.payee) : 'Cash machine', `${p.payee ? 'Transfer' : 'Withdrawal'} · approved on your phone`, `− ${taka(p.amount)}`]), ...TRANSACTIONS].map(transaction))
   $('sign-out').hidden = false
   show('account')
 }
@@ -43,7 +43,6 @@ onSubmit(document.querySelector('#sign-in form'), async () => {
   const { state } = await waitForPhone(request, {
     title: 'Approve on your phone',
     text: "Open the bank's app. It asks whether you are signing in.",
-    note: 'Approve only if your phone shows this same number.',
   })
   if (state === 'approved') return openAccount()
   showResult({ good: false, title: 'Not signed in', text: NOT_APPROVED[state], again: 'Try again', onAgain: () => show('sign-in') })
@@ -62,7 +61,7 @@ onSubmit($('payment'), async () => {
   const { state, faceChecked } = await waitForPhone(request, {
     title: 'Approve the payment on your phone',
     text: `BDT ${taka(amount)} to ${nameOf(payee)}`,
-    note: 'Approve only if your phone shows this same number, amount and name.',
+    note: 'Approve only if your phone shows this same amount and name.',
   })
   if (state === 'approved') {
     return showResult({ good: true, title: 'Payment approved', text: faceChecked ? 'Approved on your phone, with a face check.' : 'Approved on your phone.', facts, again: 'Back to my account', onAgain: openAccount })

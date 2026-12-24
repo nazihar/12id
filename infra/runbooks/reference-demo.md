@@ -43,17 +43,19 @@ REFERENCE_ACCESS_CODE=<the access code> node smoke/reference-credo.ts
 
 Each run leaves one user, wallet and connection in the tenant.
 
-## The website and the staff page
+## The website, the staff page and the cash machine
 
-`/bank` (sign-in and payments) and `/staff` (customer check) stay off until their templates are set. Once per tenant:
+`/bank` (sign-in and payments), `/staff` (customer check) and `/atm` (cash without a bank card) stay off until their templates are set. Once per tenant:
 
-1. In the console, as the tenant's owner, **Proof templates → New**, twice. Both use the customer card, disclose `memberId` and require `level >= 1`:
+1. In the console, as the tenant's owner, **Proof templates → New**, three times. All use the customer card, disclose `memberId` and require `level >= 1`:
    - "Sign in to the website": no face check;
-   - "Confirm it is you": the face-check button, "Require a face check when…", `faceCheck` ≥ 1.
+   - "Confirm it is you": the face-check button, "Require a face check when…", `faceCheck` ≥ 1;
+   - "Withdraw cash": the same button, `amount` ≥ 5000.
 2. On the VM, in `/opt/12id-reference/backend`: `docker compose run --rm backend node src/tenant-info.ts` prints the new ids. Add them to `actions` in `tenant.json`:
    ```json
    "webSignIn": { "proofTemplateId": "…" },
-   "staffCheck": { "proofTemplateId": "…", "faceCheckParams": ["faceCheck"] }
+   "staffCheck": { "proofTemplateId": "…", "faceCheckParams": ["faceCheck"] },
+   "cashWithdrawal": { "proofTemplateId": "…", "faceCheckParams": ["amount"] }
    ```
 3. Run step 2's command again: it must end with "fits this catalogue". Then `docker compose up -d --force-recreate`.
 
@@ -137,17 +139,18 @@ Each release: tag `reference-app-vN` on `master` (N = the next whole number) and
 1. Phone: open `https://demo.12id.naziharitsolution.com/app`, install, sign in with any name and the access code. The card arrives in about 10 seconds.
 2. Second screen: the console, signed in as the tenant's owner, on **Exchanges**. Each step on the phone appears there.
 3. "Send money" on the phone, approve; the console shows the proof as verified with what was disclosed.
-4. **Website sign-in:** on the laptop open `https://demo.12id.naziharitsolution.com/bank` and type the customer ID (the app's Profile shows it). With the app open, the request appears within a few seconds; compare the number and approve. The laptop opens the account.
+4. **Website sign-in:** on the laptop open `https://demo.12id.naziharitsolution.com/bank` and type the customer ID (the app's Profile shows it). With the app open, the request appears within a few seconds; approve. The laptop opens the account.
 5. **Large payment:** on that page, "New payment", BDT 50,000. The phone shows the amount and the name, checks the face, and the laptop shows "Payment approved".
-6. **Call centre or branch:** `https://demo.12id.naziharitsolution.com/staff` with the staff ID shown on the page (`STAFF-1001`). Type the customer ID, ask with or without a face check, read the number out. The page turns green with the customer's name once they approve.
-7. **The bank stops a card:** console → Exchanges → **Proof exchanges** → the customer's newest request → **Customer activity** → their credential → **Suspend credential** (never Revoke: it is final). The lists show no name or customer ID, so make a request first and keep this page open. The next approval fails, on the phone and on the pages. **Reinstate** brings it back.
-8. To start clean for the next client: "Delete my account" (Profile) on the phone; it also deletes that demo user and photo on the backend.
+6. **Call centre or branch:** `https://demo.12id.naziharitsolution.com/staff` with the staff ID shown on the page (`STAFF-1001`). Type the customer ID, ask with or without a face check. The page turns green with the customer's name once they approve.
+7. **Cash without a bank card** (Demo app 17 or newer): `https://demo.12id.naziharitsolution.com/atm`. Type the customer ID, choose 10,000. The phone shows the amount and checks the face; the page pays out. Under 5,000 there is no face check.
+8. **The bank stops a card:** console → Exchanges → **Proof exchanges** → the customer's newest request → **Customer activity** → their credential → **Suspend credential** (never Revoke: it is final). The lists show no name or customer ID, so make a request first and keep this page open. The next approval fails, on the phone and on the pages. **Reinstate** brings it back.
+9. To start clean for the next client: "Delete my account" (Profile) on the phone; it also deletes that demo user and photo on the backend.
 
 ## When something is wrong
 
 | Symptom | Look at |
 |---|---|
-| `/bank` or `/staff` answers 404 | its action is not in `tenant.json` |
+| `/bank`, `/staff` or `/atm` answers 404 | its action is not in `tenant.json` |
 | The page waits and the phone shows nothing | the app must be open, signed in, on Home or a result screen, and version 16 or later |
 | "Another request is waiting on this phone" | answer or cancel it in the app; one the app started and never finished clears after 10 minutes |
 | "Confirmed without a face check" on the staff page | the template lacks the rule `faceCheck` ≥ 1 |

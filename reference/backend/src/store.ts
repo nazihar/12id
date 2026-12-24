@@ -45,8 +45,6 @@ export interface Action {
 }
 
 export interface OutsideRequest {
-  /** Two digits, shown on the page and on the phone, so that the user can tell their own request from a stranger's. */
-  code: string
   /** An approval after this moment counts for nothing. */
   expiresAt: string
   /** Only the page that started the request holds the token that reads its result. */

@@ -49,9 +49,9 @@ header button.quiet:hover { background: #ffffff1f; }
 
 .error { background: var(--error-bg); color: var(--error); border-radius: 14px; padding: .75rem 1rem; font-size: .92rem; }
 
-/* "Approve on your phone": the number is what the customer compares. */
+/* "Approve on your phone" */
 .waiting { text-align: center; justify-items: center; }
-.number { font-size: 5rem; line-height: 1; font-weight: 700; letter-spacing: .06em; padding: 1.5rem 2.5rem 1.5rem 2.8rem; border-radius: 20px; background: var(--tint); color: var(--navy); font-variant-numeric: tabular-nums; }
+.phone { width: 7rem; height: 7rem; padding: 1.6rem; border-radius: 50%; background: var(--tint); fill: none; stroke: var(--navy); stroke-width: 1.6; stroke-linecap: round; }
 .bar { width: 100%; height: 6px; border-radius: 99px; background: var(--line); overflow: hidden; }
 .bar i { display: block; height: 100%; width: 100%; background: var(--accent); transform-origin: left; }
 

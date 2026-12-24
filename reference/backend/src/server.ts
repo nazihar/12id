@@ -212,7 +212,8 @@ export function createApp(deps: AppDeps): Server {
     if (is('POST', '/enrol')) return enrol(authenticated(request))
     if (is('GET', '/actions/pending')) {
       const open = openRequest(store, authenticated(request))
-      return { action: open ? { ...publicAction(open), code: open.outside!.code, ageSeconds: Math.round((Date.now() - Date.parse(open.createdAt)) / 1_000) } : null }
+      // Demo app 16 needs `code`, a number it showed, and finds no request without it; app 17 ignores it.
+      return { action: open ? { ...publicAction(open), code: '', ageSeconds: Math.round((Date.now() - Date.parse(open.createdAt)) / 1_000) } : null }
     }
     if (is('POST', '/actions')) return startAction(authenticated(request), await readJson(request))
     const [, actionId, cancel] = /^\/actions\/([0-9a-f-]{36})(\/cancel)?$/.exec(pathname) ?? []

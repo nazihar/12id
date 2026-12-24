@@ -34,9 +34,9 @@ class Backend(context: Context, private val baseUrl: String) {
 
     /**
      * A request that started outside the app, on the bank's website or at its staff (backend/src/web.ts), and
-     * waits for this user. [code] is shown there too; [ageSeconds] is how long ago it was made.
+     * waits for this user. [ageSeconds] is how long ago it was made.
      */
-    data class Ask(val id: String, val type: String, val details: Map<String, String>, val code: String, val ageSeconds: Long)
+    data class Ask(val id: String, val type: String, val details: Map<String, String>, val ageSeconds: Long)
     data class ActionResult(val id: String, val state: String, val disclosed: Map<String, String>)
 
     /** Created once per installation and sent to the backend, which creates one 12id wallet for it. */
@@ -83,7 +83,7 @@ class Backend(context: Context, private val baseUrl: String) {
     /** What waits for this user now, or null. Asked while the app is open (Jubilee.kt); a real app gets a push instead. */
     suspend fun pendingAsk(): Ask? = get("/actions/pending").optJSONObject("action")?.let { json ->
         val details = json.getJSONObject("details")
-        Ask(json.getString("id"), json.getString("type"), details.keys().asSequence().associateWith(details::getString), json.getString("code"), json.getLong("ageSeconds"))
+        Ask(json.getString("id"), json.getString("type"), details.keys().asSequence().associateWith(details::getString), json.getLong("ageSeconds"))
     }
 
     /** The user gave up on an action. An approval that still arrives then counts for nothing. */

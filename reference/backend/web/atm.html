@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Jubilee Islami: cash machine</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/web/style.css">
+<link rel="stylesheet" href="/web/atm.css">
+<script type="module" src="/web/atm.js"></script>
+</head>
+<body>
+<div class="machine">
+  <div class="sign">
+    <svg class="star" viewBox="0 0 26 26" fill="none" stroke="#fff" stroke-width="1.6" aria-hidden="true"><rect x="5" y="5" width="16" height="16"/><rect x="5" y="5" width="16" height="16" transform="rotate(45 13 13)"/></svg>
+    <strong>Jubilee Islami Digital Bank</strong>
+    <span>Cash machine</span>
+  </div>
+  <main aria-live="polite">
+    <section id="customer">
+      <form class="split">
+        <div class="stack">
+          <div class="tight"><h1>Cash without a bank card</h1><p>Type your customer ID. You approve on your phone, so there is no card and no PIN.</p></div>
+          <div><label for="member-id">Customer ID</label><input type="text" id="member-id" inputmode="numeric" autocomplete="off" placeholder="8 digits" maxlength="8" required></div>
+          <p class="error" role="alert" hidden></p>
+          <button>Continue</button>
+          <p class="muted">Your customer ID is in the app, under Profile.</p>
+        </div>
+        <div class="keys" id="keys"></div>
+      </form>
+    </section>
+    <section id="amounts" hidden>
+      <div class="stack">
+        <div class="tight"><h1>How much would you like?</h1><p>From BDT 5,000 your phone also checks your face.</p></div>
+        <div class="tiles" id="tiles"></div>
+        <p class="error" role="alert" id="amount-error" hidden></p>
+        <button type="button" class="quiet" id="back">Back</button>
+      </div>
+    </section>
+    <section id="waiting" class="stack waiting" hidden>
+      <div class="tight"><h1 id="waiting-title"></h1><p id="waiting-text"></p></div>
+      <svg class="phone" viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M10.5 18.5h3"/></svg>
+      <p class="muted" id="waiting-note"></p>
+      <div class="bar"><i id="bar"></i></div>
+      <button class="quiet" id="cancel">Cancel</button>
+    </section>
+    <section id="result" class="stack waiting" hidden>
+      <div class="mark" id="mark"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="mark-path"/></svg></div>
+      <div class="tight"><h1 id="result-title"></h1><p id="result-text"></p></div>
+      <dl id="facts" hidden></dl>
+      <button id="again"></button>
+    </section>
+  </main>
+  <div class="cash" id="cash" aria-hidden="true">
+    <span>Cash</span>
+    <div class="slot"></div>
+    <div class="tray"><i></i><i></i><i></i></div>
+  </div>
+</div>
+<footer>A pretend cash machine for the 12iD demo, of a made-up bank. No real cash or accounts. <a href="/privacy">Privacy</a></footer>
+</body>
+</html>

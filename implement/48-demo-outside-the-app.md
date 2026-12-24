@@ -1,6 +1,6 @@
 # Demo scenarios that start outside the app: plan
 
-**Status:** done. Approved by the owner 2026-12-23 ("you can include it and start building"), with the two-digit number and without push for now. Live on staging and in Demo app 16; the owner ran all four scenarios on their phone on 2026-12-23 and 24. Evidence: [`49-demo-outside-the-app-findings.md`](49-demo-outside-the-app-findings.md).
+**Status:** done. Approved by the owner 2026-12-23 ("you can include it and start building"), without push for now. Live on staging and in Demo app 16; the owner ran all four scenarios on their phone on 2026-12-23 and 24. Evidence: [`49-demo-outside-the-app-findings.md`](49-demo-outside-the-app-findings.md).
 
 ## Goal
 Today both flows of the 12iD Demo app start on the phone. These four start somewhere else, and the phone only approves:
@@ -18,8 +18,8 @@ Today both flows of the 12iD Demo app start on the phone. These four start somew
 They are one mechanism with three screens on top:
 
 1. The web page asks the demo backend, which asks 12iD for a proof on the customer's existing connection. The app's transfers already work this way.
-2. The page shows "Approve on your phone" and a two-digit number.
-3. The phone shows what is asked, and the same number. The customer approves or declines.
+2. The page shows "Approve on your phone".
+3. The phone shows what is asked. The customer approves or declines.
 4. 12iD checks the proof and tells the backend. The page asks the backend every 2 seconds and moves on.
 
 **The app does not need to be opened at the right moment.** While Home is on the screen, the app asks our own backend every 3 seconds whether something waits. If the app was closed, it finds the request when it is opened. The phone does not ring: that needs push (see "Not in this plan").
@@ -42,7 +42,7 @@ The privacy page gets a line about website sign-ins and staff checks, because it
 - **One open request per customer, for 3 minutes.** A second one is refused while the first is open, or while the customer is approving something they started in the app. An approval that comes after the 3 minutes counts for nothing.
 - **The answer belongs to one request.** Only the browser that asked can read the result, through a secret it was given. The member ID in the proof must be the one that was asked for.
 - **Each request type has one place it can start.** The app cannot start a website sign-in or a staff check.
-- **The two-digit number** answers the question a client will ask: "what if someone else types my member ID?" The customer sees a number that is not on their screen and declines. It lowers that risk but does not remove it, because a caller could read the number out.
+- **The phone says where the request comes from** and asks to approve only what the customer started. Nothing on the screen proves that it is theirs: someone who types another customer's ID gets a request onto that phone. The owner chose this over a matching number on both screens (2026-12-24), to keep the demo simple.
 - **The staff page opens with a fixed staff ID, `STAFF-1001`, shown under the box** (owner, 2026-12-23), so that anyone can present the demo without looking anything up. The cost: whoever finds the page can send a request to a demo customer whose member ID they know. Only the phone can approve it, and it ends after 3 minutes. A bank's staff would sign in as themselves.
 - **If the card cannot answer** (suspended, expired), the app declines, so the other screen ends at once instead of waiting 3 minutes.
 
@@ -50,7 +50,7 @@ The privacy page gets a line about website sign-ins and staff checks, because it
 
 ### 1. Website sign-in
 1. On the laptop, open `demo.12id.naziharitsolution.com/bank` and type the member ID (the app's Profile shows it as "Customer ID").
-2. The phone asks "Sign in to the website?" with the number. Approve.
+2. The phone asks "Sign in to the website?". Approve.
 3. The laptop opens the account: name, balance and the same demo figures as the app. The browser session lasts 15 minutes.
 
 **The message:** no password and no code by SMS, so nothing to steal.
@@ -59,8 +59,7 @@ The privacy page gets a line about website sign-ins and staff checks, because it
 
 ### 2. Call centre or branch
 1. On the staff page, type the member ID the caller gives and choose "Confirm" or "Confirm with a face check".
-2. The staff member reads out the two-digit number, so the customer also knows that the caller is the bank.
-3. The customer approves. The page turns green with the name, the member ID and whether a face check was done. Before that it shows no personal data.
+2. The customer approves. The page turns green with the name, the member ID and whether a face check was done. Before that it shows no personal data.
 
 The face-check choice is a rule in the console ("require a face check when `faceCheck` ≥ 1"), and the backend sends 1 or 0. The payment rule works the same way with the amount.
 
