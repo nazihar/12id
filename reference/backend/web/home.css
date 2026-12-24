@@ -1,0 +1,26 @@
+/* The list of all scenarios; colours, panels and buttons are the website's (style.css). */
+.intro { display: grid; gap: 1rem; max-width: 42rem; }
+.intro img { margin-bottom: .5rem; }
+.intro h1 { font-size: 2.25rem; }
+.intro p { font-size: 1.05rem; }
+h3 { margin: 0; font-size: 1.1rem; }
+
+.get { margin-top: 2.5rem; display: grid; grid-template-columns: minmax(0, 1fr) 12rem; gap: 3rem; align-items: center; }
+.get ol { margin: 0; padding-left: 1.25rem; display: grid; gap: .4rem; color: var(--body); }
+.get .muted { text-align: center; }
+.button { justify-self: start; display: inline-flex; align-items: center; height: 3.25rem; padding: 0 1.5rem; border-radius: 99px; background: var(--accent); color: #fff; font-weight: 600; text-decoration: none; }
+.button:hover { background: #1a50c0; }
+
+.group { margin: 2.75rem 0 1rem; }
+.cards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr)); gap: 1rem; }
+.cards .panel { display: flex; flex-direction: column; gap: .5rem; padding: 1.5rem; }
+.cards a { height: 100%; color: inherit; text-decoration: none; }
+.cards a:hover { border-color: var(--accent); background: var(--field); }
+.cards b { margin-top: auto; padding-top: .75rem; color: var(--accent); font-weight: 600; }
+
+/* On a phone the button is enough: its own camera cannot scan its own screen. */
+@media (max-width: 50rem) {
+  .intro h1 { font-size: 1.75rem; }
+  .get { grid-template-columns: minmax(0, 1fr); }
+  .get .scan { display: none; }
+}

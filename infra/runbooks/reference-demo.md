@@ -138,6 +138,8 @@ Each release: tag `reference-app-vN` on `master` (N = the next whole number) and
 
 ## Running a demo
 
+`https://demo.12id.naziharitsolution.com` lists every scenario with its link, and the app's download. Share that one link.
+
 1. Phone: open `https://demo.12id.naziharitsolution.com/app`, install, sign in with any name and the access code. The card arrives in about 10 seconds.
 2. Second screen: the console, signed in as the tenant's owner, on **Exchanges**. Each step on the phone appears there.
 3. "Send money" on the phone, approve; the console shows the proof as verified with what was disclosed.

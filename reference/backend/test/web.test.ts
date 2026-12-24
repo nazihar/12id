@@ -251,6 +251,11 @@ test('a page is off until its template is set', async () => {
   assert.equal(await page(base, '/atm'), 200)
   assert.equal(await page(base, '/shop'), 200)
   assert.equal(await page(base, '/q'), 200)
+  // Every link on the home page leads somewhere, except the download, which this test does not configure.
+  const home = await (await fetch(`${base}/`)).text()
+  const links = [...home.matchAll(/(?:href|src)="(\/[^"]*)"/g)].map(([, link]) => link!).filter((link) => link !== '/app')
+  for (const path of ['/bank', '/staff', '/atm', '/shop']) assert.ok(links.includes(path), path)
+  for (const link of links) assert.equal(await page(base, link), 200, link)
   assert.equal(await page(base, '/web/common.js'), 200)
   const noTemplates = await start({ ...config, tenant: { ...config.tenant, actions: { transfer: config.tenant.actions.transfer! } } })
   try {
@@ -358,7 +363,7 @@ test('shop: scanned or with a customer ID, a transfer to the shop, which the amo
   const user = await customer('Dorothy Vaughan')
   const sale = (await call('POST', '/shop/payments', { scan: true, amount: '1250' })).json as { id: string; token: string; code: string }
   const { action } = (await scan(sale.code, user)).json
-  assert.deepEqual({ type: action.type, details: action.details }, { type: 'transfer', details: { payee: '2050770021349', payeeName: 'Nodi Books', amount: '1250' } })
+  assert.deepEqual({ type: action.type, details: action.details }, { type: 'transfer', details: { payee: '2050770021349', payeeName: 'Demo Store', amount: '1250' } })
   assert.deepEqual(proofs.at(-1), { connectionId: `connection-${user.id}`, templateId: 'template-transfer', externalId: sale.id, biometric: { params: { amount: 1250 } } })
   await answer(sale.id, user.memberId)
   assert.equal((await call('GET', `/web/requests/${sale.id}`, undefined, sale)).json.state, 'approved')

@@ -1,7 +1,7 @@
 /**
  * Requests that start outside the app: the bank's website (/bank), the staff page (/staff), a pretend cash
  * machine (/atm) and a pretend shop (/shop). The page asks, the customer's phone answers with the card, and the
- * page follows the result:
+ * page follows the result. The home page (/) lists every scenario, so that one link is enough to give a demo:
  *
  *   page POST /web/sign-in           "approve on your phone"; once approved, a browser session
  *   page POST /web/payments          a payment from the signed-in website
@@ -45,7 +45,7 @@ const ATM_NOTE = 500
 const ATM_LIMIT = 20_000
 
 /** The pretend shop's account. The amount decides the face check, as for any transfer. */
-const SHOP = { payee: '2050770021349', payeeName: 'Nodi Books' }
+const SHOP = { payee: '2050770021349', payeeName: 'Demo Store' }
 
 const REQUEST_SECONDS = 180
 /** Codes that wait for a phone, at most: a page that asks for more without end cannot fill the memory. */
@@ -55,6 +55,7 @@ const STAFF_SESSION_SECONDS = 8 * 60 * 60
 
 const file = (name: string, type: string) => ({ type, body: readFileSync(new URL(`../web/${name}`, import.meta.url)) })
 const FILES: Record<string, { type: string; body: Buffer }> = {
+  '/': file('home.html', 'text/html; charset=utf-8'),
   '/bank': file('bank.html', 'text/html; charset=utf-8'),
   '/staff': file('staff.html', 'text/html; charset=utf-8'),
   '/atm': file('atm.html', 'text/html; charset=utf-8'),
@@ -62,6 +63,9 @@ const FILES: Record<string, { type: string; body: Buffer }> = {
   '/q': file('q.html', 'text/html; charset=utf-8'),
   '/web/style.css': file('style.css', 'text/css; charset=utf-8'),
   '/web/common.js': file('common.js', 'text/javascript; charset=utf-8'),
+  '/web/home.css': file('home.css', 'text/css; charset=utf-8'),
+  '/web/home.js': file('home.js', 'text/javascript; charset=utf-8'),
+  '/web/logo-12id.webp': file('logo-12id.webp', 'image/webp'),
   '/web/bank.js': file('bank.js', 'text/javascript; charset=utf-8'),
   '/web/staff.js': file('staff.js', 'text/javascript; charset=utf-8'),
   '/web/atm.css': file('atm.css', 'text/css; charset=utf-8'),
