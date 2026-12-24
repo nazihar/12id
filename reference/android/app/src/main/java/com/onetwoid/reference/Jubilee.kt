@@ -1040,7 +1040,7 @@ private fun ScanScreen(message: String?, onClose: () -> Unit, camera: @Composabl
             Spacer(Modifier.weight(1f))
             if (message != null) ErrorNote(message)
             Spacer(Modifier.height(16.dp))
-            Text("Point the camera at the code on our website, on a cash machine or in a shop.", color = Color.White, fontSize = 15.sp, lineHeight = 22.sp, textAlign = TextAlign.Center)
+            Text("Point the camera at the code in internet banking, on an ATM or in a shop.", color = Color.White, fontSize = 15.sp, lineHeight = 22.sp, textAlign = TextAlign.Center)
             Spacer(Modifier.height(24.dp))
         }
     }
