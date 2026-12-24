@@ -61,11 +61,11 @@ The app was released before the test, because only a release has the signature t
 |---|---|---|
 | 1. Website sign-in | Worked | Approved, without a face check |
 | 2. Staff check without a face check | Done | Approved |
-| 2. Staff check with a face check | Done | None left |
+| 2. Staff check with a face check | Done, and repeated on the 24th | None left of the first; the repeat was not looked up |
 | 3. Payment of 50,000 | Done | Approved, face check passed; one declined 20 s before it |
 | 3. Payment of 1,000 | Done | None left |
 | 4. Card suspended, then reinstated | Worked | Two staff checks declined, the next one approved |
 
-The records of the 23rd are gone. Deleting the account in the app removes them, but whether that happened was not checked. So the face check on the staff page rests on the owner's report. In scenario 4 the staff page's face check was not ticked, so "refused before the camera opens" was not seen either.
+The records of the 23rd are gone. Deleting the account in the app removes them, but whether that happened was not checked. So the face check on the staff page rests on the owner's two reports. In scenario 4 the staff page's face check was not ticked, so "refused before the camera opens" was not seen either.
 
 **The console does not show whose card it is.** Exchanges lists our user id, not the customer ID or name. The way to a customer's card is from their newest request: Proof exchanges → Customer activity (now in the runbook).
