@@ -1,6 +1,6 @@
 # Faster results for the customer's backend: plan
 
-**Status:** S1 and S2 approved by the owner on 2026-12-24 ("do it"). Changes 1 to 4 are built and tested, not deployed. The staging deploy (S3) and the release (S5) each need their word. Evidence: `55-faster-results-findings.md`.
+**Status:** S1 to S3 done on 2026-12-24; staging runs `0.15.1-rc.1` since then. Of S4, the load test is done and the approvals on a real phone are open. The final version (S5) needs the owner's word. Evidence: `55-faster-results-findings.md`.
 
 ## Context
 A proof takes 5 seconds or more from "Approve" to the bank's answer. The platform's check itself takes about 23 ms. Most of the rest is our own waiting.

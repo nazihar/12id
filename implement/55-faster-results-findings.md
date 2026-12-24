@@ -2,7 +2,9 @@
 
 Evidence for `54-faster-results.md`. Everything here ran on 2026-12-24.
 
-**State:** changes 1 to 4 are built and tested in the cloud. Nothing is deployed.
+**State:** changes 1 to 4 are merged (PR 26) and on staging as `0.15.1-rc.1`. Load test passed. Approvals on a real phone are not done yet, and nothing is released.
+
+**Result:** a finished proof reaches the bank's backend 0.16 s after it is written, before 3.1 s (medians). No result was lost.
 
 ## S1: load test of today's version
 Staging, version 0.15.0-rc.1, 10:36 to 10:46 UTC, from the Mac. 5 test wallets: 1 minute idle, 3 minutes of cards, 4 minutes of proofs without a face check, 2 at a time. Options: `--holders 5 --pickup v1 --poll 2000 --idle 60 --duration 180 --proofs 240 --parallel 2 --label before-54`.
@@ -31,11 +33,7 @@ Memory at idle: agent-service 415 MiB (562 MiB during the proofs), platform-api 
 ### The proofs themselves were slow
 From request to done took 37 s (median) and up to 69 s, and 6 of 55 requests timed out. This is on today's version, so the change did not cause it, and the change will not fix it. It is not what the demo phone sees: there the same steps take a few seconds.
 
-The log has 10 errors reading the card's revocation data from the ledger, and the ledger nodes' CPU doubled in this phase. So the ledger reads are the likely cause, **not confirmed**. Whether the time goes to the test wallets or to agent-service is to be checked in S4, from the times of "request sent", "proof received" and "done" in the `outbox` table. The table still has this run's rows, so both runs can be compared.
-
-For S4 this means: compare the times from written to delivered, not from request to done.
-
-The tool: `infra/load/exchanges.ts` now also sends proofs (`--proofs <seconds>`, `--parallel <n>`), records CPU and memory for each phase, and compares every row of agent-service's `outbox` with the webhooks platform-api stored for it. It ends with an error if one is missing. It reads the staging databases only; the exchanges themselves are the ordinary load-test ones.
+The time goes to the test wallet: from "request sent" to "proof received" took 23.1 s (median, 49.6 s at most). After that agent-service needed 0.04 s. The cause is in S4 below: each test wallet held about 46 cards.
 
 ## S2: the change
 ### Tests
@@ -76,8 +74,52 @@ The real agent-service feed over HTTP, the real consumer and the real webhook se
 - All four runs use the new platform-api. Today's version also waits up to 1 s for the webhook sender, so it is slower than the third row.
 - Idle, every variant reads once a second, as today.
 - The last row shows that the setting brings the hold back.
-- These are times on one machine with no other load. S4 measures staging.
+- These are times on one machine with no other load. For staging see S4.
 
-### Not tested yet
-- A real phone, a real face check and staging's load. That is S4.
+## S3: staging
+- Tag `v0.15.1-rc.1` on `e14e81b`, images built by CI, deployed from GitHub ([run](https://github.com/nazihar/12id/actions/runs/51575587149)) with the settings kept. The hold is off (`OUTBOX_SETTLE_MS` 0).
+- All seven staging checks passed ([run](https://github.com/nazihar/12id/actions/runs/51577425884)), 11:45 to 12:01 UTC: 36/36, 7/7, 19/19, `platform-credo`, 15/15, 30/30, 18/18.
+
+## S4: the load test on the new version
+Two runs from the Windows PC, because the Mac was off. The times from written to delivered are both taken on staging, so the change of computer hardly matters for them.
+
+1. **The same run as S1** (`--label after-54`), 12:43 to 12:51 UTC. The cards worked, none of the 20 proofs finished (see below).
+2. **Proofs only, one card per wallet** (`--idle 0 --duration 0 --label after-54-proofs`), 12:55 to 12:59 UTC.
+
+**No result was lost: 951 of 951 and 971 of 971 received**, none twice. One event in each run arrived in another order than written; before it was 92 of 1,084.
+
+From written to delivered:
+
+| Event | Before: median, 95%, longest | After: median, 95%, longest | Count before, after |
+|---|---|---|---|
+| Card done (run 1) | 3.04 s, 3.88 s, 4.18 s | **0.06 s**, 0.14 s, 0.20 s | 229, 229 |
+| Proof received (run 2) | 2.99 s, 3.67 s, 3.85 s | **0.10 s**, 0.28 s, 1.04 s | 49, 311 |
+| Proof done (run 2) | 3.12 s, 3.79 s, 4.29 s | **0.16 s**, 0.39 s, 1.04 s | 49, 311 |
+
+Run 2 handled 78 proofs a minute, S1 only 12, so the new version was faster under more load.
+
+"Offer sent" takes longer than the others (0.17 s, median of run 1). That is change 2, which waits for the platform's own record. It always came in time: the warning for a missing record appears 0 times in 7,743 log lines.
+
+CPU in cores, average of the phase, with the same number of cards a minute (76) before and after:
+
+| | Idle before | Idle after | Cards before | Cards after |
+|---|---|---|---|---|
+| agent-service | 0.018 | 0.024 | 0.622 | 0.618 |
+| platform-api | 0.022 | 0.020 | 0.087 | 0.106 |
+| agent-postgres | 0.028 | 0.030 | 0.234 | 0.247 |
+
+About the same use, as expected. Memory cannot be compared: the services had just been restarted.
+
+### Why the proofs of run 1 failed
+Not because of the new version. After the card phase each test wallet holds about 46 cards. For each proof request the wallet reads the revocation state of every matching card from the ledger, all at once. One read takes about 0.1 s; of 460 sent together, 80 failed with a ledger timeout (code 32). The same error fills the log of run 1 (80 times), only in the test wallets and never in agent-service. With one card per wallet there was none. S1 was slowed by the same thing. Why 49 proofs got through from the Mac and none from the PC is not known.
+
+**Total proof times (37 s before, 6.3 s after) must not be compared**, because the wallets held a different number of cards.
+
+A real wallet with many cards of one kind could also become slow this way. To be looked at in the plan for the SDK part.
+
+### Three timeouts in run 2
+3 of 314 proofs timed out, all requested in the first half second. The errors (code 3) are in the test wallets' log; agent-service and platform-api logged none. Perhaps the five test wallets, which share one folder, read the same revocation file while it was being written. Not confirmed.
+
+## Not tested yet
+- Real approvals on a phone, with and without a face check. The 5.1 s of a face-check proof was measured before the change; there is no number for it after.
 - A new agent-service with an old platform-api. An old platform-api does not send `waitMs`, and the feed then answers at once as before.
