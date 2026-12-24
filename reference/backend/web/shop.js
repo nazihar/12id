@@ -1,4 +1,4 @@
-/** The pretend shop's till: an amount, the code the customer scans, and "Paid". */
+/** The pretend shop's checkout: an amount, the code the customer scans, and "Paid". */
 import { $, approveByCode, call, NOT_APPROVED, onSubmit, show, showResult, stopCode, waitForPhone } from './common.js'
 
 const taka = (digits) => Number(digits).toLocaleString('en-IN')
@@ -8,7 +8,7 @@ function start() {
   stopCode()
   $('member-id').value = ''
   document.querySelector('#scan .error').hidden = true
-  show('till')
+  show('checkout')
 }
 
 const waiting = () => ({ title: 'Approve on your phone', text: `BDT ${taka(amount)} to Demo Store`, note: 'Approve only if your phone shows this same amount and shop.' })
@@ -19,7 +19,7 @@ function finish({ state, faceChecked }) {
   showResult({ good: true, title: 'Paid', text: faceChecked ? 'The customer approved it with a face check.' : 'The customer approved it on their phone.', facts, again: 'Next customer', onAgain: start })
 }
 
-onSubmit(document.querySelector('#till form'), async () => {
+onSubmit(document.querySelector('#checkout form'), async () => {
   amount = $('amount').value.replace(/[\s,]/g, '')
   // The backend checks the amount before the code is on the screen, so that a wrong one is said beside the field.
   let first = await call('POST', '/shop/payments', { scan: true, amount })

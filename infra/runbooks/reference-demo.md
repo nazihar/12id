@@ -147,7 +147,7 @@ Each release: tag `reference-app-vN` on `master` (N = the next whole number) and
 5. **Pay from internet banking:** on that page, "New payment", BDT 50,000. The phone shows the amount and the name, checks the face, and the laptop shows "Payment approved".
 6. **Branch or customer care verification:** `https://demo.12id.naziharitsolution.com/staff` with the staff ID shown on the page (`STAFF-1001`). Type the customer ID, ask with or without a face check. The page turns green with the customer's name once they approve.
 7. **ATM cash-out:** `https://demo.12id.naziharitsolution.com/atm`. Choose 10,000 and scan the code. The phone shows the amount and checks the face; the page pays out. Under 5,000 there is no face check.
-8. **Pay in a shop:** `https://demo.12id.naziharitsolution.com/shop`. Type an amount, scan the code, approve; the till shows "Paid". From 5,000 the phone checks the face.
+8. **Pay in a shop:** `https://demo.12id.naziharitsolution.com/shop`. Type an amount, scan the code, approve; the checkout shows "Paid". From 5,000 the phone checks the face.
 9. **Block a card:** console → Exchanges → **Proof exchanges** → the customer's newest request → **Customer activity** → their credential → **Suspend credential** (never Revoke: it is final). The lists show no name or customer ID, so make a request first and keep this page open. The next approval fails, on the phone and on the pages. **Reinstate** brings it back.
 10. To start clean for the next client: "Delete my account" (Profile) on the phone; it also deletes that demo user and photo on the backend.
 

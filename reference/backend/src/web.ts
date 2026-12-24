@@ -7,7 +7,7 @@
  *   page POST /web/payments          a payment from the signed-in website
  *   page POST /staff/checks          staff ask a customer to confirm who they are
  *   page POST /atm/withdrawals       an amount, chosen at the machine: no bank card, no PIN
- *   page POST /shop/payments         an amount, typed at the shop's till
+ *   page POST /shop/payments         an amount, typed at the shop's checkout
  *   page GET  /web/requests/:id      the result, for the page that asked (its token) and nobody else
  *   page POST /web/requests/:id/cancel
  *   app  GET  /actions/pending       what the phone should ask its user now (server.ts)

@@ -40,7 +40,7 @@ app                         backend                          12iD
 
 No code is sent by SMS and nothing is typed: the phone proves it holds the card the bank issued, and reveals only what the request names.
 
-**3. Something outside the app asks, and the phone approves.** The bank's website (`/bank`: sign in, then a payment), a staff page (`/staff`: a call centre or a branch confirms who a customer is), a pretend cash machine (`/atm`: cash without a bank card) and a pretend shop (`/shop`: pay at the till). Except on the staff page, the customer scans a QR code; typing the customer ID is the backup. The home page (`/`) lists them all.
+**3. Something outside the app asks, and the phone approves.** The bank's website (`/bank`: sign in, then a payment), a staff page (`/staff`: a call centre or a branch confirms who a customer is), a pretend cash machine (`/atm`: cash without a bank card) and a pretend shop (`/shop`: pay at the checkout). Except on the staff page, the customer scans a QR code; typing the customer ID is the backup. The home page (`/`) lists them all.
 
 ```
 page                        backend                          12iD
