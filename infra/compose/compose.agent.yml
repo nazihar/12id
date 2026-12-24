@@ -75,6 +75,8 @@ x-agent-env: &agent-env
   # registry on the ledger; deploy.sh refuses a change of it.
   TAILS_DIR: /var/lib/12id/tails
   TAILS_BASE_URL: https://${AGENT_HOST:?env file}/tails
+  # Holds results back from the platform for this long; 0 = pass them on at once (implement/54).
+  OUTBOX_SETTLE_MS: ${AGENT_OUTBOX_SETTLE_MS:-0}
   REVOCATION_REGISTRY_SIZE: ${AGENT_REVOCATION_REGISTRY_SIZE:-10000}
 
 x-agent-secrets: &agent-secrets [PLATFORM_AGENT_TOKEN, AGENT_ASKAR_STORE_KEY, AGENT_SERVICE_DB_PASSWORD, AGENT_ENDORSER_TOKEN]

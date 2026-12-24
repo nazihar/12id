@@ -69,10 +69,12 @@ export async function enqueueEvent(db: Database, lookup: EndpointLookup, tenantI
   const endpoint = await lookup(tenantId)
   if (!endpoint) return null
   if (endpoint.events && !endpoint.events.includes(type)) return null
-  const envelope = buildEnvelope(tenantId, type, data, new Date(), eventId)
+  // Due by this process's clock, which the dispatcher claims by: it looks within a millisecond or two.
+  const now = new Date()
+  const envelope = buildEnvelope(tenantId, type, data, now, eventId)
   const [row] = await db
     .insert(webhookDeliveries)
-    .values({ tenantId, eventId: envelope.id, eventType: type, ...eventRecord(type, data), body: JSON.stringify(envelope), url: endpoint.url })
+    .values({ tenantId, eventId: envelope.id, eventType: type, ...eventRecord(type, data), body: JSON.stringify(envelope), url: endpoint.url, nextAttemptAt: now })
     .onConflictDoNothing({ target: webhookDeliveries.eventId })
     .returning({ id: webhookDeliveries.id })
   return row?.id ?? null

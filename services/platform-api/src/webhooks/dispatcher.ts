@@ -89,7 +89,7 @@ export function createDispatcher(options: DispatcherOptions) {
   const perTenant = options.perTenant ?? 2
   let inFlight = 0
   const tenantInFlight = new Map<string, number>()
-  let onSlotFreed: (() => void) | undefined
+  let pumpNow: (() => void) | undefined
 
   /** Up to `limit` due rows, round-robin across tenants, skipping `exclude`. Marks them `sending`. */
   async function claim(limit: number, exclude: string[]): Promise<Claimed[]> {
@@ -162,7 +162,7 @@ export function createDispatcher(options: DispatcherOptions) {
         const left = (tenantInFlight.get(delivery.tenantId) ?? 1) - 1
         if (left > 0) tenantInFlight.set(delivery.tenantId, left)
         else tenantInFlight.delete(delivery.tenantId)
-        onSlotFreed?.()
+        pumpNow?.()
       })
   }
 
@@ -219,7 +219,7 @@ export function createDispatcher(options: DispatcherOptions) {
       }
     }
     // A finished attempt frees a slot: refill at once instead of waiting for the next poll.
-    onSlotFreed = () => void pump()
+    pumpNow = () => void pump()
     const tick = async () => {
       await pump()
       if (!stopped) timer = setTimeout(tick, pollMs)
@@ -227,12 +227,15 @@ export function createDispatcher(options: DispatcherOptions) {
     void recoverStale().then(tick, tick)
     return async () => {
       stopped = true
-      onSlotFreed = undefined
+      pumpNow = undefined
       if (timer) clearTimeout(timer)
     }
   }
 
-  return { runOnce, recoverStale, start, inFlight: () => inFlight }
+  /** A delivery was just stored: send it now instead of at the next poll. Does nothing before `start`. */
+  const wake = () => pumpNow?.()
+
+  return { runOnce, recoverStale, start, wake, inFlight: () => inFlight }
 }
 
 export type Dispatcher = ReturnType<typeof createDispatcher>

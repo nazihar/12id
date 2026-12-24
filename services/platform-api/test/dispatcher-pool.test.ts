@@ -9,6 +9,7 @@ import { eq } from 'drizzle-orm'
 
 import { tenants, webhookDeliveries, webhookEndpoints } from '../src/db/schema.ts'
 import { createDispatcher } from '../src/webhooks/dispatcher.ts'
+import { endpointLookup, enqueueEvent } from '../src/webhooks/events.ts'
 import { verifySignature } from '../src/webhooks/signer.ts'
 import { silentLogger, testDatabase } from './helpers.ts'
 
@@ -126,5 +127,28 @@ describe('webhook dispatcher pool', { skip: db ? false : 'no test database' }, (
     await dispatcher.runOnce()
     assert.equal(verifySignature('whsec_old', bodies[1], headers[1], nowSeconds), false)
     assert.equal(verifySignature('whsec_new', bodies[1], headers[1], nowSeconds), true)
+  })
+
+  it('wake sends a delivery stored just now, without waiting for the poll (implement/54)', async () => {
+    await db!.db.delete(webhookDeliveries)
+    const tenantId = await tenantWithEndpoint('woken', 'https://woken.test/hook')
+    let sent = 0
+    const fetchMock = (async () => {
+      sent += 1
+      return new Response('', { status: 200 })
+    }) as typeof fetch
+    const dispatcher = createDispatcher({ db: db!.db, logger: silentLogger, timeoutMs: 1000, maxAttempts: 3, fetch: fetchMock })
+    dispatcher.wake() // before start: nothing happens
+    const stop = dispatcher.start(60_000)
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 100))
+      for (let n = 1; n <= 20; n += 1) {
+        await enqueueEvent(db!.db, endpointLookup(db!.db), tenantId, 'proof.state_changed', { id: `p-${n}`, state: 'done' })
+        dispatcher.wake()
+        await waitUntil(`delivery ${n}`, async () => sent === n, 1000)
+      }
+    } finally {
+      await stop()
+    }
   })
 })

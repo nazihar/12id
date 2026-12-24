@@ -5,6 +5,7 @@
  * biometric log, and that no image reaches webhooks, idempotency rows or the log.
  */
 import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
 import { before, describe, it } from 'node:test'
 
 import { eq, sql } from 'drizzle-orm'
@@ -12,7 +13,7 @@ import { eq, sql } from 'drizzle-orm'
 import type { OutboxRow } from '../src/agent-client.ts'
 import { createGateEngine } from '../src/biometric/gate.ts'
 import { WALLET_TOKEN_PREFIX, generateSecret, hashSecret } from '../src/auth/tokens.ts'
-import { exchangeGates, tenants, wallets } from '../src/db/schema.ts'
+import { exchangeGates, proofs, tenants, wallets } from '../src/db/schema.ts'
 import { buildApp } from '../src/http/app.ts'
 import { createOutboxConsumer } from '../src/outbox-consumer.ts'
 import { endpointLookup } from '../src/webhooks/events.ts'
@@ -344,5 +345,18 @@ describe('biometric gate', { skip: db ? false : 'no test database' }, () => {
     }
     const deliveries = await db!.db.execute(sql.raw(`select count(*)::int as n from webhook_deliveries where event_type = 'biometric.check_completed'`))
     assert.ok((deliveries.rows[0] as { n: number }).n > 0, 'biometric webhooks were enqueued')
+  })
+
+  it('a gate stored after its exchange reached the hold state is picked up by the retry run (implement/54)', async () => {
+    const recordId = 'proof-overtaken'
+    await db!.db.insert(proofs).values({ tenantId, recordId, connectionId: 'conn-1', state: 'presentation-received' })
+    const [gate] = await db!.db
+      .insert(exchangeGates)
+      .values({ tenantId, recordType: 'proof', recordId, threadId: 'thread-overtaken', checkId: randomUUID(), providerId: 'mock', status: 'passed', maxAttempts: 3, thresholds: { minLivenessScore: 90, minMatchScore: 90 }, expiresAt: new Date(Date.now() + 600_000) })
+      .returning()
+    await gates.expireDue()
+    const [after] = await db!.db.select().from(exchangeGates).where(eq(exchangeGates.id, gate.id))
+    assert.ok(after.holdReachedAt && after.settledAt)
+    assert.equal(callsTo('acceptPresentation').filter((c) => c.args[1] === recordId).length, 1)
   })
 })

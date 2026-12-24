@@ -143,8 +143,8 @@ export function fakeAgent(overrides: Partial<AgentClient> = {}) {
     getCredential: record('getCredential', { id: 'cred-1', state: 'offer-sent', threadId: 'thread-c1', connectionId: 'conn-1', errorMessage: null, credentialDefinitionId: 'ABC:3:CL:12:default', attributes: { name: 'Ada' } }),
     requestProof: record('requestProof', { proofExchangeId: 'proof-1', threadId: 'thread-p1', state: 'request-sent' }),
     getProof: record('getProof', { id: 'proof-1', state: 'done', threadId: 'thread-p1', connectionId: 'conn-1', isVerified: true, errorMessage: null, disclosed: { employee: { name: 'Ada' } } }),
-    readOutbox: async (afterId, limit) => {
-      calls.push({ method: 'readOutbox', args: [afterId, limit] })
+    readOutbox: async (afterId, limit, waitMs) => {
+      calls.push({ method: 'readOutbox', args: [afterId, limit, waitMs] })
       return { rows: outbox.filter((r) => r.id > afterId).slice(0, limit) }
     },
     ackOutbox: record('ackOutbox', { acknowledged: 0 }),

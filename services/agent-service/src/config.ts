@@ -69,6 +69,10 @@ const configSchema = z.object({
   RECONCILE_TTL_MS: z.coerce.number().int().positive().default(24 * 3600 * 1000),
   RECONCILE_INTERVAL_MS: z.coerce.number().int().positive().default(5 * 60 * 1000),
 
+  // Holds outbox rows back from the platform this long (implement/54). 0: the writers' order is enough
+  // (events/outbox-writer.ts). Set 2000 to get the earlier 2 s hold back.
+  OUTBOX_SETTLE_MS: z.coerce.number().int().min(0).max(60_000).default(0),
+
   // Outbox retention (Phase 7 H1): acknowledged rows are deleted this many days after the platform
   // read them; 0 keeps them forever.
   OUTBOX_RETENTION_DAYS: z.coerce.number().int().min(0).default(30),

@@ -33,9 +33,10 @@ const { pool, db } = createDatabase(config.DATABASE_URL)
 const agent = createAgentClient({ baseUrl: config.AGENT_API_URL, token: config.AGENT_API_TOKEN, catalogueTtlMs: config.CATALOGUE_CACHE_MS })
 const mediator = createMediatorClient({ adminUrl: config.MEDIATOR_ADMIN_URL, adminToken: config.MEDIATOR_ADMIN_TOKEN, drizzleUrl: config.MEDIATOR_DRIZZLE_URL })
 const endpoints = endpointLookup(db)
+const dispatcher = createDispatcher({ db, logger, timeoutMs: config.WEBHOOK_TIMEOUT_MS, maxAttempts: config.WEBHOOK_MAX_ATTEMPTS, concurrency: config.WEBHOOK_CONCURRENCY, perTenant: config.WEBHOOK_PER_TENANT })
 // Phase 6: without both settings nothing is gated and the biometric routes do not exist.
 const biometricClient = config.BIOMETRIC_SERVICE_URL && config.BIOMETRIC_SERVICE_TOKEN ? createBiometricClient({ baseUrl: config.BIOMETRIC_SERVICE_URL, token: config.BIOMETRIC_SERVICE_TOKEN }) : undefined
-const gates = biometricClient ? createGateEngine({ db, agent, biometric: biometricClient, endpoints, logger }) : undefined
+const gates = biometricClient ? createGateEngine({ db, agent, biometric: biometricClient, endpoints, logger, onEnqueued: dispatcher.wake }) : undefined
 
 async function readiness(): Promise<ReadinessReport> {
   const [database, agentOk, mediatorDb, biometricOk] = await Promise.all([
@@ -58,8 +59,7 @@ const app = buildApp({
   biometric: biometricClient && gates ? { client: biometricClient, gates } : undefined,
 })
 
-const consumer = createOutboxConsumer({ db, agent, logger, endpoints, batch: config.OUTBOX_BATCH, gates })
-const dispatcher = createDispatcher({ db, logger, timeoutMs: config.WEBHOOK_TIMEOUT_MS, maxAttempts: config.WEBHOOK_MAX_ATTEMPTS, concurrency: config.WEBHOOK_CONCURRENCY, perTenant: config.WEBHOOK_PER_TENANT })
+const consumer = createOutboxConsumer({ db, agent, logger, endpoints, batch: config.OUTBOX_BATCH, gates, onEnqueued: dispatcher.wake })
 
 await app.listen({ host: config.HOST, port: config.PORT })
 const stopConsumer = consumer.start(config.OUTBOX_POLL_MS)
