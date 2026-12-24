@@ -35,6 +35,9 @@ The staff check keeps the customer ID, because it must also work on a phone call
 - **The risk that stays:** someone can send a customer a picture of a sign-in code. The phone then says to approve only if that page is in front of you. A code ends after 3 minutes, but nothing proves where it was scanned.
 - The app opens only its own backend's codes and says so for any other.
 
+## The home page
+The owner asked on 2026-12-24 for one page with all scenarios, instead of remembering the links. `/` lists them with the app's download, and every page links back to it. It costs one plain page and a staging update, and no app release. It names every scenario, also one whose template an organisation has not set up.
+
 ## Steps
 
 | Step | Content | Needs from the owner |

@@ -11,10 +11,10 @@ function start() {
   show('till')
 }
 
-const waiting = () => ({ title: 'Approve on your phone', text: `BDT ${taka(amount)} to Nodi Books`, note: 'Approve only if your phone shows this same amount and shop.' })
+const waiting = () => ({ title: 'Approve on your phone', text: `BDT ${taka(amount)} to Demo Store`, note: 'Approve only if your phone shows this same amount and shop.' })
 
 function finish({ state, faceChecked }) {
-  const facts = [['Amount', `BDT ${taka(amount)}`], ['Shop', 'Nodi Books']]
+  const facts = [['Amount', `BDT ${taka(amount)}`], ['Shop', 'Demo Store']]
   if (state !== 'approved') return showResult({ good: false, title: 'Not paid', text: `${NOT_APPROVED[state]} No money was taken.`, facts, again: 'Try again', onAgain: start })
   showResult({ good: true, title: 'Paid', text: faceChecked ? 'The customer approved it with a face check.' : 'The customer approved it on their phone.', facts, again: 'Next customer', onAgain: start })
 }
