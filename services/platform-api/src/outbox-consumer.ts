@@ -8,6 +8,10 @@
  * retry must finish the job. Every step is idempotent: the upsert writes the same values, the gate
  * transitions are compare-and-set, and the webhook event id is derived from the outbox row id, so
  * a second enqueue of it is dropped. The cursor advances per row, after the row is fully applied.
+ *
+ * The agent holds each read open until there is a row (implement/54), so a row is applied as soon as it is
+ * written. The first row of a new offer or proof request can then arrive before the command that sent it has
+ * stored the mirror row and the face check: `commandStored` waits for those.
  */
 import { and, eq, lte, sql } from 'drizzle-orm'
 import type { Logger as PinoLogger } from 'pino'
@@ -20,6 +24,12 @@ import { expiryOf, toConnectionView, toCredentialView, toProofView } from './vie
 import { type EndpointLookup, type EventType, enqueueEvent, outboxEventId } from './webhooks/events.ts'
 
 const CURSOR_ID = 'agent'
+/** How long the first row of a new exchange waits for the platform's own record of it. */
+const COMMAND_WAIT_MS = 2_000
+const COMMAND_CHECK_MS = 25
+/** The agent caps how long it holds a read open. */
+const MAX_FEED_WAIT_MS = 10_000
+const STOP_WAIT_MS = 5_000
 
 export interface ConsumerDeps {
   db: Database
@@ -29,6 +39,8 @@ export interface ConsumerDeps {
   batch?: number
   /** Phase 6: told about every credential/proof transition so held exchanges are released or abandoned. */
   gates?: GateEngine
+  /** Told after each stored webhook event, so the dispatcher need not find it by polling. */
+  onEnqueued?: () => void
 }
 
 export type TenantResolver = (agentTenantId: string) => Promise<string | null>
@@ -187,15 +199,39 @@ export function createOutboxConsumer(deps: ConsumerDeps) {
     await deps.db.insert(outboxCursor).values({ id: CURSOR_ID, lastId, updatedAt: new Date() }).onConflictDoUpdate({ target: outboxCursor.id, set: { lastId, updatedAt: new Date() } })
   }
 
-  /** One poll: applies up to `batch` rows. Returns how many rows were read. */
-  async function runOnce(): Promise<number> {
+  /**
+   * The first row of an exchange the platform started: waits until the command has stored its mirror row
+   * (and, in the same transaction, the face check). Without them the first webhook would lack the template or
+   * the face check. Only while the row is young, so a backlog never waits; then the row is applied anyway.
+   */
+  async function commandStored(row: OutboxRow) {
+    const first = row.previousState === null && ((row.recordType === 'credential' && row.state === 'offer-sent') || (row.recordType === 'proof' && row.state === 'request-sent'))
+    if (!first) return
+    const deadline = Date.parse(row.createdAt) + COMMAND_WAIT_MS
+    if (Date.now() >= deadline) return
+    const tenantId = await resolve(row.tenantId)
+    if (!tenantId) return
+    const table = row.recordType === 'credential' ? credentials : proofs
+    for (;;) {
+      const [stored] = await deps.db.select({ recordId: table.recordId }).from(table).where(and(eq(table.tenantId, tenantId), eq(table.recordId, row.recordId)))
+      if (stored) return
+      if (Date.now() >= deadline) break
+      await new Promise((done) => setTimeout(done, COMMAND_CHECK_MS))
+    }
+    log.warn({ outboxId: row.id, recordType: row.recordType, recordId: row.recordId }, 'a new exchange has no record from its command yet; applying its first row without it')
+  }
+
+  /** One read, held open by the agent for up to `waitMs`: applies up to `batch` rows. Returns how many were read. */
+  async function runOnce(waitMs = 0): Promise<number> {
     const after = await readCursor()
-    const { rows } = await deps.agent.readOutbox(after, batch)
+    const { rows } = await deps.agent.readOutbox(after, batch, waitMs)
     for (const row of rows) {
+      await commandStored(row)
       const event = await applyRow(deps, resolve, row)
       if (event) {
         const deliveryId = await enqueueEvent(deps.db, deps.endpoints, event.tenantId, event.type, event.data, outboxEventId(row.id))
         log.debug({ outboxId: row.id, recordType: row.recordType, state: row.state, deliveryId }, 'outbox row applied')
+        if (deliveryId !== null) deps.onEnqueued?.()
       }
       // Advance per row so a failure mid-batch resumes exactly there.
       await writeCursor(row.id)
@@ -204,23 +240,34 @@ export function createOutboxConsumer(deps: ConsumerDeps) {
     return rows.length
   }
 
+  /** `pollMs`: how long each read stays open, and the pause after a failed one. */
   function start(pollMs: number) {
     let stopped = false
     let timer: NodeJS.Timeout | undefined
+    let running: Promise<void> = Promise.resolve()
     const tick = async () => {
       if (stopped) return
+      const started = Date.now()
       try {
-        const read = await runOnce()
-        timer = setTimeout(tick, read >= batch ? 0 : pollMs)
+        const read = await runOnce(Math.min(pollMs, MAX_FEED_WAIT_MS))
+        // An agent that does not hold the read open (an older release) answers early: pause for the rest.
+        next(read > 0 ? 0 : Math.max(0, pollMs - (Date.now() - started)))
       } catch (error) {
         log.error({ err: error }, 'outbox poll failed')
-        timer = setTimeout(tick, pollMs)
+        next(pollMs)
       }
     }
-    void tick()
+    const next = (delay: number) => {
+      if (!stopped) timer = setTimeout(() => void (running = tick()), delay)
+    }
+    running = tick()
     return async () => {
       stopped = true
       if (timer) clearTimeout(timer)
+      // A read is open nearly all the time: let it end before the database closes. What it leaves is read again.
+      let giveUp: NodeJS.Timeout | undefined
+      await Promise.race([running, new Promise((done) => (giveUp = setTimeout(done, STOP_WAIT_MS)))])
+      clearTimeout(giveUp)
     }
   }
 

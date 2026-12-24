@@ -85,7 +85,7 @@ const internalApi = buildInternalApi({
     catalogue: shared,
     exchanges: { agent, db, didcommEndpoint: config.DIDCOMM_ENDPOINT, logger, pendingCorrelations },
     revocation: { db },
-    outbox: { db },
+    outbox: { db, settleMs: config.OUTBOX_SETTLE_MS },
   }),
 })
 await internalApi.listen({ host: config.INTERNAL_API_HOST, port: config.INTERNAL_API_PORT })

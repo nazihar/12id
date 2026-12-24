@@ -1,6 +1,6 @@
 # Faster results for the customer's backend: plan
 
-**Status:** waiting for the owner's answer. Nothing is built. The owner asked for this plan on 2026-12-24; building, the staging deploy and the release each follow their word. Evidence will go in `55-faster-results-findings.md`.
+**Status:** S1 and S2 approved by the owner on 2026-12-24 ("do it"). Changes 1 to 4 are built and tested, not deployed. The staging deploy (S3) and the release (S5) each need their word. Evidence: `55-faster-results-findings.md`.
 
 ## Context
 A proof takes 5 seconds or more from "Approve" to the bank's answer. The platform's check itself takes about 23 ms. Most of the rest is our own waiting.
@@ -43,10 +43,11 @@ All are in `services/`. The apps, the SDKs, the console, the mediator and the da
 ### Details for the build
 - **1:** `settleMs` comes from the config; `compose.agent.yml` passes it on. Update the comments in `outbox-routes.ts` and `outbox-writer.ts`.
 - **2:** in `outbox-consumer.ts`, only for `offer-sent` and `request-sent` rows with no previous state and no mirror row, and only while the row is younger than 2 s. An old backlog therefore never waits. After that the row is applied as today.
-- **2, second guard:** `runGated` checks, right after it stores a face check, whether the exchange has already reached its hold state, and if so moves it on.
+- **2, second guard:** the face-check engine's timed run (`expireDue`, every 30 s) also picks up a face check whose exchange reached its hold state before the face check was stored, and moves it on. It covers the rare case where storing took longer than the 2 seconds.
 - **3:** `GET /outbox` takes `waitMs`. The handler registers for the signal before it reads, so a row written in between is not missed. `insertOutboxRow` gives the signal after its transaction. The two revocation writers call it inside a larger transaction, so their rows may wait for the 1-second read.
 - **3, mixed versions:** an agent-service without `waitMs` answers at once. When an empty answer comes back early, the consumer pauses for the rest of the second, so it never loops without a pause.
-- **4:** the consumer and the face-check engine call the dispatcher after `enqueueEvent`.
+- **4:** the consumer and the face-check engine call the dispatcher after `enqueueEvent`. A new delivery is due by platform-api's own clock, the one the dispatcher looks with, so it is found at once.
+- **Stopping:** platform-api waits for its open read before it closes the database, at most 5 seconds.
 
 ## Resources
 I expect about the same use as today, to be confirmed by the measurements in S1 and S4.

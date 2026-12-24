@@ -248,7 +248,8 @@ export function createAgentClient(options: AgentClientOptions) {
     eraseProof: (tenantId: string, id: string) => call<{ id: string; erased: boolean }>('POST', `${t(tenantId)}/proofs/${encodeURIComponent(id)}/erase`),
     eraseConnection: (tenantId: string, id: string) => call<{ id: string; erased: boolean }>('POST', `${t(tenantId)}/connections/${encodeURIComponent(id)}/erase`),
 
-    readOutbox: (afterId: number, limit: number) => call<{ rows: OutboxRow[] }>('GET', `/outbox?afterId=${afterId}&limit=${limit}`),
+    /** `waitMs`: the agent answers as soon as there is a row, and with none after that time (implement/54). */
+    readOutbox: (afterId: number, limit: number, waitMs = 0) => call<{ rows: OutboxRow[] }>('GET', `/outbox?afterId=${afterId}&limit=${limit}${waitMs > 0 ? `&waitMs=${waitMs}` : ''}`),
     ackOutbox: (upToId: number) => call<{ acknowledged: number }>('POST', '/outbox/ack', { upToId }),
 
     /** Reachability for /readyz. */

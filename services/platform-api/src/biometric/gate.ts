@@ -18,7 +18,7 @@ import { z } from 'zod'
 import { AgentError, type AgentClient } from '../agent-client.ts'
 import { BiometricError, type BiometricClient, type ProviderCatalogueEntry } from '../biometric-client.ts'
 import type { Database } from '../db/client.ts'
-import { type GateEventType, exchangeGateEvents, exchangeGates, tenants, wallets } from '../db/schema.ts'
+import { type GateEventType, credentials, exchangeGateEvents, exchangeGates, proofs, tenants, wallets } from '../db/schema.ts'
 import { PlatformError } from '../http/errors.ts'
 import { type EndpointLookup, enqueueEvent } from '../webhooks/events.ts'
 import { conditionOutcome } from './policy.ts'
@@ -89,6 +89,8 @@ export interface GateDeps {
   biometric: BiometricClient
   endpoints: EndpointLookup
   logger: PinoLogger
+  /** Told after each stored webhook event, so the dispatcher need not find it by polling. */
+  onEnqueued?: () => void
 }
 
 export interface WalletPrincipal {
@@ -127,13 +129,14 @@ export function createGateEngine(deps: GateDeps) {
   }
 
   async function notify(gate: Gate, attempt?: { attempt: number; decision: string; reason: string; livenessScore: number | null; matchScore: number | null }) {
-    await enqueueEvent(deps.db, deps.endpoints, gate.tenantId, 'biometric.check_completed', {
+    const deliveryId = await enqueueEvent(deps.db, deps.endpoints, gate.tenantId, 'biometric.check_completed', {
       recordType: gate.recordType,
       recordId: gate.recordId,
       threadId: gate.threadId,
       attempt: attempt ?? null,
       biometric: toBiometricView(gate),
     })
+    if (deliveryId !== null) deps.onEnqueued?.()
   }
 
   /** Marks the gate settled (compare-and-set). Returns false when someone else already did. */
@@ -194,36 +197,37 @@ export function createGateEngine(deps: GateDeps) {
     return gate
   }
 
+  /** Called by the outbox consumer for every credential/proof transition. */
+  async function onExchangeState(tenantId: string, recordType: RecordType, recordId: string, state: string): Promise<Gate | undefined> {
+    let [gate] = await deps.db.select().from(exchangeGates).where(and(eq(exchangeGates.tenantId, tenantId), eq(exchangeGates.recordType, recordType), eq(exchangeGates.recordId, recordId)))
+    if (!gate) return undefined
+
+    if (state === HOLD_STATE[recordType] && !gate.holdReachedAt) {
+      const [held] = await deps.db.update(exchangeGates).set({ holdReachedAt: new Date(), updatedAt: new Date() }).where(and(eq(exchangeGates.id, gate.id), isNull(exchangeGates.holdReachedAt))).returning()
+      if (held) {
+        gate = held
+        await event(gate, 'hold_reached')
+        await advance(gate.id).catch((error: unknown) => log.error({ err: error, gateId: gate!.id }, 'gate advance failed'))
+      }
+    } else if (CLOSED_EXCHANGE_STATES.includes(state) && gate.status === 'pending') {
+      // The holder declined or the exchange was reconciled away: nothing left to guard.
+      const [closed] = await deps.db
+        .update(exchangeGates)
+        .set({ status: 'cancelled', reason: 'exchange closed', decidedAt: new Date(), settledAt: new Date(), updatedAt: new Date() })
+        .where(and(eq(exchangeGates.id, gate.id), eq(exchangeGates.status, 'pending')))
+        .returning()
+      if (closed) {
+        gate = closed
+        await event(gate, 'cancelled', { reason: `exchange ${state}` })
+        await deps.biometric.cancelCheck(gate.checkId).catch((error: unknown) => log.warn({ err: error, gateId: gate!.id }, 'check cancel failed'))
+      }
+    }
+    return (await load(gate.id)) ?? gate
+  }
+
   return {
     advance,
-
-    /** Called by the outbox consumer for every credential/proof transition. */
-    async onExchangeState(tenantId: string, recordType: RecordType, recordId: string, state: string): Promise<Gate | undefined> {
-      let [gate] = await deps.db.select().from(exchangeGates).where(and(eq(exchangeGates.tenantId, tenantId), eq(exchangeGates.recordType, recordType), eq(exchangeGates.recordId, recordId)))
-      if (!gate) return undefined
-
-      if (state === HOLD_STATE[recordType] && !gate.holdReachedAt) {
-        const [held] = await deps.db.update(exchangeGates).set({ holdReachedAt: new Date(), updatedAt: new Date() }).where(and(eq(exchangeGates.id, gate.id), isNull(exchangeGates.holdReachedAt))).returning()
-        if (held) {
-          gate = held
-          await event(gate, 'hold_reached')
-          await advance(gate.id).catch((error: unknown) => log.error({ err: error, gateId: gate!.id }, 'gate advance failed'))
-        }
-      } else if (CLOSED_EXCHANGE_STATES.includes(state) && gate.status === 'pending') {
-        // The holder declined or the exchange was reconciled away: nothing left to guard.
-        const [closed] = await deps.db
-          .update(exchangeGates)
-          .set({ status: 'cancelled', reason: 'exchange closed', decidedAt: new Date(), settledAt: new Date(), updatedAt: new Date() })
-          .where(and(eq(exchangeGates.id, gate.id), eq(exchangeGates.status, 'pending')))
-          .returning()
-        if (closed) {
-          gate = closed
-          await event(gate, 'cancelled', { reason: `exchange ${state}` })
-          await deps.biometric.cancelCheck(gate.checkId).catch((error: unknown) => log.warn({ err: error, gateId: gate!.id }, 'check cancel failed'))
-        }
-      }
-      return (await load(gate.id)) ?? gate
-    },
+    onExchangeState,
 
     /** What the SDK sees for the exchanges it holds. Other tenants' threads are omitted. */
     async requirements(wallet: WalletPrincipal, threadIds: string[]) {
@@ -332,6 +336,17 @@ export function createGateEngine(deps: GateDeps) {
         .where(and(isNull(exchangeGates.settledAt), sql`(${exchangeGates.status} in ('failed', 'expired') or (${exchangeGates.status} = 'passed' and ${exchangeGates.holdReachedAt} is not null))`))
         .limit(50)
       for (const { id } of unsettled) await advance(id).catch((error: unknown) => log.error({ err: error, gateId: id }, 'gate retry failed'))
+      // The exchange reached its hold state before its gate was stored, so nobody recorded it (implement/54).
+      // The outbox consumer waits for the gate, so this is the rare case where storing it took longer than that.
+      for (const [recordType, table] of [['credential', credentials], ['proof', proofs]] as const) {
+        const missed = await deps.db
+          .select({ tenantId: exchangeGates.tenantId, recordId: exchangeGates.recordId, state: table.state })
+          .from(exchangeGates)
+          .innerJoin(table, and(eq(table.tenantId, exchangeGates.tenantId), eq(table.recordId, exchangeGates.recordId)))
+          .where(and(eq(exchangeGates.recordType, recordType), isNull(exchangeGates.settledAt), isNull(exchangeGates.holdReachedAt), inArray(exchangeGates.status, ['pending', 'passed']), eq(table.state, HOLD_STATE[recordType])))
+          .limit(50)
+        for (const row of missed) await onExchangeState(row.tenantId, recordType, row.recordId, row.state)
+      }
       return due.length
     },
 

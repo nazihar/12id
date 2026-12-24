@@ -1,5 +1,6 @@
 /** Outbox consumer against a real Postgres (skipped without one), agent-service doubled. */
 import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
 import { describe, it } from 'node:test'
 
 import { eq } from 'drizzle-orm'
@@ -11,6 +12,7 @@ import { endpointLookup } from '../src/webhooks/events.ts'
 import { fakeAgent, silentLogger, testDatabase } from './helpers.ts'
 
 const db = await testDatabase()
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
 const row = (id: number, recordType: OutboxRow['recordType'], recordId: string, state: string, previousState: string | null, extra: Partial<OutboxRow> = {}): OutboxRow => ({
   id,
@@ -130,5 +132,62 @@ describe('outbox consumer', { skip: db ? false : 'no test database' }, () => {
     assert.equal(cred.errorMessage, 'holder gone')
     const [proof] = await db!.db.select().from(proofs).where(eq(proofs.recordId, 'proof-p'))
     assert.deepEqual(proof.disclosed, { employee: { name: 'Ada' } })
+  })
+
+  // --- implement/54: rows arrive as soon as they are written ---
+  async function readyTenant(agentTenantId: string) {
+    const [tenant] = await db!.db.insert(tenants).values({ name: agentTenantId, agentTenantId, status: 'ready' }).returning()
+    await db!.db.insert(webhookEndpoints).values({ tenantId: tenant.id, url: 'https://customer.test/hook', secret: 's', events: null })
+    return tenant.id
+  }
+  const bodiesOf = async (recordId: string) => (await db!.db.select().from(webhookDeliveries).where(eq(webhookDeliveries.recordId, recordId)).orderBy(webhookDeliveries.id)).map((d) => JSON.parse(d.body) as { data: Record<string, unknown> })
+
+  it("a new request's first event waits for the platform's own record of it", async () => {
+    const tenantId = await readyTenant('agent-tenant-late')
+    const agent = fakeAgent()
+    agent.outbox.push(row(1001, 'proof', 'proof-late', 'request-sent', null, { tenantId: 'agent-tenant-late' }))
+    let told = 0
+    const consumer = createOutboxConsumer({ db: db!.db, agent: agent.client, logger: silentLogger, endpoints: endpointLookup(db!.db), onEnqueued: () => (told += 1) })
+    const templateId = randomUUID()
+    const run = consumer.runOnce()
+    await sleep(300)
+    assert.equal((await bodiesOf('proof-late')).length, 0, 'nothing is sent while the record is missing')
+    await db!.db.insert(proofs).values({ tenantId, recordId: 'proof-late', connectionId: 'conn-1', state: 'request-sent', templateId })
+    await run
+    const [first] = await bodiesOf('proof-late')
+    assert.equal(first.data.templateId, templateId)
+    assert.equal(told, 1)
+  })
+
+  it('applies the row anyway when the record never comes, and does not hold up a backlog', async () => {
+    await readyTenant('agent-tenant-never')
+    const mine = { tenantId: 'agent-tenant-never' }
+    const agent = fakeAgent()
+    const consumer = createOutboxConsumer({ db: db!.db, agent: agent.client, logger: silentLogger, endpoints: endpointLookup(db!.db) })
+    agent.outbox.push(row(1101, 'proof', 'proof-never', 'request-sent', null, mine))
+    const young = Date.now()
+    await consumer.runOnce()
+    assert.ok(Date.now() - young >= 1_800, 'a young row waits')
+    assert.equal((await bodiesOf('proof-never')).length, 1)
+    const old = { ...mine, createdAt: new Date(Date.now() - 60_000).toISOString() }
+    for (let n = 0; n < 20; n += 1) agent.outbox.push(row(1110 + n, 'credential', `cred-old-${n}`, 'offer-sent', null, old))
+    const backlog = Date.now()
+    assert.equal(await consumer.runOnce(), 20)
+    assert.ok(Date.now() - backlog < 1_500, 'old rows do not wait')
+  })
+
+  it('asks again at once after rows, and paces itself against an agent that does not hold the read open', async () => {
+    await readyTenant('agent-tenant-loop')
+    const agent = fakeAgent()
+    const consumer = createOutboxConsumer({ db: db!.db, agent: agent.client, logger: silentLogger, endpoints: endpointLookup(db!.db) })
+    const stop = consumer.start(200)
+    await sleep(1_050)
+    const idleReads = agent.calls.filter((c) => c.method === 'readOutbox')
+    assert.ok(idleReads.length >= 4 && idleReads.length <= 7, `${idleReads.length} reads in a second of 200 ms polls`)
+    assert.equal(idleReads[0].args[2], 200, 'the wait is passed on')
+    await stop()
+    const after = agent.calls.length
+    await sleep(300)
+    assert.equal(agent.calls.length, after, 'nothing is read after stop')
   })
 })
