@@ -8,7 +8,7 @@
 |---|---|---|
 | Website sign-in (`/bank`) | Shows a code; opens the account | Scan, "Sign in to internet banking?" (app 18 still says "Sign in to the website?") |
 | Cash withdrawal (`/atm`) | Choose the amount, then a code; pays out | Scan, "Withdraw cash?" with the amount |
-| Shop payment (`/shop`, new) | The till shows a code for the amount; then "Paid" | Scan, "Approve payment" with the amount and the shop |
+| Shop payment (`/shop`, new) | The checkout shows a code for the amount; then "Paid" | Scan, "Approve payment" with the amount and the shop |
 
 The staff check keeps the customer ID, because it must also work on a phone call. A payment from the signed-in website needs no code: the website already knows the customer.
 
