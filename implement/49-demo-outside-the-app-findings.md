@@ -51,5 +51,21 @@ Plan: [`48-demo-outside-the-app.md`](48-demo-outside-the-app.md). The first sect
 
 ## O5: on staging (2026-12-23)
 - The backend with the website went to staging from GitHub (run 51340444355). Both templates exist, and `tenant.json` has both actions. `/bank` and `/staff` answer 200 from outside.
-- "Sign in to the website" uses the organisation's default for the face check ("inherit"). Whether that default asks for one shows in the phone test.
+- "Sign in to the website" uses the organisation's default for the face check ("inherit"). That default asks for none (O6).
 - The staff page first had a random code in the VM's `.env`. Reading it took a command before every demo, so the owner chose a fixed staff ID that the page shows. The old setting may stay in `.env`: nothing reads it any more.
+
+## O1 and O6: on the owner's phone with Demo app 16 (2026-12-23 and 24)
+The app was released before the test, because only a release has the signature that updates the installed app and keeps its card. The owner ran each scenario and reported it done or working. "In the records" is what the demo backend still holds of it.
+
+| Scenario | Owner | In the records (24 December) |
+|---|---|---|
+| 1. Website sign-in | Worked | Approved, without a face check |
+| 2. Staff check without a face check | Done | Approved |
+| 2. Staff check with a face check | Done | None left |
+| 3. Payment of 50,000 | Done | Approved, face check passed; one declined 20 s before it |
+| 3. Payment of 1,000 | Done | None left |
+| 4. Card suspended, then reinstated | Worked | Two staff checks declined, the next one approved |
+
+The records of the 23rd are gone. Deleting the account in the app removes them, but whether that happened was not checked. So the face check on the staff page rests on the owner's report. In scenario 4 the staff page's face check was not ticked, so "refused before the camera opens" was not seen either.
+
+**The console does not show whose card it is.** Exchanges lists our user id, not the customer ID or name. The way to a customer's card is from their newest request: Proof exchanges → Customer activity (now in the runbook).
