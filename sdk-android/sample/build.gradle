@@ -30,6 +30,8 @@ android {
         buildConfigField 'String', 'BACKEND_URL', "\"${project.findProperty('sampleBackendUrl') ?: 'https://smoke-issuer.12id.naziharitsolution.com/sdk'}\""
         // The minisign key the environment's genesis file is signed with (staging's here); the SDK's default is production's.
         buildConfigField 'String', 'GENESIS_PUBLIC_KEY', "\"${project.findProperty('genesisPublicKey') ?: 'RWQcw6JLDHFMuOVVvjNl887FZ2kqxSzBxotXAiQmvIYZCqb+10Dvu/s9'}\""
+        // -PsdkDebugLog: the SDK's Debug lines, which name each ledger read (smoke/sdk-android-speed.ts). They hold message contents.
+        buildConfigField 'boolean', 'SDK_DEBUG_LOG', "${project.hasProperty('sdkDebugLog')}"
     }
 
     buildTypes {

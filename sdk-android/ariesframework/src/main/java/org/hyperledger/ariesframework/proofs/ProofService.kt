@@ -435,6 +435,7 @@ class ProofService(val agent: Agent) {
         val credentialDefinitions = getCredentialDefinitions(credentialDefinitionIds)
         val linkSecret = agent.anoncredsService.getLinkSecret(agent.wallet.linkSecretId!!)
 
+        val started = System.nanoTime()
         try {
             val presentation = Prover().createPresentation(
                 PresentationRequest(proofRequest),
@@ -444,6 +445,7 @@ class ProofService(val agent: Agent) {
                 schemas,
                 credentialDefinitions,
             )
+            logger.debug("Proof built in ${(System.nanoTime() - started) / 1_000_000} ms")
             return presentation.toJson().toByteArray()
         } catch (e: Exception) {
             throw Exception("Cannot create a proof using the provided credentials. $e")

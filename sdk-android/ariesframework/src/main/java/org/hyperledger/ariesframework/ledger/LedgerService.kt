@@ -373,7 +373,9 @@ class LedgerService(val agent: Agent) {
     suspend fun submitReadRequest(build: () -> Request): String {
         val current = pool ?: throw Exception("Pool is not initialized")
 
+        val started = System.nanoTime()
         val response = reachingLedger(current, ::reopen) { it.submitRequest(build()) }
+        logger.debug("Ledger read answered after ${(System.nanoTime() - started) / 1_000_000} ms")
         validateResponse(response)
         return response
     }

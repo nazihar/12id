@@ -123,15 +123,19 @@ class RevocationService(val agent: Agent) {
             timestamp,
             0,
         )
+        val started = System.nanoTime()
         val tailsFile = downloadTails(revocationRegistryDefinition)
+        val tailsReady = System.nanoTime()
 
-        return Prover().createRevocationState(
+        val state = Prover().createRevocationState(
             revocationRegistryDefinition,
             anoncreds_uniffi.RevocationRegistryDelta(revocationRegistryDelta),
             deltaTimestamp.toULong(),
             credentialRevocationId,
             tailsFile.absolutePath,
         )
+        logger.debug("Revocation state: tails file after ${(tailsReady - started) / 1_000_000} ms, computed in ${(System.nanoTime() - tailsReady) / 1_000_000} ms")
+        return state
     }
 
     suspend fun createRevocationStates(proofRequestJson: String, requestedCredentials: RequestedCredentials): String {

@@ -17,6 +17,7 @@
                 <action android:name="com.onetwoid.sample.LEDGER_BACK" />
                 <action android:name="com.onetwoid.sample.DECLINE_OFFERS" />
                 <action android:name="com.onetwoid.sample.RESPOND_PROOFS" />
+                <action android:name="com.onetwoid.sample.RESPOND_TIMED" />
                 <action android:name="com.onetwoid.sample.DECLINE_PROOFS" />
                 <action android:name="com.onetwoid.sample.DUMP" />
                 <action android:name="com.onetwoid.sample.STATUS" />
