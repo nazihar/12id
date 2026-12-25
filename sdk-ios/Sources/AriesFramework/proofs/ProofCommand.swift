@@ -53,12 +53,14 @@ public class ProofCommand {
         - proofRecordId: the id of the proof record for which to accept the request.
         - requestedCredentials: the requested credentials object specifying which credentials to use for the proof.
         - comment: a comment to include in the presentation message.
+        - beforeSend: runs when the proof is built; when it throws, the proof is dropped and nothing is sent (12id fork change I22).
      - Returns: proof record associated with the sent presentation message.
     */
     public func acceptRequest(
         proofRecordId: String,
         requestedCredentials: RequestedCredentials,
-        comment: String? = nil) async throws -> ProofExchangeRecord {
+        comment: String? = nil,
+        beforeSend: () async throws -> Void = {}) async throws -> ProofExchangeRecord {
 
         // 12id fork change (I7): the request is answered once the presentation is sent. Upstream marked it first, so a failed
         // send, or iOS stopping the app at that moment, lost the request.
@@ -68,9 +70,22 @@ public class ProofCommand {
                 proofRecord: record,
                 requestedCredentials: requestedCredentials,
                 comment: comment,
-                markSent: false)
+                markSent: false,
+                beforeAnswer: beforeSend)
             return try await sendAnswer(message, record: record, newState: .PresentationSent)
         }
+    }
+
+    /**
+     12id fork change (I22): does the slow part of answering a request ahead: the ledger reads, the tails file and the revocation
+     state, for the credentials that would be selected automatically. Builds no proof and sends nothing.
+
+     - Parameter proofRecordId: the id of the proof record to prepare for.
+    */
+    public func prepareAnswer(proofRecordId: String) async throws {
+        let retrieved = try await getRequestedCredentialsForProofRequest(proofRecordId: proofRecordId)
+        let selected = try await agent.proofService.autoSelectCredentialsForProofRequest(retrievedCredentials: retrieved)
+        try await agent.proofService.prepareProof(requestedCredentials: selected)
     }
 
     private func sendAnswer(_ message: AgentMessage, record: ProofExchangeRecord, newState: ProofState) async throws -> ProofExchangeRecord {

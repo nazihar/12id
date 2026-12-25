@@ -15,6 +15,7 @@ final class Session: AgentDelegate, @unchecked Sendable {
     let pickups: PickupRunner
     let delivery: DeliveryScheduler
     let answers = ItemLocks()
+    let preparer: ProofPreparer
     let counters = Locked(Counters())
     private let emit: @Sendable (WalletEvent) -> Void
     private let observation = Locked<LifecycleObservation?>(nil)
@@ -26,6 +27,7 @@ final class Session: AgentDelegate, @unchecked Sendable {
         self.emit = emit
         self.pickups = PickupRunner { [weak agent] in try await agent?.pickupMessages() }
         self.delivery = DeliveryScheduler(pickups: pickups, idlePollInterval: idlePollInterval)
+        self.preparer = ProofPreparer { [weak agent] id in try await agent?.proofs.prepareAnswer(proofRecordId: id) }
         agent.agentDelegate = self
     }
 
@@ -46,6 +48,7 @@ final class Session: AgentDelegate, @unchecked Sendable {
     func close() async {
         observation.withValue { $0 }?.stop()
         delivery.stop()
+        preparer.stop()
         do {
             try await agent.shutdown()
         } catch {

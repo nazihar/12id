@@ -8,7 +8,7 @@ public class CredentialService {
     private let recordWrites = AsyncSemaphore(value: 1)
     let agent: Agent
     let credentialExchangeRepository: CredentialExchangeRepository
-    var ledgerService: LedgerService { agent.ledgerService }
+    var ledgerAnswers: LedgerAnswers { agent.ledgerAnswers }
     let logger = AgentLogger(category: "CredentialService")
 
     init(agent: Agent) {
@@ -193,7 +193,7 @@ public class CredentialService {
         }
         let credentialOfferJson = try offerMessage.getCredentialOffer()
         let credentialOffer = try CredentialOffer(json: credentialOfferJson)
-        let credentialDefinition = try await ledgerService.getCredentialDefinition(id: credentialOffer.credDefId())
+        let credentialDefinition = try await ledgerAnswers.getCredentialDefinition(id: credentialOffer.credDefId())
 
         let linkSecret = try await agent.anoncredsService.getLinkSecret(id: agent.wallet.linkSecretId!)
         let credReqTuple = try Prover().createCredentialRequest(
@@ -353,10 +353,10 @@ public class CredentialService {
         }
 
         let credential = try Credential(json: issueAttachment.getDataAsString())
-        let (schemaJson, _) = try await ledgerService.getSchema(schemaId: credential.schemaId())
+        let (schemaJson, _) = try await ledgerAnswers.getSchema(schemaId: credential.schemaId())
         let schema = try Schema(json: schemaJson)
-        let credentialDefinition = try CredentialDefinition(json: try await ledgerService.getCredentialDefinition(id: credential.credDefId()))
-        let revocationRegistryJson = credential.revRegId() != nil ? try await ledgerService.getRevocationRegistryDefinition(id: credential.revRegId()!) : nil
+        let credentialDefinition = try CredentialDefinition(json: try await ledgerAnswers.getCredentialDefinition(id: credential.credDefId()))
+        let revocationRegistryJson = credential.revRegId() != nil ? try await ledgerAnswers.getRevocationRegistryDefinition(id: credential.revRegId()!) : nil
         let revocationRegistry = revocationRegistryJson != nil ? try RevocationRegistryDefinition(json: revocationRegistryJson!) : nil
         if revocationRegistry != nil {
             Task {

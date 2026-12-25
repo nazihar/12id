@@ -101,7 +101,8 @@ public class ProofService {
         proofRecord: ProofExchangeRecord,
         requestedCredentials: RequestedCredentials,
         comment: String? = nil,
-        markSent: Bool = true) async throws -> (message: PresentationMessage, record: ProofExchangeRecord) {
+        markSent: Bool = true,
+        beforeAnswer: () async throws -> Void = {}) async throws -> (message: PresentationMessage, record: ProofExchangeRecord) {
 
         var proofRecord = proofRecord
         try proofRecord.assertState(.RequestReceived)
@@ -114,6 +115,8 @@ public class ProofService {
         let proof = try await createProof(
             proofRequest: proofRequestMessage.indyProofRequest(),
             requestedCredentials: requestedCredentials)
+        // 12id fork change (I22): nothing is stored yet; when this throws, the proof is dropped.
+        try await beforeAnswer()
 
         let attachment = Attachment.fromData(proof, id: PresentationMessage.INDY_PROOF_ATTACHMENT_ID)
         let presentationMessage = PresentationMessage(comment: comment, presentationAttachments: [attachment])
@@ -388,66 +391,43 @@ public class ProofService {
             revocationInterval: requestNonRevoked)
     }
 
+    /// 12id fork change (I22): what a proof needs besides the request and the link secret.
+    private struct ProofInput {
+        let credentials: [RequestedCredential]
+        let schemas: [String: Schema]
+        let credentialDefinitions: [String: CredentialDefinition]
+    }
+
+    /// 12id fork change (I22): reads and computes everything a proof from `requestedCredentials` needs, so that `createProof`
+    /// finds it ready, or waits for what is still running. Builds no proof.
+    func prepareProof(requestedCredentials: RequestedCredentials) async throws {
+        _ = try await gatherInput(requestedCredentials)
+    }
+
+    /// 12id fork change (I22): when the proof cannot be built, it is built once more from fresh data. Without a network there is
+    /// nothing to read again.
     func createProof(proofRequest: String, requestedCredentials: RequestedCredentials) async throws -> Data {
-        var anoncredsCreds = [RequestedCredential]()
-        let lock = NSLock() // 12id fork change (I11)
-        let credentialIds = requestedCredentials.getCredentialIdentifiers()
-        var schemaIds = Set<String>()
-        var credentialDefinitionIds = Set<String>()
-
-        try await credentialIds.concurrentForEach { [self] (credId) in
-            let credentialRecord = try await agent.credentialRepository.getByCredentialId(credId)
-            let credential = try Credential(json: credentialRecord.credential)
-            lock.withLock {
-                _ = schemaIds.insert(credential.schemaId())
-                _ = credentialDefinitionIds.insert(credential.credDefId())
-            }
-
-            var requestedAttributes = [String: Bool]()
-            var requestedPredicates = [String]()
-            var timestamp: UInt64?
-            requestedCredentials.requestedAttributes.forEach { (referent, attr) in
-                if attr.credentialId == credId {
-                    requestedAttributes[referent] = attr.revealed
-                    if attr.timestamp != nil {
-                        timestamp = max(UInt64(attr.timestamp!), timestamp ?? 0)
-                    }
-                }
-            }
-            requestedCredentials.requestedPredicates.forEach { (referent, pred) in
-                if pred.credentialId == credId {
-                    requestedPredicates.append(referent)
-                    if pred.timestamp != nil {
-                        timestamp = max(UInt64(pred.timestamp!), timestamp ?? 0)
-                    }
-                }
-            }
-            var revocationState: CredentialRevocationState?
-            if timestamp != nil {
-                revocationState = try await revocationService.createRevocationState(credential: credential, timestamp: Int(timestamp!))
-            }
-            let requestedCredential = RequestedCredential(
-                cred: credential,
-                timestamp: timestamp,
-                revState: revocationState,
-                requestedAttributes: requestedAttributes,
-                requestedPredicates: requestedPredicates)
-            lock.withLock {
-                anoncredsCreds.append(requestedCredential)
-            }
+        do {
+            return try await buildProof(proofRequest: proofRequest, requestedCredentials: requestedCredentials)
+        } catch where !(error is CancellationError || error is LedgerUnreachableError) {
+            logger.warning("The proof could not be built; reading everything again: \(error)")
+            agent.ledgerAnswers.forget()
+            agent.revocationService.forgetStates()
+            return try await buildProof(proofRequest: proofRequest, requestedCredentials: requestedCredentials)
         }
+    }
 
-        let schemas = try await getSchemas(schemaIds: schemaIds)
-        let credentialDefinitions = try await getCredentialDefinitions(credentialDefinitionIds: credentialDefinitionIds)
+    private func buildProof(proofRequest: String, requestedCredentials: RequestedCredentials) async throws -> Data {
+        let input = try await gatherInput(requestedCredentials)
         let linkSecret = try await agent.anoncredsService.getLinkSecret(id: agent.wallet.linkSecretId!)
         do {
             let presentation = try Prover().createPresentation(
                 presReq: PresentationRequest(json: proofRequest),
-                requestedCredentials: anoncredsCreds,
+                requestedCredentials: input.credentials,
                 selfAttestedAttributes: [:],
                 linkSecret: linkSecret,
-                schemas: schemas,
-                credDefs: credentialDefinitions)
+                schemas: input.schemas,
+                credDefs: input.credentialDefinitions)
 
             return presentation.toJson().data(using: .utf8)!
         } catch {
@@ -455,12 +435,44 @@ public class ProofService {
         }
     }
 
+    /// The ledger is asked for everything at once.
+    private func gatherInput(_ requestedCredentials: RequestedCredentials) async throws -> ProofInput {
+        let credentials = try await requestedCredentials.getCredentialIdentifiers().concurrentMap { [self] credId -> (id: String, credential: Credential) in
+            let record = try await agent.credentialRepository.getByCredentialId(credId)
+            return (credId, try Credential(json: record.credential))
+        }
+        let schemaIds = Set(credentials.map { $0.credential.schemaId() })
+        let credentialDefinitionIds = Set(credentials.map { $0.credential.credDefId() })
+        async let schemas = getSchemas(schemaIds: schemaIds)
+        async let credentialDefinitions = getCredentialDefinitions(credentialDefinitionIds: credentialDefinitionIds)
+        let requested = try await credentials.concurrentMap { [self] item -> RequestedCredential in
+            try await requestedCredential(item.id, item.credential, requestedCredentials)
+        }
+        return ProofInput(credentials: requested, schemas: try await schemas, credentialDefinitions: try await credentialDefinitions)
+    }
+
+    private func requestedCredential(_ credId: String, _ credential: Credential, _ requestedCredentials: RequestedCredentials) async throws -> RequestedCredential {
+        let attributes = requestedCredentials.requestedAttributes.filter { $0.value.credentialId == credId }
+        let predicates = requestedCredentials.requestedPredicates.filter { $0.value.credentialId == credId }
+        let timestamp = (attributes.values.compactMap { $0.timestamp } + predicates.values.compactMap { $0.timestamp }).max()
+        var revocationState: CredentialRevocationState?
+        if let timestamp = timestamp {
+            revocationState = try await agent.revocationService.createRevocationState(credential: credential, timestamp: timestamp)
+        }
+        return RequestedCredential(
+            cred: credential,
+            timestamp: timestamp.map { UInt64($0) },
+            revState: revocationState,
+            requestedAttributes: attributes.mapValues { $0.revealed },
+            requestedPredicates: Array(predicates.keys))
+    }
+
     func getSchemas(schemaIds: Set<String>) async throws -> [String: Schema] {
         var schemas = [String: Schema]()
         let lock = NSLock()
 
         try await schemaIds.concurrentForEach { [self] schemaId in
-            let (schema, _) = try await agent.ledgerService.getSchema(schemaId: schemaId)
+            let (schema, _) = try await agent.ledgerAnswers.getSchema(schemaId: schemaId)
             try lock.withLock {
                 schemas[schemaId] = try Schema(json: schema)
             }
@@ -474,7 +486,7 @@ public class ProofService {
         let lock = NSLock()
 
         try await credentialDefinitionIds.concurrentForEach { [self] credentialDefinitionId in
-            let credentialDefinition = try await agent.ledgerService.getCredentialDefinition(id: credentialDefinitionId)
+            let credentialDefinition = try await agent.ledgerAnswers.getCredentialDefinition(id: credentialDefinitionId)
             try lock.withLock {
                 credentialDefinitions[credentialDefinitionId] = try CredentialDefinition(json: credentialDefinition)
             }
@@ -488,7 +500,7 @@ public class ProofService {
         let lock = NSLock()
 
         try await revocationRegistryIds.concurrentForEach { [self] revocationRegistryId in
-            let revocationRegistryDefinition = try await agent.ledgerService.getRevocationRegistryDefinition(id: revocationRegistryId)
+            let revocationRegistryDefinition = try await agent.ledgerAnswers.getRevocationRegistryDefinition(id: revocationRegistryId)
             try lock.withLock {
                 revocationRegistryDefinitions[revocationRegistryId] = try RevocationRegistryDefinition(json: revocationRegistryDefinition)
             }

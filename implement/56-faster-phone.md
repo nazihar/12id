@@ -1,6 +1,6 @@
 # A faster answer from the phone: plan
 
-**Status:** S1 to S4 approved by the owner on 2026-12-25 ("Measure, then build and test"). S1 is being prepared. Each release (S5) needs their word. Evidence will go in `57-faster-phone-findings.md`.
+**Status:** S1 to S4 approved by the owner on 2026-12-25 ("Measure, then build and test"). S2 is built. S3 is built and waits for its tests on GitHub's Macs. S1 and S4 wait for the phone; the build for the "before" numbers is commit `ed279f5`, and `infra/smoke/sdk-android-speed.ts` measures both. Each release (S5) needs their word. Evidence will go in `57-faster-phone-findings.md`.
 
 ## Context
 Since platform 0.15.1 the bank's backend knows the result 0.14 to 0.19 s after the proof arrives ([`55`](55-faster-results-findings.md)). What is left is the phone: **about 1.5 s between "Approve" and the proof's arrival** (1.4 s after a passed face check, 2 approvals on 2026-12-24). After that the Demo app asks its backend only once a second, so the user can wait up to 1 s more.
@@ -50,6 +50,7 @@ Found while reading the code; iOS does not have them.
 
 ### Details for the build
 - **1:** in `LedgerService` (fork change F16 on Android, I22 on iOS). A failed read is never kept. The revocation is kept by registry **and** the time named in the request; `credentialStatus()` asks with the current time and so always reads the ledger. The number of kept entries is limited.
+- **1, without a preparation:** the reads that are left after the tap (registry, schema, card definition) are made at the same time instead of one after the other.
 - **2:** starts in `pendingProofRequests()` and `proofRequestOptions()`, once for each request and at most three requests at a time. It runs in the wallet session's scope. An error there is logged and nothing else; the tap then does the work as today. When the user picks another card than the prepared one, only step 6 is done again.
 - **2, tap during the preparation:** the tap waits for the running work instead of starting it again.
 - **3:** when the platform wants a face check, the built proof is thrown away and the app gets the same error as today.

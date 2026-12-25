@@ -18,6 +18,14 @@ struct ReferentCredential {
 public class RevocationService {
     let agent: Agent
     let logger = AgentLogger(category: "RevocationService")
+    /// 12id fork change (I22): a card's state for one moment is computed once.
+    private let states = SharedReads<StateKey, CredentialRevocationState>(maxKept: 32)
+
+    private struct StateKey: Hashable {
+        let registryId: String
+        let index: UInt32
+        let timestamp: Int
+    }
 
     init(agent: Agent) {
         self.agent = agent
@@ -72,10 +80,11 @@ public class RevocationService {
     public func getRevocationStatus(
         credentialRevocationId: String,
         revocationRegistryId: String,
-        revocationInterval: RevocationInterval) async throws -> (revoked: Bool, deltaTimestamp: Int) {
+        revocationInterval: RevocationInterval,
+        fresh: Bool = false) async throws -> (revoked: Bool, deltaTimestamp: Int) {
 
         try assertRevocationInterval(revocationInterval)
-        let (revocationRegistryDeltaJson, deltaTimestamp) = try await agent.ledgerService.getRevocationRegistryDelta(id: revocationRegistryId, to: revocationInterval.to!, from: 0)
+        let (revocationRegistryDeltaJson, deltaTimestamp) = try await agent.ledgerAnswers.getRevocationRegistryDelta(id: revocationRegistryId, to: revocationInterval.to!, fresh: fresh)
         let revocationRegistryDelta = try JSONDecoder().decode(RevocationRegistryDelta.self, from: revocationRegistryDeltaJson.data(using: .utf8)!)
         guard let credentialRevocationId = Int(credentialRevocationId) else {
             throw AriesFrameworkError.frameworkError("credentialRevocationId conversion to Int failed.")
@@ -90,15 +99,25 @@ public class RevocationService {
             throw AriesFrameworkError.frameworkError("Credential does not have revocation information.")
         }
 
-        let revocationRegistryDefinition = try RevocationRegistryDefinition(json: try await agent.ledgerService.getRevocationRegistryDefinition(id: revocationRegistryId))
-        let (revocationRegistryDelta, deltaTimestamp) = try await agent.ledgerService.getRevocationRegistryDelta(id: revocationRegistryId, to: timestamp, from: 0)
+        let key = StateKey(registryId: revocationRegistryId, index: UInt32(credentialRevocationId), timestamp: timestamp)
+        return try await states.get(key) { [self] in try await computeRevocationState(key) }
+    }
+
+    /// 12id fork change (I22): the next proof computes its states again.
+    func forgetStates() {
+        states.forget()
+    }
+
+    private func computeRevocationState(_ key: StateKey) async throws -> CredentialRevocationState {
+        let revocationRegistryDefinition = try RevocationRegistryDefinition(json: try await agent.ledgerAnswers.getRevocationRegistryDefinition(id: key.registryId))
+        let (revocationRegistryDelta, deltaTimestamp) = try await agent.ledgerAnswers.getRevocationRegistryDelta(id: key.registryId, to: key.timestamp)
         let tailsFile = try await downloadTails(revocationRegistryDefinition: revocationRegistryDefinition)
 
         let revocationState = try Prover().createRevocationState(
             revRegDef: revocationRegistryDefinition,
             revRegDelta: Anoncreds.RevocationRegistryDelta(json: revocationRegistryDelta),
             timestamp: UInt64(deltaTimestamp),
-            revRegIdx: UInt32(credentialRevocationId),
+            revRegIdx: key.index,
             tailsPath: tailsFile.path)
         return revocationState
     }
@@ -126,8 +145,8 @@ public class RevocationService {
 
                 try assertRevocationInterval(requestRevocationInterval)
 
-                let revocationRegistryDefinition = try RevocationRegistryDefinition(json: try await agent.ledgerService.getRevocationRegistryDefinition(id: revocationRegistryId))
-                let (revocationRegistryDelta, deltaTimestamp) = try await agent.ledgerService.getRevocationRegistryDelta(id: revocationRegistryId, to: requestRevocationInterval.to!, from: 0)
+                let revocationRegistryDefinition = try RevocationRegistryDefinition(json: try await agent.ledgerAnswers.getRevocationRegistryDefinition(id: revocationRegistryId))
+                let (revocationRegistryDelta, deltaTimestamp) = try await agent.ledgerAnswers.getRevocationRegistryDelta(id: revocationRegistryId, to: requestRevocationInterval.to!)
                 let tailsFile = try await downloadTails(revocationRegistryDefinition: revocationRegistryDefinition)
 
                 let revocationState = try Prover().createRevocationState(

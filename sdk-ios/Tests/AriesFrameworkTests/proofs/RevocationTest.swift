@@ -150,4 +150,84 @@ class RevocationTest: XCTestCase {
         XCTAssertEqual(faberProofRecord.state, .PresentationReceived)
         XCTAssertEqual(faberProofRecord.isVerified, false)
     }
+
+    // MARK: 12id fork change (I22)
+
+    private func receiveProofRequest() async throws -> (atFaber: ProofExchangeRecord, atAlice: ProofExchangeRecord) {
+        let sent = try await faberAgent.proofs.requestProof(connectionId: faberConnection.id, proofRequest: try await getProofRequest())
+        let arrived = try await AsyncWaiter.wait(timeout: 10) {
+            try await self.aliceAgent.proofRepository.findByThreadAndConnectionId(threadId: sent.threadId, connectionId: self.aliceConnection.id) != nil
+        }
+        XCTAssertTrue(arrived)
+        return (sent, try await getProofRecord(for: aliceAgent, threadId: sent.threadId))
+    }
+
+    private func isVerified(_ record: ProofExchangeRecord) async throws -> Bool? {
+        let arrived = try await AsyncWaiter.wait(timeout: 10) {
+            try await self.faberAgent.proofRepository.getById(record.id).state == .PresentationReceived
+        }
+        XCTAssertTrue(arrived)
+        return try await faberAgent.proofRepository.getById(record.id).isVerified
+    }
+
+    private func answer(_ record: ProofExchangeRecord, with credentialId: String? = nil) async throws {
+        let retrieved = try await aliceAgent.proofs.getRequestedCredentialsForProofRequest(proofRecordId: record.id)
+        var selected = try await aliceAgent.proofService.autoSelectCredentialsForProofRequest(retrievedCredentials: retrieved)
+        if let credentialId = credentialId {
+            selected.requestedAttributes["name"] = retrieved.requestedAttributes["name"]?.first { $0.credentialId == credentialId }
+            selected.requestedPredicates["age"] = retrieved.requestedPredicates["age"]?.first { $0.credentialId == credentialId }
+        }
+        _ = try await aliceAgent.proofs.acceptRequest(proofRecordId: record.id, requestedCredentials: selected)
+    }
+
+    private func aliceLedger() throws -> FakeLedgerService {
+        return try XCTUnwrap(aliceAgent.ledgerService as? FakeLedgerService)
+    }
+
+    /// Everything the answer needs from the ledger is there, also when the card is revoked right after the request.
+    func testAPreparedRequestIsAnsweredWithoutTheLedger() async throws {
+        try await issueCredential()
+        let (atFaber, atAlice) = try await receiveProofRequest()
+        try await aliceAgent.proofs.prepareAnswer(proofRecordId: atAlice.id)
+        let untouched = try await getProofRecord(for: aliceAgent, threadId: atAlice.threadId)
+        XCTAssertEqual(untouched.state, .RequestReceived, "nothing is answered yet")
+
+        try await revokeCredential()
+        try aliceLedger().isOffline = true
+        try await answer(atAlice)
+        let verified = try await isVerified(atFaber)
+        XCTAssertEqual(verified, true)
+    }
+
+    /// Two cards of one registry share its answers. Which of them was prepared does not matter.
+    func testAnotherCardThanThePreparedOneNeedsNoLedgerEither() async throws {
+        try await issueCredential()
+        try await issueCredential()
+        let cards = await aliceAgent.credentialRepository.getAll()
+        XCTAssertEqual(cards.count, 2)
+        let (atFaber, atAlice) = try await receiveProofRequest()
+        try await aliceAgent.proofs.prepareAnswer(proofRecordId: atAlice.id)
+
+        try aliceLedger().isOffline = true
+        let retrieved = try await aliceAgent.proofs.getRequestedCredentialsForProofRequest(proofRecordId: atAlice.id)
+        let other = try XCTUnwrap(retrieved.requestedAttributes["name"]?.last?.credentialId)
+        XCTAssertNotEqual(other, retrieved.requestedAttributes["name"]?.first?.credentialId)
+        try await answer(atAlice, with: other)
+        let verified = try await isVerified(atFaber)
+        XCTAssertEqual(verified, true)
+    }
+
+    func testAProofThatPreparedDataBreaksIsBuiltFromFreshData() async throws {
+        try await issueCredential()
+        let (atFaber, atAlice) = try await receiveProofRequest()
+        let ledger = try aliceLedger()
+        aliceAgent.ledgerAnswers.forget()
+        ledger.isGarbled = true
+        _ = try await aliceAgent.ledgerAnswers.getCredentialDefinition(id: credDefId)
+        ledger.isGarbled = false
+
+        try await answer(atAlice)
+        let verified = try await isVerified(atFaber)
+        XCTAssertEqual(verified, true)
+    }
 }

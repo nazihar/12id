@@ -23,6 +23,8 @@ public class Agent {
     public var credentialExchangeRepository: CredentialExchangeRepository!
     public var didCommMessageRepository: DidCommMessageRepository!
     public var ledgerService: LedgerService!
+    /// 12id fork change (I22): what the ledger answered.
+    var ledgerAnswers: LedgerAnswers!
     public var credentialDefinitionRepository: CredentialDefinitionRepository!
     public var revocationRegistryRepository: RevocationRegistryRepository!
     public var anoncredsService: AnoncredsService!
@@ -64,6 +66,7 @@ public class Agent {
         self.credentialExchangeRepository = CredentialExchangeRepository(agent: self)
         self.didCommMessageRepository = DidCommMessageRepository(agent: self)
         self.ledgerService = IndyLedgerService(agent: self)
+        self.ledgerAnswers = LedgerAnswers(agent: self)
         self.credentialDefinitionRepository = CredentialDefinitionRepository(agent: self)
         self.revocationRegistryRepository = RevocationRegistryRepository(agent: self)
         self.anoncredsService = AnoncredsService(agent: self)
