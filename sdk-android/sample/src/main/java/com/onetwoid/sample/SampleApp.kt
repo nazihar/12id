@@ -51,6 +51,7 @@ class SampleApp : Application() {
                 LogLevel.Error -> Log.e(SDK_TAG, message, error)
             }
         },
+        minLogLevel = if (BuildConfig.SDK_DEBUG_LOG) LogLevel.Debug else LogLevel.Info,
         idlePollInterval = null,
         // This sample talks to staging, whose genesis file is signed with staging's key.
         genesisPublicKeys = listOf(BuildConfig.GENESIS_PUBLIC_KEY),

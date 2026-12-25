@@ -57,6 +57,15 @@ class DebugReceiver : BroadcastReceiver() {
                         val selection = OneTwoId.proofRequestOptions(request.id).defaultSelection()
                         if (selection != null) OneTwoId.respondToProofRequest(request.id, selection) else Log.w(SampleApp.TAG, "no selection for ${request.id}")
                     }
+                    // As RESPOND_PROOFS, for one request, with a line at each point smoke:sdk-android-speed measures from.
+                    "RESPOND_TIMED" -> {
+                        val request = OneTwoId.pendingProofRequests().single()
+                        Log.i(SampleApp.TAG, "speed tap")
+                        val selection = requireNotNull(OneTwoId.proofRequestOptions(request.id).defaultSelection()) { "no card fits" }
+                        Log.i(SampleApp.TAG, "speed chosen")
+                        OneTwoId.respondToProofRequest(request.id, selection)
+                        Log.i(SampleApp.TAG, "speed sent")
+                    }
                     "DECLINE_PROOFS" -> OneTwoId.pendingProofRequests().forEach { OneTwoId.declineProofRequest(it.id) }
                     "WIPE_WALLET_KEEP_STATE" -> wipeWalletKeepState(context)
                     // Phase 6: preset the mock capture (same|other|none|not-live) and run every pending face check.
