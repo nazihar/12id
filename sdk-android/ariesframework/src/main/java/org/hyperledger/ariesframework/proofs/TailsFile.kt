@@ -8,6 +8,7 @@ import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.security.MessageDigest
+import java.util.UUID
 
 /**
  * 12id fork change (F12): a revocation registry's tails file, fetched and checked before use.
@@ -19,7 +20,7 @@ import java.security.MessageDigest
  *   - it is fetched with the framework's client (`AgentHttpClient`);
  *   - it is refused over [MAX_TAILS_BYTES] (a registry of 100,000 is 24.4 MiB);
  *   - the base58 SHA-256 of what was read must equal `tailsHash`;
- *   - it is written to a temporary file and renamed, so a broken download never sits in the cache;
+ *   - it is written to a temporary file of its own (F16: two downloads at once used the same one) and renamed, so a broken download never sits in the cache;
  *   - a cached file that does not match is deleted and fetched again.
  */
 internal object TailsFile {
@@ -34,7 +35,7 @@ internal object TailsFile {
             target.delete()
         }
         target.parentFile?.mkdirs()
-        val partial = File(target.parentFile, "${target.name}.part")
+        val partial = File(target.parentFile, "${target.name}.${UUID.randomUUID()}.part")
         try {
             val digest = if (location.startsWith("http://") || location.startsWith("https://")) {
                 try {

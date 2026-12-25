@@ -42,7 +42,6 @@ import org.hyperledger.ariesframework.storage.DidCommMessageRole
 import org.hyperledger.ariesframework.util.concurrentForEach
 import org.hyperledger.ariesframework.util.concurrentMap
 import org.slf4j.LoggerFactory
-import kotlin.math.max
 
 class ProofService(val agent: Agent) {
     private val logger = LoggerFactory.getLogger(ProofService::class.java)
@@ -135,12 +134,14 @@ class ProofService(val agent: Agent) {
      * @param proofRecord the proof record for which to create the presentation.
      * @param requestedCredentials the requested credentials object specifying which credentials to use for the proof.
      * @param comment a comment to include in the presentation.
+     * @param beforeAnswer runs when the proof is built and nothing is stored yet; when it throws, the proof is dropped (F16).
      * @return the presentation message and an associated proof record.
      */
     suspend fun createPresentation(
         proofRecord: ProofExchangeRecord,
         requestedCredentials: RequestedCredentials,
         comment: String? = null,
+        beforeAnswer: suspend () -> Unit = {},
     ): Pair<PresentationMessage, ProofExchangeRecord> {
         proofRecord.assertState(ProofState.RequestReceived)
 
@@ -148,6 +149,7 @@ class ProofService(val agent: Agent) {
         val proofRequestMessage = MessageSerializer.decodeFromString(proofRequestMessageJson) as RequestPresentationMessage
 
         val proof = createProof(proofRequestMessage.indyProofRequest(), requestedCredentials)
+        beforeAnswer()
 
         val attachment = Attachment.fromData(proof, PresentationMessage.INDY_PROOF_ATTACHMENT_ID)
         val presentationMessage = PresentationMessage(comment, listOf(attachment))
@@ -384,72 +386,74 @@ class ProofService(val agent: Agent) {
         return agent.revocationService.getRevocationStatus(credentialRevocationId, revocationRegistryId, requestNonRevoked)
     }
 
+    /** 12id fork change (F16): what [createProof] needs besides the request and the link secret. */
+    private class ProofInput(
+        val credentials: List<RequestedCredential>,
+        val schemas: Map<String, Schema>,
+        val credentialDefinitions: Map<String, CredentialDefinition>,
+    )
+
+    /**
+     * 12id fork change (F16): reads and computes everything a proof from [requestedCredentials] needs, so that
+     * [createProof] finds it ready, or waits for what is still running. Builds no proof.
+     */
+    suspend fun prepareProof(requestedCredentials: RequestedCredentials) {
+        gatherInput(requestedCredentials)
+    }
+
     suspend fun createProof(proofRequest: String, requestedCredentials: RequestedCredentials): ByteArray {
         logger.debug("Creating proof with requestedCredentials: ${requestedCredentials.toJsonString()}")
-        val anoncredsCreds = mutableListOf<RequestedCredential>()
-        val credentialIds = requestedCredentials.getCredentialIdentifiers()
-        val schemaIds = mutableSetOf<String>()
-        val credentialDefinitionIds = mutableSetOf<String>()
-
-        credentialIds.concurrentForEach { credId ->
-            val credentialRecord = agent.credentialRepository.getByCredentialId(credId)
-            val credential = Credential(credentialRecord.credential)
-            schemaIds.add(credential.schemaId())
-            credentialDefinitionIds.add(credential.credDefId())
-
-            val requestedAttributes = mutableMapOf<String, Boolean>()
-            val requestedPredicates = mutableListOf<String>()
-            var timestamp: Int? = null
-            requestedCredentials.requestedAttributes.forEach { (referent, attr) ->
-                if (attr.credentialId == credId) {
-                    requestedAttributes[referent] = attr.revealed
-                    if (attr.timestamp != null) {
-                        timestamp = max(attr.timestamp, timestamp ?: 0)
-                    }
-                }
-            }
-            requestedCredentials.requestedPredicates.forEach { (referent, pred) ->
-                if (pred.credentialId == credId) {
-                    requestedPredicates.add(referent)
-                    if (pred.timestamp != null) {
-                        timestamp = max(pred.timestamp, timestamp ?: 0)
-                    }
-                }
-            }
-            val revocationState = if (timestamp != null) {
-                agent.revocationService.createRevocationState(credential, timestamp!!)
-            } else {
-                null
-            }
-            val requestedCredential = RequestedCredential(
-                credential,
-                timestamp?.toULong(),
-                revocationState,
-                requestedAttributes,
-                requestedPredicates,
-            )
-            anoncredsCreds.add(requestedCredential)
-        }
-
-        val schemas = getSchemas(schemaIds)
-        val credentialDefinitions = getCredentialDefinitions(credentialDefinitionIds)
         val linkSecret = agent.anoncredsService.getLinkSecret(agent.wallet.linkSecretId!!)
 
-        val started = System.nanoTime()
-        try {
-            val presentation = Prover().createPresentation(
-                PresentationRequest(proofRequest),
-                anoncredsCreds,
-                emptyMap(),
-                linkSecret,
-                schemas,
-                credentialDefinitions,
-            )
-            logger.debug("Proof built in ${(System.nanoTime() - started) / 1_000_000} ms")
-            return presentation.toJson().toByteArray()
-        } catch (e: Exception) {
-            throw Exception("Cannot create a proof using the provided credentials. $e")
+        return onceMoreWithFreshData(
+            forget = {
+                logger.warn("The proof could not be built; reading everything again: ${it.message}")
+                agent.ledgerService.forgetAnswers()
+                agent.revocationService.forgetStates()
+            },
+        ) {
+            val input = gatherInput(requestedCredentials)
+            val started = System.nanoTime()
+            try {
+                val presentation = Prover().createPresentation(
+                    PresentationRequest(proofRequest),
+                    input.credentials,
+                    emptyMap(),
+                    linkSecret,
+                    input.schemas,
+                    input.credentialDefinitions,
+                )
+                logger.debug("Proof built in ${(System.nanoTime() - started) / 1_000_000} ms")
+                presentation.toJson().toByteArray()
+            } catch (e: Exception) {
+                throw Exception("Cannot create a proof using the provided credentials. $e")
+            }
         }
+    }
+
+    // 12id fork change (F16): the tasks return their results. Upstream had them add to shared lists without a lock, so
+    // with two credentials one could go missing. The ledger is asked for everything at once.
+    private suspend fun gatherInput(requestedCredentials: RequestedCredentials): ProofInput = coroutineScope {
+        val credentials = requestedCredentials.getCredentialIdentifiers().concurrentMap { credId ->
+            credId to Credential(agent.credentialRepository.getByCredentialId(credId).credential)
+        }
+        val schemas = async { getSchemas(credentials.map { (_, credential) -> credential.schemaId() }.toSet()) }
+        val credentialDefinitions = async { getCredentialDefinitions(credentials.map { (_, credential) -> credential.credDefId() }.toSet()) }
+        val requested = credentials.concurrentMap { (credId, credential) -> requestedCredential(credId, credential, requestedCredentials) }
+        ProofInput(requested, schemas.await(), credentialDefinitions.await())
+    }
+
+    private suspend fun requestedCredential(credId: String, credential: Credential, requestedCredentials: RequestedCredentials): RequestedCredential {
+        val attributes = requestedCredentials.requestedAttributes.filterValues { it.credentialId == credId }
+        val predicates = requestedCredentials.requestedPredicates.filterValues { it.credentialId == credId }
+        val timestamp = (attributes.values.mapNotNull { it.timestamp } + predicates.values.mapNotNull { it.timestamp }).maxOrNull()
+        return RequestedCredential(
+            credential,
+            timestamp?.toULong(),
+            timestamp?.let { agent.revocationService.createRevocationState(credential, it) },
+            attributes.mapValues { it.value.revealed },
+            predicates.keys.toList(),
+        )
     }
 
     suspend fun getSchemas(schemaIds: Set<String>): Map<String, Schema> {

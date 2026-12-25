@@ -17,6 +17,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.int
@@ -47,6 +48,7 @@ class LedgerService(val agent: Agent) {
     private val logger = LoggerFactory.getLogger(LedgerService::class.java)
     @Volatile private var pool: Pool? = null
     private val reopening = Mutex()
+    private val answers = LedgerAnswers()
     private val ledger = Ledger()
     private val issuer = Issuer()
     private val jsonIgnoreUnknown = Json { ignoreUnknownKeys = true }
@@ -115,7 +117,10 @@ class LedgerService(val agent: Agent) {
         return schema.schemaId()
     }
 
-    suspend fun getSchema(schemaId: String): Pair<String, Int> {
+    /** 12id fork change (F16): asked once and kept, like the definitions below. */
+    suspend fun getSchema(schemaId: String): Pair<String, Int> = answers.schema(schemaId) { readSchema(schemaId) }
+
+    private suspend fun readSchema(schemaId: String): Pair<String, Int> {
         logger.debug("Get Schema with id: $schemaId")
         val res = submitReadRequest { ledger.buildGetSchemaRequest(null, schemaId) }
         val response = jsonIgnoreUnknown.decodeFromString<SchemaResponse>(res)
@@ -175,7 +180,9 @@ class LedgerService(val agent: Agent) {
         return credDefId
     }
 
-    suspend fun getCredentialDefinition(id: String): String {
+    suspend fun getCredentialDefinition(id: String): String = answers.definition(id) { readCredentialDefinition(id) }
+
+    private suspend fun readCredentialDefinition(id: String): String {
         logger.debug("Get CredentialDefinition with id: $id")
         val response = submitReadRequest { ledger.buildGetCredDefRequest(null, id) }
         val json = Json.decodeFromString<JsonObject>(response)
@@ -184,7 +191,8 @@ class LedgerService(val agent: Agent) {
         val tag = result?.get("tag")
         val type = result?.get("signature_type")
         val ref = result?.get("ref")?.jsonPrimitive?.int
-        if (tag == null || type == null || ref == null) {
+        // 12id fork change (F16): for an unknown id the data is null; that must not be kept as an answer.
+        if (data == null || data is JsonNull || tag == null || type == null || ref == null) {
             throw Exception("Invalid cred def response")
         }
 
@@ -261,7 +269,9 @@ class LedgerService(val agent: Agent) {
         return revRegId
     }
 
-    suspend fun getRevocationRegistryDefinition(id: String): String {
+    suspend fun getRevocationRegistryDefinition(id: String): String = answers.definition(id) { readRevocationRegistryDefinition(id) }
+
+    private suspend fun readRevocationRegistryDefinition(id: String): String {
         logger.debug("Get RevocationRegistryDefinition with id: $id")
         val response = submitReadRequest { ledger.buildGetRevocRegDefRequest(null, id) }
         val json = Json.decodeFromString<JsonObject>(response)
@@ -279,11 +289,19 @@ class LedgerService(val agent: Agent) {
         return Json.encodeToString(data)
     }
 
+    /** 12id fork change (F16): kept for [to], the time a proof request names. [fresh] always reads, for the status now. */
     suspend fun getRevocationRegistryDelta(
         id: String,
         to: Int = (System.currentTimeMillis() / 1000L).toInt(),
         from: Int = 0,
-    ): Pair<String, Int> {
+        fresh: Boolean = false,
+    ): Pair<String, Int> =
+        if (fresh) readRevocationRegistryDelta(id, to, from) else answers.delta(id, from, to) { readRevocationRegistryDelta(id, to, from) }
+
+    /** 12id fork change (F16): the next question for anything reads the ledger again. */
+    fun forgetAnswers() = answers.forget()
+
+    private suspend fun readRevocationRegistryDelta(id: String, to: Int, from: Int): Pair<String, Int> {
         logger.debug("Get RevocationRegistryDelta with id: $id")
         val res = submitReadRequest { ledger.buildGetRevocRegDeltaRequest(null, id, from.toLong(), to.toLong()) }
         val response = jsonIgnoreUnknown.decodeFromString<RevRegDeltaResponse>(res)
