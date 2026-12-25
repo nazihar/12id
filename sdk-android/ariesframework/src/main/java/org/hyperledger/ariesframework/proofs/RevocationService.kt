@@ -11,6 +11,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import org.hyperledger.ariesframework.agent.Agent
 import org.hyperledger.ariesframework.agent.AgentHttpClient
+import org.hyperledger.ariesframework.ledger.SharedReads
 import org.hyperledger.ariesframework.proofs.models.IndyCredentialInfo
 import org.hyperledger.ariesframework.proofs.models.PartialProof
 import org.hyperledger.ariesframework.proofs.models.ProofRequest
@@ -33,7 +34,11 @@ private data class ReferentCredential(
     val type: ReferentType,
 )
 
+private data class StateKey(val registryId: String, val index: UInt, val timestamp: Int)
+
 class RevocationService(val agent: Agent) {
+    // 12id fork change (F16): a card's state for one moment is computed once.
+    private val states = SharedReads<StateKey, CredentialRevocationState>(maxKept = 32)
     private val logger = LoggerFactory.getLogger(RevocationService::class.java)
 
     suspend fun getRevocationRegistries(proof: PartialProof): String {
@@ -94,11 +99,13 @@ class RevocationService(val agent: Agent) {
         credentialRevocationId: String,
         revocationRegistryId: String,
         revocationInterval: RevocationInterval,
+        fresh: Boolean = false,
     ): Pair<Boolean, Int> {
         val (revocationRegistryDeltaJson, deltaTimestamp) = agent.ledgerService.getRevocationRegistryDelta(
             revocationRegistryId,
             revocationInterval.to!!,
             0,
+            fresh,
         )
         val revocationRegistryDelta = Json.decodeFromString<RevocationRegistryDelta>(revocationRegistryDeltaJson)
         val credentialRevocationIdInt = credentialRevocationId.toInt()
@@ -115,6 +122,19 @@ class RevocationService(val agent: Agent) {
         val revocationRegistryId = credential.revRegId()
             ?: throw Exception("Credential does not have revocation information.")
 
+        return states.get(StateKey(revocationRegistryId, credentialRevocationId, timestamp)) {
+            computeRevocationState(credentialRevocationId, revocationRegistryId, timestamp)
+        }
+    }
+
+    /** 12id fork change (F16): the next proof computes its states again. */
+    fun forgetStates() = states.forget()
+
+    private suspend fun computeRevocationState(
+        credentialRevocationId: UInt,
+        revocationRegistryId: String,
+        timestamp: Int,
+    ): CredentialRevocationState {
         val revocationRegistryDefinition = RevocationRegistryDefinition(
             agent.ledgerService.getRevocationRegistryDefinition(revocationRegistryId),
         )

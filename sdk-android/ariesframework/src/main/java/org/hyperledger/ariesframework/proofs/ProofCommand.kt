@@ -76,18 +76,21 @@ class ProofCommand(val agent: Agent, private val dispatcher: Dispatcher) {
      * @param proofRecordId the id of the proof record for which to accept the request.
      * @param requestedCredentials the requested credentials object specifying which credentials to use for the proof.
      * @param comment a comment to include in the presentation message.
+     * @param beforeSend runs when the proof is built; when it throws, the proof is dropped and nothing is sent (12id fork change F16).
      * @return proof record associated with the sent presentation message.
      */
     suspend fun acceptRequest(
         proofRecordId: String,
         requestedCredentials: RequestedCredentials,
         comment: String? = null,
+        beforeSend: suspend () -> Unit = {},
     ): ProofExchangeRecord {
         val record = agent.proofRepository.getById(proofRecordId)
         val (message, _) = agent.proofService.createPresentation(
             record,
             requestedCredentials,
             comment,
+            beforeSend,
         )
 
         val connection = agent.connectionRepository.getById(record.connectionId)
@@ -95,6 +98,17 @@ class ProofCommand(val agent: Agent, private val dispatcher: Dispatcher) {
 
         // 12id fork change (F13): only now, so a request whose answer could not be sent can be answered again.
         return agent.proofService.markAnswered(proofRecordId, ProofState.PresentationSent)
+    }
+
+    /**
+     * 12id fork change (F16): does the slow part of answering a request ahead: the ledger reads, the tails file and the
+     * revocation state, for the credentials that would be selected automatically. Builds no proof and sends nothing.
+     *
+     * @param proofRecordId the id of the proof record to prepare for.
+     */
+    suspend fun prepareAnswer(proofRecordId: String) {
+        val retrieved = getRequestedCredentialsForProofRequest(proofRecordId)
+        agent.proofService.prepareProof(agent.proofService.autoSelectCredentialsForProofRequest(retrieved))
     }
 
     /**

@@ -22,9 +22,11 @@ import com.onetwoid.sdk.internal.MediatorInvitationPolicy
 import com.onetwoid.sdk.internal.PickupRunner
 import com.onetwoid.sdk.internal.PlatformClient
 import com.onetwoid.sdk.internal.PlatformRefusal
+import com.onetwoid.sdk.internal.ProofPreparer
 import com.onetwoid.sdk.internal.ProofAcknowledged
 import com.onetwoid.sdk.internal.SdkLog
 import com.onetwoid.sdk.internal.SdkStore
+import com.onetwoid.sdk.internal.whileChecking
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -198,7 +200,7 @@ public object OneTwoId {
         if (registryId == null || index == null) return@withSession CredentialStatus.NotRevocable
         val now = (System.currentTimeMillis() / 1000).toInt()
         try {
-            val (revoked, _) = s.agent.revocationService.getRevocationStatus(index, registryId, RevocationInterval(now, now))
+            val (revoked, _) = s.agent.revocationService.getRevocationStatus(index, registryId, RevocationInterval(now, now), fresh = true)
             if (revoked) CredentialStatus.Revoked else CredentialStatus.Active
         } catch (error: CancellationException) {
             throw error
@@ -244,6 +246,7 @@ public object OneTwoId {
 
     public suspend fun pendingProofRequests(): List<ProofRequest> = withSession { s ->
         val records = s.agent.proofRepository.findByQuery(tagQuery("state", ProofState.RequestReceived.name))
+        records.forEach { s.preparer.start(it.id) }
         val requirements = requirementsByThread(s, records.map { it.threadId })
         records.map { record ->
             Mappers.proofRequest(
@@ -259,6 +262,7 @@ public object OneTwoId {
     /** The stored credentials that can answer each group of the request. */
     public suspend fun proofRequestOptions(id: String): ProofRequestOptions = withSession { s ->
         requireProofRequest(s, id)
+        s.preparer.start(id)
         Mappers.proofRequestOptions(id, s.agent.proofs.getRequestedCredentialsForProofRequest(id))
     }
 
@@ -271,12 +275,14 @@ public object OneTwoId {
     public suspend fun respondToProofRequest(id: String, selection: ProofSelection): Unit = withSession { s ->
         s.answers.withLock(id) {
             val threadId = requireProofRequest(s, id)
-            // Before building the proof: a presentation sent without a pass is withheld by the platform anyway.
-            BiometricMapping.guard(id, requirementsByThread(s, listOf(threadId))[threadId])
-            val requested = Mappers.requestedCredentials(s.agent.proofs.getRequestedCredentialsForProofRequest(id), selection)
-            // The acknowledgement comes back through the mediator.
-            sendAnswer(s, { (it is ProofAcknowledged && it.requestId == id) || (it is WalletEvent.ExchangeFailed && it.exchangeId == id) }) {
-                s.agent.proofs.acceptRequest(id, requested)
+            // The proof is built meanwhile and sent only once this has passed; a presentation sent without a pass is
+            // withheld by the platform anyway.
+            whileChecking({ BiometricMapping.guard(id, requirementsByThread(s, listOf(threadId))[threadId]) }) { checked ->
+                val requested = Mappers.requestedCredentials(s.agent.proofs.getRequestedCredentialsForProofRequest(id), selection)
+                // The acknowledgement comes back through the mediator.
+                sendAnswer(s, { (it is ProofAcknowledged && it.requestId == id) || (it is WalletEvent.ExchangeFailed && it.exchangeId == id) }) {
+                    s.agent.proofs.acceptRequest(id, requested, beforeSend = checked)
+                }
             }
         }
     }
@@ -713,6 +719,7 @@ public object OneTwoId {
         val pickups = PickupRunner(scope, send = { agent.mediationRecipient.pickupMessages() }, events = agent.eventBus.events)
         val delivery = DeliveryScheduler(scope, pickups, config.idlePollInterval)
         val answers = ItemLocks()
+        val preparer = ProofPreparer(scope) { agent.proofs.prepareAnswer(it) }
 
         @Volatile var lifecycleObserver: DefaultLifecycleObserver? = null
 

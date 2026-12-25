@@ -18,6 +18,9 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.IOException
 import java.security.MessageDigest
+import java.util.concurrent.Callable
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 // 12id fork change (F12): a tails file is fetched with the framework's client, size-limited and checked against its hash.
 class TailsFileTest {
@@ -52,7 +55,22 @@ class TailsFileTest {
 
         assertEquals(target, file)
         assertArrayEquals(content, file.readBytes())
-        assertFalse("no partial file is left", folder.root.resolve("tails/$hash.part").exists())
+        assertEquals("no partial file is left", listOf(hash), folder.root.resolve("tails").list()!!.toList())
+    }
+
+    // F16: two cards of one registry, or the preparation and the answer, can need the same new file at once.
+    @Test
+    fun downloadsOfTheSameFileAtOnceDoNotDisturbEachOther() {
+        repeat(4) { server.enqueue(served(content).throttleBody(100_000, 100, TimeUnit.MILLISECONDS)) }
+        val target = folder.root.resolve("tails/$hash")
+        val pool = Executors.newFixedThreadPool(4)
+
+        val files = pool.invokeAll(List(4) { Callable { TailsFile.fetch(client, url(), hash, target) } }).map { it.get() }
+
+        pool.shutdown()
+        assertEquals(List(4) { target }, files)
+        assertArrayEquals(content, target.readBytes())
+        assertEquals(listOf(hash), target.parentFile!!.list()!!.toList())
     }
 
     // F14: no network is not a bad file.
@@ -84,7 +102,7 @@ class TailsFileTest {
             assertTrue(error.message!!.contains("does not match its hash"))
         }
         assertFalse(target.exists())
-        assertFalse(folder.root.resolve("tails/$hash.part").exists())
+        assertEquals("no partial file is left", 0, folder.root.resolve("tails").list()!!.size)
     }
 
     @Test
