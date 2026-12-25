@@ -69,6 +69,8 @@ class FakeLedgerService: LedgerService {
     let agent: Agent
     /// Set to make reads fail as they do without a connection.
     var isOffline = false
+    /// Set to make credential definitions unusable.
+    var isGarbled = false
     private let ledger = FakeLedger.shared
     private let issuer = Issuer()
 
@@ -127,7 +129,7 @@ class FakeLedgerService: LedgerService {
 
     func getCredentialDefinition(id: String) async throws -> String {
         try assertOnline()
-        return try ledger.credentialDefinition(id)
+        return isGarbled ? "{}" : try ledger.credentialDefinition(id)
     }
 
     func registerRevocationRegistryDefinition(did: DidInfo, revRegDefTemplate: RevocationRegistryDefinitionTemplate) async throws -> String {

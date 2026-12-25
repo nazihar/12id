@@ -292,7 +292,8 @@ final class WalletCore: @unchecked Sendable {
                 let (revoked, _) = try await session.agent.revocationService.getRevocationStatus(
                     credentialRevocationId: index,
                     revocationRegistryId: registryId,
-                    revocationInterval: RevocationInterval(from: now, to: now))
+                    revocationInterval: RevocationInterval(from: now, to: now),
+                    fresh: true)
                 return revoked ? .revoked : .active
             } catch is CancellationError {
                 throw CancellationError()
@@ -385,6 +386,7 @@ final class WalletCore: @unchecked Sendable {
         return try await withSession { session in
             let records = try await session.agent.proofRepository.query(tagQuery("state", ProofState.RequestReceived.rawValue))
                 .sorted { $0.createdAt < $1.createdAt }
+            records.forEach { session.preparer.start($0.id) }
             let requirements = await self.requirements(session, records.map { $0.threadId })
             var requests = [ProofRequest]()
             for record in records {
@@ -403,6 +405,7 @@ final class WalletCore: @unchecked Sendable {
     func proofRequestOptions(_ id: String) async throws -> ProofRequestOptions {
         return try await withSession { session in
             _ = try await self.requireProofRequest(session, id)
+            session.preparer.start(id)
             return Mappers.proofRequestOptions(id, try await session.agent.proofs.getRequestedCredentialsForProofRequest(proofRecordId: id))
         }
     }
@@ -411,19 +414,23 @@ final class WalletCore: @unchecked Sendable {
         try await withSession { session in
             try await session.answers.withLock(id) {
                 let threadId = try await self.requireProofRequest(session, id).threadId
-                // Before building the proof: a presentation sent without a pass is withheld by the platform anyway.
-                try BiometricMapping.check(id, await self.requirements(session, [threadId])[threadId])
-                let retrieved = try await session.agent.proofs.getRequestedCredentialsForProofRequest(proofRecordId: id)
-                let requested = try Mappers.requestedCredentials(retrieved, selection)
-                // The acknowledgement comes back through the mediator.
-                try await self.sendAnswer(session, settled: { signal in
-                    switch signal {
-                    case .proofAcknowledged(let requestId): return requestId == id
-                    case .event(.exchangeFailed(let exchangeId, _)): return exchangeId == id
-                    default: return false
-                    }
-                }, send: {
-                    _ = try await session.agent.proofs.acceptRequest(proofRecordId: id, requestedCredentials: requested)
+                // The proof is built meanwhile and sent only once this has passed; a presentation sent without a pass is withheld by
+                // the platform anyway.
+                try await whileChecking({
+                    try BiometricMapping.check(id, await self.requirements(session, [threadId])[threadId])
+                }, { checked in
+                    let retrieved = try await session.agent.proofs.getRequestedCredentialsForProofRequest(proofRecordId: id)
+                    let requested = try Mappers.requestedCredentials(retrieved, selection)
+                    // The acknowledgement comes back through the mediator.
+                    try await self.sendAnswer(session, settled: { signal in
+                        switch signal {
+                        case .proofAcknowledged(let requestId): return requestId == id
+                        case .event(.exchangeFailed(let exchangeId, _)): return exchangeId == id
+                        default: return false
+                        }
+                    }, send: {
+                        _ = try await session.agent.proofs.acceptRequest(proofRecordId: id, requestedCredentials: requested, beforeSend: checked)
+                    })
                 })
             }
         }

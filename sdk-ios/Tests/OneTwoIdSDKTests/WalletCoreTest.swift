@@ -284,6 +284,40 @@ final class WalletCoreTest: XCTestCase {
         _ = try await waitForCredential(offerId)
     }
 
+    /// The proof is built before the platform has answered; it must not leave.
+    func testAProofThatNeedsAFaceCheckIsNotSent() async throws {
+        try await connect()
+        let credDefId = try await network.publishCredentialDefinition(["name", "expiresOn"])
+        let offerId = try await receiveOffer(credDefId)
+        try await core.acceptOffer(offerId)
+        _ = try await waitForCredential(offerId)
+        let proofId = try await network.requestProof(credDefId, attribute: "name")
+        let threadId = try await network.proof(proofId).threadId
+        _ = try await core.sync(timeout: 20)
+
+        func requirement(_ status: String) -> FakePlatform.Answer {
+            return .init(200, """
+                {"requirements":[{"threadId":"\(threadId)","recordType":"proof","status":"\(status)","attemptsRemaining":3,
+                 "captureProvider":"mock","expiresAt":"2099-01-01T00:00:00.000Z"}]}
+                """)
+        }
+        FakePlatform.route("/v1/wallet/biometric-requirements", requirement("pending"))
+        let requests = try await core.pendingProofRequests()
+        let request = try XCTUnwrap(requests.first)
+        let selection = try await core.proofRequestOptions(request.id).defaultSelection()
+        await assertThrows("biometricRequired", { try await core.respondToProofRequest(request.id, selection: try XCTUnwrap(selection)) }) {
+            if case .biometricRequired(request.id) = $0 { return true }
+            return false
+        }
+        let held = try await network.proof(proofId)
+        XCTAssertEqual(held.state, .RequestSent)
+
+        FakePlatform.route("/v1/wallet/biometric-requirements", requirement("passed"))
+        try await core.respondToProofRequest(request.id, selection: try XCTUnwrap(selection))
+        let verified = try await AsyncWaiter.wait(timeout: 10) { [network] in try await network!.proof(proofId).state == .Done }
+        XCTAssertTrue(verified)
+    }
+
     func testAWalletWhoseKeyIsLostSaysSoAndStartsAgainAfterAReset() async throws {
         for mode in [FakeKeyWrapper.Mode.lost, .wrongKey] {
             keyWrapper.mode.withValue { $0 = .works }
