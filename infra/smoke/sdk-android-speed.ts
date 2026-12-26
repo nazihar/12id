@@ -50,21 +50,21 @@ interface Line {
   text: string
 }
 
-/** The app's log lines, with the phone's clock. */
+/** The app's log lines, with the phone's clock and without the class name the SDK puts in front. */
 async function log(): Promise<Line[]> {
   const raw = await adb('logcat', '-d', '-v', 'threadtime', '-s', 'onetwoid-sample', 'onetwoid-sdk')
   return raw.split('\n').flatMap((line) => {
     const m = /^(\d\d)-(\d\d) (\d\d):(\d\d):(\d\d)\.(\d{3})\s+\d+\s+\d+\s+\w\s+\S+\s*: (.*)$/.exec(line.trim())
     if (!m) return []
     const [month, day, hour, minute, second, ms] = m.slice(1, 7).map(Number)
-    return [{ at: Date.UTC(2000, month! - 1, day, hour, minute, second, ms), text: m[7]! }]
+    return [{ at: Date.UTC(2000, month! - 1, day, hour, minute, second, ms), text: m[7]!.replace(/^\[\w+\] /, '') }]
   })
 }
 
 /** The log is cleared before each action, so the next `dump` line is this action's. */
 async function action(name: string, extras: string[] = [], timeoutMs = 30_000): Promise<Dump> {
   await adb('logcat', '-c')
-  await adb('shell', 'am', 'broadcast', '-a', `${APP}.${name}`, '-p', APP, ...extras)
+  await adb('shell', 'am', 'broadcast', '-a', `${APP}.${name}`, '-p', APP, '--ez', 'brief', 'true', ...extras)
   const deadline = Date.now() + timeoutMs
   while (Date.now() < deadline) {
     const line = (await log()).find((l) => l.text.startsWith('dump {'))
@@ -93,7 +93,7 @@ interface Sample {
   total: number
   /** Until the card is chosen (proofRequestOptions). */
   choose: number
-  /** Ledger reads answered after the tap: how many, and their times added up. */
+  /** Ledger reads answered after the tap: how many, and the time at least one was open (they can run side by side). */
   reads: number
   readsMs: number
   tailsMs: number
@@ -114,19 +114,27 @@ function measure(phase: string, lines: Line[]): Sample {
   const during = lines.slice(tap, end + 1)
   const number = (pattern: RegExp) => during.flatMap((l) => pattern.exec(l.text)?.slice(1).map(Number) ?? [])
   const sum = (values: number[]) => values.reduce((a, b) => a + b, 0)
-  const reads = number(/^Ledger read answered after (\d+) ms/)
+  const at = (i: number) => lines[i]!.at
+  const reads = during.flatMap((l) => {
+    const took = /^Ledger read answered after (\d+) ms/.exec(l.text)
+    return took ? [{ from: Math.max(at(tap), l.at - Number(took[1])), to: l.at }] : []
+  })
+  let open = 0
+  let until = at(tap)
+  for (const read of reads.toSorted((a, b) => a.from - b.from)) {
+    open += Math.max(0, read.to - Math.max(read.from, until))
+    until = Math.max(until, read.to)
+  }
   const tails = number(/^Revocation state: tails file after (\d+) ms/)
   const state = number(/^Revocation state: .*computed in (\d+) ms/)
   const proof = number(/^Proof built in (\d+) ms/)
-  if (proof.length === 0) throw new Error('the log has no Debug lines: build the sample with -PsdkDebugLog')
   const send = during.find((l) => l.text.startsWith('Send outbound message of type') && l.text.includes('/presentation '))
-  const at = (i: number) => lines[i]!.at
   const sample = {
     phase, total: at(end) - at(tap), choose: at(chosen) - at(tap),
-    reads: reads.length, readsMs: sum(reads), tailsMs: sum(tails), stateMs: sum(state), proofMs: sum(proof),
+    reads: reads.length, readsMs: open, tailsMs: sum(tails), stateMs: sum(state), proofMs: sum(proof),
     sendMs: send ? at(end) - send.at : 0, otherMs: 0,
   }
-  // Reads made at the same time count once each, so with many cards this can go below 0.
+  // The revocation state is computed while other reads are open, so this can go below 0.
   sample.otherMs = sample.total - sample.readsMs - sample.tailsMs - sample.stateMs - sample.proofMs - sample.sendMs
   return sample
 }
@@ -139,6 +147,7 @@ let stayOnBefore = ''
 const receiver = startReceiver(Number(env('RECEIVER_PORT', '3201')), { secret: () => secret, walletBackend: { api, wallets: new Map(), requests: { count: 0 } } })
 const samples: Sample[] = []
 const failures: string[] = []
+let stepsMissing = false
 /** The steps of the first approval of each phase, as the log names them (ids cut). */
 const examples: Record<string, string[]> = {}
 
@@ -195,6 +204,8 @@ try {
         const lines = await log()
         const sample = measure(phase, lines)
         samples.push(sample)
+        // The total is right without them, so it is kept.
+        if (sample.proofMs === 0) stepsMissing = true
         examples[phase] ??= lines
           .slice(lines.findIndex((l) => l.text === 'speed tap'), lines.findIndex((l) => l.text === 'speed sent') + 1)
           .filter((l) => /^(speed |Get |Ledger read|Revocation state|Proof built|Downloading tails)/.test(l.text) || l.text.startsWith('Send outbound'))
@@ -228,6 +239,7 @@ try {
     return [phase, { count: own.length, ...Object.fromEntries(columns.map((c) => [c, median(own.map((s) => s[c]))])), slowest: Math.max(...own.map((s) => s.total)) }]
   })))
   for (const [phase, lines] of Object.entries(examples)) console.log(`\n${phase}, first approval:\n${lines.join('\n')}`)
+  if (stepsMissing) console.log('\nThe steps are missing from the log, only the totals count: build the sample with -PsdkDebugLog.')
   writeFileSync(out, `${JSON.stringify({ label, device, at: now(), samples, failures, examples }, null, 2)}\n`)
   console.log(`\nsaved to ${out}`)
   passed = failures.length === 0

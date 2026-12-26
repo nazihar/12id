@@ -1,6 +1,6 @@
 # A faster answer from the phone: plan
 
-**Status:** S1 to S4 approved by the owner on 2026-12-25 ("Measure, then build and test"). S2 is built. S3 is built and waits for its tests on GitHub's Macs. S1 and S4 wait for the phone; the build for the "before" numbers is commit `ed279f5`, and `infra/smoke/sdk-android-speed.ts` measures both. Each release (S5) needs their word. Evidence will go in `57-faster-phone-findings.md`.
+**Status:** S1 to S4 approved by the owner on 2026-12-25 ("Measure, then build and test"). S2 is built. S3 is built and its tests pass. S1 and S4 are being measured with `infra/smoke/sdk-android-speed.ts`; the "before" build is the SDK of commit `ed279f5` with the sample app and script of today. Each release (S5) needs their word. Evidence will go in `57-faster-phone-findings.md`.
 
 ## Context
 Since platform 0.15.1 the bank's backend knows the result 0.14 to 0.19 s after the proof arrives ([`55`](55-faster-results-findings.md)). What is left is the phone: **about 1.5 s between "Approve" and the proof's arrival** (1.4 s after a passed face check, 2 approvals on 2026-12-24). After that the Demo app asks its backend only once a second, so the user can wait up to 1 s more.
