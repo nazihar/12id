@@ -20,6 +20,7 @@ import kotlin.time.Duration.Companion.seconds
  * Debug-only entry points for `smoke:sdk-android`, driven with
  * `adb shell am broadcast -a com.onetwoid.sample.<ACTION> [--es url <invitation>] [--ei seconds <n>]`.
  * Every action logs one `dump {json}` line the smoke reads from logcat; STATUS adds revocation statuses and proof candidates.
+ * `--ez brief true` leaves only the ids: Android cuts a line at about 4,000 characters, which 16 cards reach.
  */
 class DebugReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -76,13 +77,24 @@ class DebugReceiver : BroadcastReceiver() {
                     }
                     "DUMP", "STATUS" -> Unit
                 }
-                Log.i(SampleApp.TAG, "dump ${dump(details = intent.action?.endsWith(".STATUS") == true)}")
+                val dump = if (intent.getBooleanExtra("brief", false)) briefDump() else dump(details = intent.action?.endsWith(".STATUS") == true)
+                Log.i(SampleApp.TAG, "dump $dump")
             } catch (e: Exception) {
                 Log.e(SampleApp.TAG, "dump {\"error\":\"${e.javaClass.simpleName}: ${e.message}\"}", e)
             } finally {
                 pending.finish()
             }
         }
+    }
+
+    private suspend fun briefDump(): JSONObject {
+        val state = OneTwoId.state.value
+        val json = JSONObject().put("state", state.javaClass.simpleName)
+        if (state !is WalletState.Ready) return json
+        return json
+            .put("credentials", JSONArray(OneTwoId.credentials().map { it.id }))
+            .put("offers", JSONArray(OneTwoId.pendingOffers().map { it.id }))
+            .put("proofRequests", JSONArray(OneTwoId.pendingProofRequests().map { it.id }))
     }
 
     /** [details]: each credential's revocation status (a ledger read) and each proof request's candidates per group. */
