@@ -41,6 +41,7 @@ import org.hyperledger.ariesframework.proofs.repository.ProofExchangeRecord
 import org.hyperledger.ariesframework.storage.DidCommMessageRole
 import org.hyperledger.ariesframework.util.concurrentForEach
 import org.hyperledger.ariesframework.util.concurrentMap
+import org.hyperledger.ariesframework.util.timed
 import org.slf4j.LoggerFactory
 
 class ProofService(val agent: Agent) {
@@ -145,17 +146,17 @@ class ProofService(val agent: Agent) {
     ): Pair<PresentationMessage, ProofExchangeRecord> {
         proofRecord.assertState(ProofState.RequestReceived)
 
-        val proofRequestMessageJson = agent.didCommMessageRepository.getAgentMessage(proofRecord.id, RequestPresentationMessage.type)
+        val proofRequestMessageJson = logger.timed("read the request") { agent.didCommMessageRepository.getAgentMessage(proofRecord.id, RequestPresentationMessage.type) }
         val proofRequestMessage = MessageSerializer.decodeFromString(proofRequestMessageJson) as RequestPresentationMessage
 
         val proof = createProof(proofRequestMessage.indyProofRequest(), requestedCredentials)
-        beforeAnswer()
+        logger.timed("wait for the face-check answer") { beforeAnswer() }
 
         val attachment = Attachment.fromData(proof, PresentationMessage.INDY_PROOF_ATTACHMENT_ID)
         val presentationMessage = PresentationMessage(comment, listOf(attachment))
         presentationMessage.thread = ThreadDecorator(proofRecord.threadId)
 
-        agent.didCommMessageRepository.saveOrUpdateAgentMessage(DidCommMessageRole.Sender, presentationMessage, proofRecord.id)
+        logger.timed("save the answer") { agent.didCommMessageRepository.saveOrUpdateAgentMessage(DidCommMessageRole.Sender, presentationMessage, proofRecord.id) }
 
         return Pair(presentationMessage, proofRecord)
     }
@@ -403,7 +404,7 @@ class ProofService(val agent: Agent) {
 
     suspend fun createProof(proofRequest: String, requestedCredentials: RequestedCredentials): ByteArray {
         logger.debug("Creating proof with requestedCredentials: ${requestedCredentials.toJsonString()}")
-        val linkSecret = agent.anoncredsService.getLinkSecret(agent.wallet.linkSecretId!!)
+        val linkSecret = logger.timed("read the link secret") { agent.anoncredsService.getLinkSecret(agent.wallet.linkSecretId!!) }
 
         return onceMoreWithFreshData(
             forget = {
@@ -412,7 +413,7 @@ class ProofService(val agent: Agent) {
                 agent.revocationService.forgetStates()
             },
         ) {
-            val input = gatherInput(requestedCredentials)
+            val input = logger.timed("gather all input") { gatherInput(requestedCredentials) }
             val started = System.nanoTime()
             try {
                 val presentation = Prover().createPresentation(
@@ -424,7 +425,7 @@ class ProofService(val agent: Agent) {
                     input.credentialDefinitions,
                 )
                 logger.debug("Proof built in ${(System.nanoTime() - started) / 1_000_000} ms")
-                presentation.toJson().toByteArray()
+                logger.timed("write the proof") { presentation.toJson().toByteArray() }
             } catch (e: Exception) {
                 throw Exception("Cannot create a proof using the provided credentials. $e")
             }
@@ -435,7 +436,8 @@ class ProofService(val agent: Agent) {
     // with two credentials one could go missing. The ledger is asked for everything at once.
     private suspend fun gatherInput(requestedCredentials: RequestedCredentials): ProofInput = coroutineScope {
         val credentials = requestedCredentials.getCredentialIdentifiers().concurrentMap { credId ->
-            credId to Credential(agent.credentialRepository.getByCredentialId(credId).credential)
+            val record = logger.timed("read the card") { agent.credentialRepository.getByCredentialId(credId) }
+            credId to logger.timed("parse the card") { Credential(record.credential) }
         }
         val schemas = async { getSchemas(credentials.map { (_, credential) -> credential.schemaId() }.toSet()) }
         val credentialDefinitions = async { getCredentialDefinitions(credentials.map { (_, credential) -> credential.credDefId() }.toSet()) }
@@ -477,7 +479,7 @@ class ProofService(val agent: Agent) {
         credentialDefinitionIds.concurrentForEach { credentialDefinitionId ->
             val credentialDefinition = agent.ledgerService.getCredentialDefinition(credentialDefinitionId)
             lock.withLock {
-                credentialDefinitions[credentialDefinitionId] = CredentialDefinition(credentialDefinition)
+                credentialDefinitions[credentialDefinitionId] = logger.timed("parse the definition") { CredentialDefinition(credentialDefinition) }
             }
         }
 

@@ -13,6 +13,7 @@ import org.hyperledger.ariesframework.connection.models.didauth.DidCommService
 import org.hyperledger.ariesframework.connection.repository.ConnectionRecord
 import org.hyperledger.ariesframework.routing.messages.BatchPickupMessage
 import org.hyperledger.ariesframework.routing.messages.ForwardMessage
+import org.hyperledger.ariesframework.util.timed
 import org.slf4j.LoggerFactory
 
 /** 12id fork change (F13): no endpoint of the connection took the message. [cause] is the last failure, null when there was no endpoint to try. */
@@ -135,10 +136,10 @@ class MessageSender(val agent: Agent) {
     private suspend fun sendMessageToService(message: AgentMessage, service: DidComm, senderKey: String, connectionId: String) {
         val keys = EnvelopeKeys(service.recipientKeys, service.routingKeys ?: emptyList(), senderKey)
 
-        val outboundPackage = packMessage(message, keys, service.serviceEndpoint, connectionId)
+        val outboundPackage = logger.timed("encrypt a message") { packMessage(message, keys, service.serviceEndpoint, connectionId) }
         val outboundTransport = outboundTransportForEndpoint(service.serviceEndpoint)
             ?: throw Exception("No outbound transport found for endpoint ${service.serviceEndpoint}")
-        outboundTransport.sendPackage(outboundPackage)
+        logger.timed("post a message") { outboundTransport.sendPackage(outboundPackage) }
     }
 
     private suspend fun packMessage(message: AgentMessage, keys: EnvelopeKeys, endpoint: String, connectionId: String): OutboundPackage {

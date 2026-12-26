@@ -10,6 +10,7 @@ import org.hyperledger.ariesframework.agent.Agent
 import org.hyperledger.ariesframework.proofs.models.AttributeFilter
 import org.hyperledger.ariesframework.proofs.models.IndyCredentialInfo
 import org.hyperledger.ariesframework.proofs.models.ProofRequest
+import org.hyperledger.ariesframework.util.timed
 import org.slf4j.LoggerFactory
 
 class AnoncredsService(val agent: Agent) {
@@ -39,7 +40,9 @@ class AnoncredsService(val agent: Agent) {
             throw Exception("Proof request attribute cannot have both name and names")
         }
         val attributes = requestedAttribute.names ?: listOf(requestedAttribute.name!!)
-        val credentials = agent.credentialRepository.findByQuery(credentialQuery(attributes, requestedAttribute.restrictions).toString())
+        val credentials = logger.timed("find the matching cards") {
+            agent.credentialRepository.findByQuery(credentialQuery(attributes, requestedAttribute.restrictions).toString())
+        }
         return credentials.map { credentialRecord ->
             IndyCredentialInfo(
                 credentialRecord.credentialId,
