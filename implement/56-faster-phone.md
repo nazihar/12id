@@ -1,6 +1,6 @@
 # A faster answer from the phone: plan
 
-**Status:** S1 to S4 approved by the owner on 2026-12-25 ("Measure, then build and test"). S2 is built. S3 is built and its tests pass. S1 and S4 are being measured with `infra/smoke/sdk-android-speed.ts`; the "before" build is the SDK of commit `ed279f5` with the sample app and script of today. Each release (S5) needs their word. Evidence will go in `57-faster-phone-findings.md`.
+**Status:** S1 to S4 approved by the owner on 2026-12-25 ("Measure, then build and test"). S2 is built. S3 is built and its tests pass. S1 and S4 were measured on 2026-12-26: 1.87 s became 0.76 s with one card, 5.57 s became 1.02 s with 20. The goal of 0.5 s is not met. Each release (S5) needs their word. Evidence: [`57`](57-faster-phone-findings.md).
 
 ## Context
 Since platform 0.15.1 the bank's backend knows the result 0.14 to 0.19 s after the proof arrives ([`55`](55-faster-results-findings.md)). What is left is the phone: **about 1.5 s between "Approve" and the proof's arrival** (1.4 s after a passed face check, 2 approvals on 2026-12-24). After that the Demo app asks its backend only once a second, so the user can wait up to 1 s more.
@@ -27,7 +27,7 @@ Read from the Android code. iOS works the same way. For one card that can be rev
 | 8 | Read the card's definition | No, it does not change |
 | 9 | Build the proof and send it | **Yes** |
 
-That is **six ledger reads, one after the other**. One read took about 0.1 s from a PC on a fast line; a phone on a mobile network needs more. How the 1.5 s divides over the steps is not known yet.
+That is **six ledger reads, one after the other** (eight for a request that also asks whether the card has expired). How the time divides over the steps is measured in [`57`](57-faster-phone-findings.md).
 
 **Many cards make it much worse.** The phone reads the revocation once for every card that fits, all at the same time, even when all of them are in the same registry. The load test's own test wallets do the same: with about 46 cards each, the wallet needed 23 s for a proof (median) or failed. Our SDK was not measured with so many cards. No customer is known to have such wallets, but it would hit someone with many cards of one kind.
 
