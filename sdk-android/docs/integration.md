@@ -34,7 +34,7 @@ dependencyResolutionManagement {
 
 // app/build.gradle.kts
 dependencies {
-    implementation("com.12id:holder-sdk-android:0.6.5")
+    implementation("com.12id:holder-sdk-android:0.6.6")
 }
 android {
     splits { abi { isEnable = true; reset(); include("arm64-v8a", "armeabi-v7a", "x86_64"); isUniversalApk = false } }  // or an App Bundle
@@ -127,6 +127,15 @@ connection succeeds. Add it to your app's network security config, scoped to tho
 
 The SDK's connections (platform API, genesis, mediator, organisations' agents) use the app's
 configuration.
+
+## Upgrading from 0.6.5
+
+0.6.6 answers a proof request faster. Your code does not change.
+
+- **Before,** the SDK read what a proof needs from the ledger after the user approved.
+- **Now** it does that while the user reads the request. After the tap it only builds the proof and sends it. On our
+  test phone that went from 1.9 s to 0.8 s with one credential, and from 5.6 s to 1.0 s with 20.
+- When that preparation fails, for example without a network, the SDK reads the ledger after the tap, as before.
 
 ## Upgrading from 0.6.4
 
@@ -454,8 +463,8 @@ requests need it; the camera screen comes from a **capture add-on** for the orga
 
 ```groovy
 dependencies {
-    implementation "com.12id:holder-sdk-android:0.6.5"
-    implementation "com.12id:holder-sdk-android-biometrics-aws:0.6.5"   // AWS Rekognition Face Liveness
+    implementation "com.12id:holder-sdk-android:0.6.6"
+    implementation "com.12id:holder-sdk-android-biometrics-aws:0.6.6"   // AWS Rekognition Face Liveness
 }
 
 android {
@@ -488,7 +497,7 @@ For organisations on Prism face verification (often run on the organisation's ow
 
 ```groovy
 dependencies {
-    implementation "com.12id:holder-sdk-android-biometrics-prism:0.6.5"   // brings com.12id:prism-sdk-android
+    implementation "com.12id:holder-sdk-android-biometrics-prism:0.6.6"   // brings com.12id:prism-sdk-android
 }
 ```
 

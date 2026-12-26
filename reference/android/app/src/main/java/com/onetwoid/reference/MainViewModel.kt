@@ -276,13 +276,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         fail("Your card cannot answer this request.")
     }
 
-    /** The proof goes to 12id, which checks it and tells the backend; the app reads the backend's decision. */
+    /**
+     * The proof goes to 12id, which checks it and tells the backend; the app reads the backend's decision. It is
+     * usually there within half a second, so the app asks often at first (3 s), then once a second (57 s).
+     */
     private suspend fun awaitDecision(screen: Screen.ActionWaiting) {
         val id = actionId ?: return
-        repeat(60) {
+        repeat(67) { attempt ->
             val result = backend.action(id)
             if (result.state != "pending") return show(Screen.ActionDone(result.state == "approved", screen.details, result.disclosed, screen.ask))
-            delay(1_000)
+            delay(if (attempt < 10) 300 else 1_000)
         }
         fail("${skin.organisation} did not answer. Try again.")
     }
