@@ -18,6 +18,7 @@ import org.hyperledger.ariesframework.proofs.models.ProofState
 import org.hyperledger.ariesframework.proofs.models.RequestedCredentials
 import org.hyperledger.ariesframework.proofs.models.RetrievedCredentials
 import org.hyperledger.ariesframework.proofs.repository.ProofExchangeRecord
+import org.hyperledger.ariesframework.util.timed
 import org.slf4j.LoggerFactory
 
 class ProofCommand(val agent: Agent, private val dispatcher: Dispatcher) {
@@ -154,10 +155,9 @@ class ProofCommand(val agent: Agent, private val dispatcher: Dispatcher) {
      */
     suspend fun getRequestedCredentialsForProofRequest(proofRecordId: String): RetrievedCredentials {
         val record = agent.proofRepository.getById(proofRecordId)
-        val proofRequestMessageJson = agent.didCommMessageRepository.getAgentMessage(
-            record.id,
-            RequestPresentationMessage.type,
-        )
+        val proofRequestMessageJson = logger.timed("read the request") {
+            agent.didCommMessageRepository.getAgentMessage(record.id, RequestPresentationMessage.type)
+        }
         val proofRequestMessage = MessageSerializer.decodeFromString(proofRequestMessageJson) as RequestPresentationMessage
 
         val proofRequestJson = proofRequestMessage.indyProofRequest()

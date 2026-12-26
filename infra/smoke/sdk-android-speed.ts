@@ -103,6 +103,8 @@ interface Sample {
   sendMs: number
   /** Everything else: the platform's face-check answer, the wallet's storage. */
   otherMs: number
+  /** The SDK's own `Step <name>: <n> ms` lines, added up by name; some hold others or run side by side. */
+  steps: Record<string, number>
 }
 
 /** What happened between "speed tap" and "speed sent". */
@@ -129,10 +131,15 @@ function measure(phase: string, lines: Line[]): Sample {
   const state = number(/^Revocation state: .*computed in (\d+) ms/)
   const proof = number(/^Proof built in (\d+) ms/)
   const send = during.find((l) => l.text.startsWith('Send outbound message of type') && l.text.includes('/presentation '))
+  const steps: Record<string, number> = {}
+  for (const l of during) {
+    const step = /^Step (.+): (\d+) ms$/.exec(l.text)
+    if (step) steps[step[1]!] = (steps[step[1]!] ?? 0) + Number(step[2])
+  }
   const sample = {
     phase, total: at(end) - at(tap), choose: at(chosen) - at(tap),
     reads: reads.length, readsMs: open, tailsMs: sum(tails), stateMs: sum(state), proofMs: sum(proof),
-    sendMs: send ? at(end) - send.at : 0, otherMs: 0,
+    sendMs: send ? at(end) - send.at : 0, otherMs: 0, steps,
   }
   // The revocation state is computed while other reads are open, so this can go below 0.
   sample.otherMs = sample.total - sample.readsMs - sample.tailsMs - sample.stateMs - sample.proofMs - sample.sendMs
@@ -208,7 +215,7 @@ try {
         if (sample.proofMs === 0) stepsMissing = true
         examples[phase] ??= lines
           .slice(lines.findIndex((l) => l.text === 'speed tap'), lines.findIndex((l) => l.text === 'speed sent') + 1)
-          .filter((l) => /^(speed |Get |Ledger read|Revocation state|Proof built|Downloading tails)/.test(l.text) || l.text.startsWith('Send outbound'))
+          .filter((l) => /^(speed |Get |Ledger read|Revocation state|Proof built|Step |Downloading tails)/.test(l.text) || l.text.startsWith('Send outbound'))
           .map((l, _, all) => `${String(l.at - all[0]!.at).padStart(6)} ms  ${l.text.split(' with id')[0]!.split(' to endpoint')[0]!.split(': did')[0]!.slice(0, 90)}`)
         const result = await waitState('proof.state_changed', proof.id, 60_000)
         const view = await api.must<{ verified: boolean | null }>('GET', `/v1/proofs/${proof.id}`)
@@ -238,6 +245,11 @@ try {
     const own = samples.filter((s) => s.phase === phase)
     return [phase, { count: own.length, ...Object.fromEntries(columns.map((c) => [c, median(own.map((s) => s[c]))])), slowest: Math.max(...own.map((s) => s.total)) }]
   })))
+  const stepNames = [...new Set(samples.flatMap((s) => Object.keys(s.steps)))]
+  if (stepNames.length > 0) {
+    console.log('\nsteps, medians in ms:')
+    console.table(Object.fromEntries(stepNames.map((name) => [name, Object.fromEntries(phases.map((phase) => [phase, median(samples.filter((s) => s.phase === phase).map((s) => s.steps[name] ?? 0))]))])))
+  }
   for (const [phase, lines] of Object.entries(examples)) console.log(`\n${phase}, first approval:\n${lines.join('\n')}`)
   if (stepsMissing) console.log('\nThe steps are missing from the log, only the totals count: build the sample with -PsdkDebugLog.')
   writeFileSync(out, `${JSON.stringify({ label, device, at: now(), samples, failures, examples }, null, 2)}\n`)
