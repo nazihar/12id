@@ -2,9 +2,15 @@ package com.onetwoid.sdk.internal
 
 import com.onetwoid.sdk.LogLevel
 import com.onetwoid.sdk.LogSink
+import org.hyperledger.ariesframework.util.LoggerFactory
 
 /** The one place SDK and framework log lines go; `OneTwoId.initialize` installs the customer's sink. */
 internal object SdkLog {
+    init {
+        // Before the framework makes its first logger: `initialize` sets the sink before it opens the wallet.
+        LoggerFactory.loggers = SinkLoggerFactory()
+    }
+
     @Volatile var sink: LogSink? = null
 
     /** Set from `OneTwoIdConfig.minLogLevel`; nothing below it reaches the sink (review M14). */

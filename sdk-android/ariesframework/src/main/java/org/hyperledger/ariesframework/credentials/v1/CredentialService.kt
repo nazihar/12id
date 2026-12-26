@@ -43,7 +43,7 @@ import org.hyperledger.ariesframework.credentials.v1.models.CredentialPreview
 import org.hyperledger.ariesframework.problemreports.messages.CredentialProblemReportMessage
 import org.hyperledger.ariesframework.storage.BaseRecord
 import org.hyperledger.ariesframework.storage.DidCommMessageRole
-import org.slf4j.LoggerFactory
+import org.hyperledger.ariesframework.util.LoggerFactory
 
 class CredentialService(val agent: Agent) {
     private val logger = LoggerFactory.getLogger(CredentialService::class.java)

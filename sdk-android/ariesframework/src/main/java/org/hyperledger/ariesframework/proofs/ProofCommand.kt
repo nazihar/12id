@@ -18,8 +18,8 @@ import org.hyperledger.ariesframework.proofs.models.ProofState
 import org.hyperledger.ariesframework.proofs.models.RequestedCredentials
 import org.hyperledger.ariesframework.proofs.models.RetrievedCredentials
 import org.hyperledger.ariesframework.proofs.repository.ProofExchangeRecord
+import org.hyperledger.ariesframework.util.LoggerFactory
 import org.hyperledger.ariesframework.util.timed
-import org.slf4j.LoggerFactory
 
 class ProofCommand(val agent: Agent, private val dispatcher: Dispatcher) {
     private val logger = LoggerFactory.getLogger(ProofCommand::class.java)

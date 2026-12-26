@@ -5,7 +5,7 @@ import org.hyperledger.ariesframework.agent.Dispatcher
 import org.hyperledger.ariesframework.agent.MessageSerializer
 import org.hyperledger.ariesframework.basicmessage.handlers.BasicMessageHandler
 import org.hyperledger.ariesframework.basicmessage.messages.BasicMessage
-import org.slf4j.LoggerFactory
+import org.hyperledger.ariesframework.util.LoggerFactory
 
 class BasicMessageCommand(val agent: Agent, private val dispatcher: Dispatcher) {
     private val logger = LoggerFactory.getLogger(BasicMessageCommand::class.java)

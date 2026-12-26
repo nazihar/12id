@@ -39,10 +39,10 @@ import org.hyperledger.ariesframework.proofs.models.RetrievedCredentials
 import org.hyperledger.ariesframework.proofs.models.RevocationInterval
 import org.hyperledger.ariesframework.proofs.repository.ProofExchangeRecord
 import org.hyperledger.ariesframework.storage.DidCommMessageRole
+import org.hyperledger.ariesframework.util.LoggerFactory
 import org.hyperledger.ariesframework.util.concurrentForEach
 import org.hyperledger.ariesframework.util.concurrentMap
 import org.hyperledger.ariesframework.util.timed
-import org.slf4j.LoggerFactory
 
 class ProofService(val agent: Agent) {
     private val logger = LoggerFactory.getLogger(ProofService::class.java)

@@ -87,11 +87,6 @@ kotlin {
     }
 }
 
-if (project.hasProperty('sdkDebugLog')) {
-    // The AWS add-on brings slf4j 2, which ignores the SDK's slf4j 1.7 binding: the framework's lines would be lost.
-    configurations.configureEach { resolutionStrategy.force 'org.slf4j:slf4j-api:1.7.32' }
-}
-
 dependencies {
     implementation "com.12id:holder-sdk-android:${project.property('sdkVersion')}"
     // Phase 6 face-capture add-ons, consumed like a customer app would. The mock is debug-only.

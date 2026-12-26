@@ -13,7 +13,7 @@ import okio.ByteString
 import okio.ByteString.Companion.encodeUtf8
 import org.hyperledger.ariesframework.EncryptedMessage
 import org.hyperledger.ariesframework.OutboundPackage
-import org.slf4j.LoggerFactory
+import org.hyperledger.ariesframework.util.LoggerFactory
 
 class WsOutboundTransport(val agent: Agent) : OutboundTransport, WebSocketListener() {
     private val logger = LoggerFactory.getLogger(WsOutboundTransport::class.java)

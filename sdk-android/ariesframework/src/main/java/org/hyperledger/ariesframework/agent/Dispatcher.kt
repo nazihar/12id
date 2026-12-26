@@ -4,7 +4,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import org.hyperledger.ariesframework.InboundMessageContext
 import org.hyperledger.ariesframework.OutboundMessage
-import org.slf4j.LoggerFactory
+import org.hyperledger.ariesframework.util.LoggerFactory
 
 /** 12id fork change (F15): nobody handles this message or it cannot be read, so trying again cannot help. */
 class UnsupportedMessageException(message: String, cause: Exception? = null) : Exception(message, cause)

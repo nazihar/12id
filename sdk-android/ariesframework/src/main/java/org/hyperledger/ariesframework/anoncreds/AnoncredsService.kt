@@ -10,8 +10,8 @@ import org.hyperledger.ariesframework.agent.Agent
 import org.hyperledger.ariesframework.proofs.models.AttributeFilter
 import org.hyperledger.ariesframework.proofs.models.IndyCredentialInfo
 import org.hyperledger.ariesframework.proofs.models.ProofRequest
+import org.hyperledger.ariesframework.util.LoggerFactory
 import org.hyperledger.ariesframework.util.timed
-import org.slf4j.LoggerFactory
 
 class AnoncredsService(val agent: Agent) {
     private val logger = LoggerFactory.getLogger(AnoncredsService::class.java)

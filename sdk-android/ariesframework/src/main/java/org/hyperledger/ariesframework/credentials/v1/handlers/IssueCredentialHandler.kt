@@ -8,7 +8,7 @@ import org.hyperledger.ariesframework.credentials.models.AcceptCredentialOptions
 import org.hyperledger.ariesframework.credentials.v1.messages.IssueCredentialMessage
 import org.hyperledger.ariesframework.credentials.models.AutoAcceptCredential
 import org.hyperledger.ariesframework.credentials.models.CredentialState
-import org.slf4j.LoggerFactory
+import org.hyperledger.ariesframework.util.LoggerFactory
 
 class IssueCredentialHandler(val agent: Agent) : MessageHandler {
     private val logger = LoggerFactory.getLogger(IssueCredentialHandler::class.java)

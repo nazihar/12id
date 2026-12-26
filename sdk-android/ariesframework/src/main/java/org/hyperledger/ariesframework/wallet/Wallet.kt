@@ -18,7 +18,7 @@ import org.hyperledger.ariesframework.agent.MessageSerializer
 import org.hyperledger.ariesframework.decodeBase64url
 import org.hyperledger.ariesframework.encodeBase64url
 import org.hyperledger.ariesframework.util.Base58
-import org.slf4j.LoggerFactory
+import org.hyperledger.ariesframework.util.LoggerFactory
 import java.io.File
 
 const val PREFERENCE_NAME = "aries-framework-kotlin"

@@ -16,11 +16,8 @@ class ApiSurfaceTest {
 
         // Vendor biometric SDKs (Phase 6) live only in the add-on artifacts, never in the core API.
         val forbidden = listOf("org/hyperledger", "kotlinx/datetime", "okhttp3", "kotlinx/serialization", "askar_uniffi", "anoncreds_uniffi", "indy_vdr_uniffi", "org/slf4j", "com/amplifyframework", "aws/sdk", "com/amazonaws")
-        // org/slf4j/impl classes are the slf4j binding contract (loaded by name), not SDK API: skip their blocks.
-        var inBinding = false
         val offending = dump.readLines().filter { line ->
-            if (line.startsWith("public")) inBinding = line.contains("org/slf4j/impl/")
-            !inBinding && forbidden.any { line.contains(it) }
+            forbidden.any { line.contains(it) }
         }
         assertTrue("framework types in the public API:\n${offending.joinToString("\n")}", offending.isEmpty())
     }

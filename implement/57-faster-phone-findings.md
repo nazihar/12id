@@ -70,4 +70,4 @@ The same day, about 1.5 hours later, with commit `0d95c04`: the same SDK plus De
 | After, 20 cards | 1118 1072 1024 794 802 |
 
 ## Found on the way
-**The SDK's framework log is silent in an app that uses the AWS face-check add-on.** The add-on brings slf4j 2, which ignores the SDK's slf4j 1.7 binding, so a customer's `LogSink` gets the SDK's own lines but none of the framework's. The Demo app uses this add-on too. Not fixed; only the measuring build works around it.
+**The SDK's framework log is silent in an app that uses the AWS face-check add-on.** The add-on brings slf4j 2, which ignores the SDK's slf4j 1.7 binding, so a customer's `LogSink` gets the SDK's own lines but none of the framework's. The Demo app uses this add-on too. Fixed after 0.6.6 (`sdk-android/FORK.md` F17): the SDK now gives the framework its loggers directly, so the slf4j version of the app no longer matters.

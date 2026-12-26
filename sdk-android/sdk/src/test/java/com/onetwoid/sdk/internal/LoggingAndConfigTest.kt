@@ -4,12 +4,14 @@ import com.onetwoid.sdk.LogLevel
 import com.onetwoid.sdk.LogSink
 import com.onetwoid.sdk.OneTwoIdConfig
 import com.onetwoid.sdk.OneTwoIdException
+import org.hyperledger.ariesframework.connection.ConnectionService
+import org.hyperledger.ariesframework.proofs.ProofCommand
+import org.hyperledger.ariesframework.util.LoggerFactory
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import org.slf4j.impl.StaticLoggerBinder
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
@@ -38,9 +40,9 @@ class LoggingAndConfigTest {
     }
 
     @Test
-    fun `the framework binding is silent below the floor, and speaks above it`() {
+    fun `the framework is silent below the floor, and speaks above it`() {
         collect(LogLevel.Info)
-        val logger = StaticLoggerBinder.getSingleton().loggerFactory.getLogger("org.hyperledger.ariesframework.proofs.ProofCommand")
+        val logger = LoggerFactory.getLogger(ProofCommand::class.java)
         assertFalse("framework debug must not be enabled at Info", logger.isDebugEnabled)
         assertTrue(logger.isInfoEnabled)
         logger.debug("Proof request json: {\"requested_attributes\":{...}}")
@@ -52,10 +54,19 @@ class LoggingAndConfigTest {
     @Test
     fun `opting in to Debug delivers framework debug lines`() {
         collect(LogLevel.Debug)
-        val logger = StaticLoggerBinder.getSingleton().loggerFactory.getLogger("x.y.ConnectionService")
+        val logger = LoggerFactory.getLogger(ConnectionService::class.java)
         assertTrue(logger.isDebugEnabled)
         logger.debug("Connection record: {...}")
         assertEquals(1, seen.size)
+    }
+
+    @Test
+    fun `framework lines reach the sink with slf4j 2, which the AWS add-on brings`() {
+        // Only slf4j 2 has this class; the unit tests run with it (testImplementation in build.gradle).
+        Class.forName("org.slf4j.spi.SLF4JServiceProvider")
+        collect(LogLevel.Info)
+        LoggerFactory.getLogger(ProofCommand::class.java).warn("sent {} of {}", 1, 2)
+        assertEquals(listOf(LogLevel.Warn to "[ProofCommand] sent 1 of 2"), seen)
     }
 
     @Test
