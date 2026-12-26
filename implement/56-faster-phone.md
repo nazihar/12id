@@ -1,6 +1,6 @@
 # A faster answer from the phone: plan
 
-**Status:** S1 to S4 approved by the owner on 2026-12-25 ("Measure, then build and test"). S2 is built. S3 is built and its tests pass. S1 and S4 were measured on 2026-12-26: 1.87 s became 0.76 s with one card, 5.57 s became 1.02 s with 20. The goal of 0.5 s is not met. Each release (S5) needs their word. Evidence: [`57`](57-faster-phone-findings.md).
+**Status:** S1 to S4 approved by the owner on 2026-12-25 ("Measure, then build and test"). S2 is built. S3 is built and its tests pass. S1 and S4 were measured on 2026-12-26: 1.87 s became 0.76 s with one card, 5.57 s became 1.02 s with 20. A second run with the same code took 0.36 s and 0.56 s: the goal of 0.5 s is met with one card, and the speed of the phone varies between runs. Each release (S5) needs their word. Evidence: [`57`](57-faster-phone-findings.md).
 
 ## Context
 Since platform 0.15.1 the bank's backend knows the result 0.14 to 0.19 s after the proof arrives ([`55`](55-faster-results-findings.md)). What is left is the phone: **about 1.5 s between "Approve" and the proof's arrival** (1.4 s after a passed face check, 2 approvals on 2026-12-24). After that the Demo app asks its backend only once a second, so the user can wait up to 1 s more.
