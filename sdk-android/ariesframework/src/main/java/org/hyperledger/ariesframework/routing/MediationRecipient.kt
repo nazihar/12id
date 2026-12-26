@@ -34,7 +34,7 @@ import org.hyperledger.ariesframework.routing.repository.MediationRepository
 import org.hyperledger.ariesframework.routing.repository.MediationRole
 import org.hyperledger.ariesframework.routing.repository.MediationState
 import org.hyperledger.ariesframework.util.DIDParser
-import org.slf4j.LoggerFactory
+import org.hyperledger.ariesframework.util.LoggerFactory
 import java.util.Timer
 import kotlin.concurrent.timer
 

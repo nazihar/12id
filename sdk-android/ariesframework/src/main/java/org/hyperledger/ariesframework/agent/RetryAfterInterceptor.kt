@@ -2,7 +2,7 @@ package org.hyperledger.ariesframework.agent
 
 import okhttp3.Interceptor
 import okhttp3.Response
-import org.slf4j.LoggerFactory
+import org.hyperledger.ariesframework.util.LoggerFactory
 import java.io.IOException
 
 /**

@@ -7,7 +7,7 @@ import org.hyperledger.ariesframework.problemreports.handlers.ProblemReportHandl
 import org.hyperledger.ariesframework.problemreports.messages.CredentialProblemReportMessage
 import org.hyperledger.ariesframework.problemreports.messages.MediationProblemReportMessage
 import org.hyperledger.ariesframework.problemreports.messages.PresentationProblemReportMessage
-import org.slf4j.LoggerFactory
+import org.hyperledger.ariesframework.util.LoggerFactory
 
 class ProblemReportsCommand(val agent: Agent, private val dispatcher: Dispatcher) {
     private val logger = LoggerFactory.getLogger(ProblemReportsCommand::class.java)

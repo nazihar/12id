@@ -10,7 +10,7 @@ import org.hyperledger.ariesframework.oob.messages.HandshakeReuseMessage
 import org.hyperledger.ariesframework.oob.models.OutOfBandRole
 import org.hyperledger.ariesframework.oob.models.OutOfBandState
 import org.hyperledger.ariesframework.oob.repository.OutOfBandRecord
-import org.slf4j.LoggerFactory
+import org.hyperledger.ariesframework.util.LoggerFactory
 
 class OutOfBandService(val agent: Agent) {
     private val outOfBandRepository = agent.outOfBandRepository

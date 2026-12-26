@@ -1,7 +1,7 @@
 package org.hyperledger.ariesframework.agent
 
 import org.hyperledger.ariesframework.OutboundPackage
-import org.slf4j.LoggerFactory
+import org.hyperledger.ariesframework.util.LoggerFactory
 
 class SubjectOutboundTransport(private val subject: Agent) : OutboundTransport {
     private val logger = LoggerFactory.getLogger(SubjectOutboundTransport::class.java)

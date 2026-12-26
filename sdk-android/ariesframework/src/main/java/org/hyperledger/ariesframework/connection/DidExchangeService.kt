@@ -16,7 +16,7 @@ import org.hyperledger.ariesframework.connection.repository.ConnectionRecord
 import org.hyperledger.ariesframework.decodeBase64
 import org.hyperledger.ariesframework.oob.repository.OutOfBandRecord
 import org.hyperledger.ariesframework.util.DIDParser
-import org.slf4j.LoggerFactory
+import org.hyperledger.ariesframework.util.LoggerFactory
 
 class DidExchangeService(val agent: Agent) {
     val connectionRepository = agent.connectionRepository

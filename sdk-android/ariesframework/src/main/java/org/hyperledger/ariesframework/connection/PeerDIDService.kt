@@ -18,7 +18,7 @@ import org.hyperledger.ariesframework.connection.models.didauth.DidDocService
 import org.hyperledger.ariesframework.connection.models.didauth.ServiceEndpoint
 import org.hyperledger.ariesframework.connection.models.didauth.didDocServiceModule
 import org.hyperledger.ariesframework.util.DIDParser
-import org.slf4j.LoggerFactory
+import org.hyperledger.ariesframework.util.LoggerFactory
 
 class PeerDIDService(val agent: Agent) {
     private val logger = LoggerFactory.getLogger(PeerDIDService::class.java)

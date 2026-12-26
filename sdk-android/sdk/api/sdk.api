@@ -512,39 +512,3 @@ public final class com/onetwoid/sdk/WalletState$Uninitialized : com/onetwoid/sdk
 	public static final field INSTANCE Lcom/onetwoid/sdk/WalletState$Uninitialized;
 }
 
-public final class org/slf4j/impl/StaticLoggerBinder : org/slf4j/spi/LoggerFactoryBinder {
-	public static final field Companion Lorg/slf4j/impl/StaticLoggerBinder$Companion;
-	public static field REQUESTED_API_VERSION Ljava/lang/String;
-	public fun getLoggerFactory ()Lorg/slf4j/ILoggerFactory;
-	public fun getLoggerFactoryClassStr ()Ljava/lang/String;
-	public static final fun getSingleton ()Lorg/slf4j/impl/StaticLoggerBinder;
-}
-
-public final class org/slf4j/impl/StaticLoggerBinder$Companion {
-	public final fun getSingleton ()Lorg/slf4j/impl/StaticLoggerBinder;
-}
-
-public final class org/slf4j/impl/StaticMDCBinder {
-	public static final field Companion Lorg/slf4j/impl/StaticMDCBinder$Companion;
-	public static final field SINGLETON Lorg/slf4j/impl/StaticMDCBinder;
-	public final fun getMDCA ()Lorg/slf4j/spi/MDCAdapter;
-	public final fun getMDCAdapterClassStr ()Ljava/lang/String;
-	public static final fun getSingleton ()Lorg/slf4j/impl/StaticMDCBinder;
-}
-
-public final class org/slf4j/impl/StaticMDCBinder$Companion {
-	public final fun getSingleton ()Lorg/slf4j/impl/StaticMDCBinder;
-}
-
-public final class org/slf4j/impl/StaticMarkerBinder : org/slf4j/spi/MarkerFactoryBinder {
-	public static final field Companion Lorg/slf4j/impl/StaticMarkerBinder$Companion;
-	public static final field SINGLETON Lorg/slf4j/impl/StaticMarkerBinder;
-	public fun getMarkerFactory ()Lorg/slf4j/IMarkerFactory;
-	public fun getMarkerFactoryClassStr ()Ljava/lang/String;
-	public static final fun getSingleton ()Lorg/slf4j/impl/StaticMarkerBinder;
-}
-
-public final class org/slf4j/impl/StaticMarkerBinder$Companion {
-	public final fun getSingleton ()Lorg/slf4j/impl/StaticMarkerBinder;
-}
-

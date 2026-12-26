@@ -14,8 +14,7 @@
  * Pass: the three credentials reach `done` and are stored in the app, no offer is lost on the way, and the
  * edge counted at least one refused agent request while the app was accepting (Caddy's own counter, read
  * on the VM over SSH). The app's log lines for a request sent again are printed too, but they are not part
- * of the verdict: the sample includes the AWS add-on, which brings slf4j 2, and the SDK's slf4j 1.7 binding
- * is then not loaded, so the framework's lines do not reach the app log.
+ * of the verdict. SDK 0.6.6 and older print none: slf4j 2, from the AWS add-on, kept them from the app.
  *
  * Plumbing and env as smoke/sdk-android.ts (the `-R 3200:127.0.0.1:3201` tunnel, PLATFORM_API_KEY,
  * PLATFORM_TENANT_ID, CRED_DEF_ID optional), plus AGENT_URL (default https://agent.12id.naziharitsolution.com/)
@@ -185,7 +184,7 @@ try {
   console.log('\n=== smoke:sdk-android-refused results ===')
   console.log(`credentials     : ${states.join(', ')} (${total} s after the first of ${accepts} accept(s)); stored in the app: ${stored}`)
   console.log(`refused at edge : ${declined} agent request(s) while the app was accepting`)
-  console.log(`sent again      : ${retried.length} line(s) in the app log (none when slf4j 2 is on the classpath, see the header)`)
+  console.log(`sent again      : ${retried.length} line(s) in the app log`)
   for (const line of retried) console.log(`    ${line.slice(line.indexOf('HTTP 429'))}`)
   console.log(`given up        : ${refused.length} line(s) in the app log`)
   for (const line of refused) console.log(`    ${line.slice(line.indexOf('Outbound message refused'))}`)

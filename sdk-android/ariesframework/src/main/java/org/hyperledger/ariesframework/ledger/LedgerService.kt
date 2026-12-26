@@ -27,8 +27,8 @@ import org.hyperledger.ariesframework.anoncreds.storage.CredentialDefinitionReco
 import org.hyperledger.ariesframework.anoncreds.storage.RevocationRegistryRecord
 import org.hyperledger.ariesframework.proofs.models.RevocationRegistryDelta
 import org.hyperledger.ariesframework.proofs.models.RevocationStatusList
+import org.hyperledger.ariesframework.util.LoggerFactory
 import org.hyperledger.ariesframework.wallet.DidInfo
-import org.slf4j.LoggerFactory
 
 class SchemaTemplate(val name: String, val version: String, val attributes: List<String>)
 class CredentialDefinitionTemplate(

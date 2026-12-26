@@ -1,80 +1,21 @@
-@file:Suppress("unused")
-
-package org.slf4j.impl
+package com.onetwoid.sdk.internal
 
 import com.onetwoid.sdk.LogLevel
-import com.onetwoid.sdk.internal.SdkLog
 import org.slf4j.ILoggerFactory
-import org.slf4j.IMarkerFactory
 import org.slf4j.Logger
-import org.slf4j.helpers.BasicMarkerFactory
 import org.slf4j.helpers.MarkerIgnoringBase
 import org.slf4j.helpers.MessageFormatter
-import org.slf4j.helpers.NOPMDCAdapter
-import org.slf4j.spi.LoggerFactoryBinder
-import org.slf4j.spi.MDCAdapter
-import org.slf4j.spi.MarkerFactoryBinder
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * slf4j 1.7 binding that hands the framework's log lines to the SDK's [com.onetwoid.sdk.LogSink].
- * Without a binding the framework is silent, and every stall across the mediator becomes guesswork
- * (4-init trap 16). These classes are public because slf4j loads them by name; they are not part of
- * the SDK's API. An app that ships its own slf4j binding wins or loses the classpath race with this
- * one; slf4j prints which it picked.
+ * Hands the framework's log lines to the SDK's [com.onetwoid.sdk.LogSink]. Without it the framework is silent,
+ * and every stall across the mediator becomes guesswork (4-init trap 16). [SdkLog] gives it to the framework
+ * directly. It is not an slf4j binding: slf4j 2, which the AWS add-on brings, ignores a 1.7 binding, and a
+ * binding would also take the lines of the app's other libraries.
  *
  * Lines below `OneTwoIdConfig.minLogLevel` are dropped here and in [SdkLog] (review M14): the
  * framework's debug lines carry proof-request contents and connection records.
  */
-public class StaticLoggerBinder private constructor() : LoggerFactoryBinder {
-    private val factory = SinkLoggerFactory()
-
-    override fun getLoggerFactory(): ILoggerFactory = factory
-
-    override fun getLoggerFactoryClassStr(): String = SinkLoggerFactory::class.java.name
-
-    public companion object {
-        private val singleton: StaticLoggerBinder = StaticLoggerBinder()
-
-        @JvmStatic
-        public fun getSingleton(): StaticLoggerBinder = singleton
-
-        /** Read by slf4j reflectively (1.7.x). */
-        @JvmField
-        public var REQUESTED_API_VERSION: String = "1.7.32"
-    }
-}
-
-public class StaticMDCBinder private constructor() {
-    public fun getMDCA(): MDCAdapter = NOPMDCAdapter()
-
-    public fun getMDCAdapterClassStr(): String = NOPMDCAdapter::class.java.name
-
-    public companion object {
-        @JvmField
-        public val SINGLETON: StaticMDCBinder = StaticMDCBinder()
-
-        @JvmStatic
-        public fun getSingleton(): StaticMDCBinder = SINGLETON
-    }
-}
-
-public class StaticMarkerBinder private constructor() : MarkerFactoryBinder {
-    private val markerFactory = BasicMarkerFactory()
-
-    override fun getMarkerFactory(): IMarkerFactory = markerFactory
-
-    override fun getMarkerFactoryClassStr(): String = BasicMarkerFactory::class.java.name
-
-    public companion object {
-        @JvmField
-        public val SINGLETON: StaticMarkerBinder = StaticMarkerBinder()
-
-        @JvmStatic
-        public fun getSingleton(): StaticMarkerBinder = SINGLETON
-    }
-}
-
 internal class SinkLoggerFactory : ILoggerFactory {
     private val loggers = ConcurrentHashMap<String, Logger>()
 

@@ -12,7 +12,7 @@ import kotlinx.datetime.Instant
 import org.hyperledger.ariesframework.EncryptedMessage
 import org.hyperledger.ariesframework.agent.UnsupportedMessageException
 import org.hyperledger.ariesframework.routing.repository.InboundMessageRecord
-import org.slf4j.LoggerFactory
+import org.hyperledger.ariesframework.util.LoggerFactory
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours

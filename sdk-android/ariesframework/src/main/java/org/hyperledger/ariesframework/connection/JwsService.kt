@@ -12,7 +12,7 @@ import org.hyperledger.ariesframework.decodeBase64url
 import org.hyperledger.ariesframework.encodeBase64url
 import org.hyperledger.ariesframework.util.Base58
 import org.hyperledger.ariesframework.util.DIDParser
-import org.slf4j.LoggerFactory
+import org.hyperledger.ariesframework.util.LoggerFactory
 
 class JwsService(val agent: Agent) {
     private val logger = LoggerFactory.getLogger(JwsService::class.java)

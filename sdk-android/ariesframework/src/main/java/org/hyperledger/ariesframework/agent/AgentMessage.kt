@@ -14,7 +14,7 @@ import kotlinx.serialization.serializer
 import org.hyperledger.ariesframework.agent.decorators.ThreadDecorator
 import org.hyperledger.ariesframework.agent.decorators.TransportDecorator
 import org.hyperledger.ariesframework.connection.models.didauth.didDocServiceModule
-import org.slf4j.LoggerFactory
+import org.hyperledger.ariesframework.util.LoggerFactory
 import java.util.UUID
 import kotlin.reflect.KClass
 

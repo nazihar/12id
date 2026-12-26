@@ -13,8 +13,8 @@ import org.hyperledger.ariesframework.connection.models.didauth.DidCommService
 import org.hyperledger.ariesframework.connection.repository.ConnectionRecord
 import org.hyperledger.ariesframework.routing.messages.BatchPickupMessage
 import org.hyperledger.ariesframework.routing.messages.ForwardMessage
+import org.hyperledger.ariesframework.util.LoggerFactory
 import org.hyperledger.ariesframework.util.timed
-import org.slf4j.LoggerFactory
 
 /** 12id fork change (F13): no endpoint of the connection took the message. [cause] is the last failure, null when there was no endpoint to try. */
 class MessageUndeliverableException(connectionId: String, cause: Exception?) :
