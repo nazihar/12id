@@ -1,5 +1,7 @@
 # Phase 9 — Production (plan)
 
+> **2026-12-27:** W5 and the go-live gate moved to [`58-production-self-host-rehearsal.md`](58-production-self-host-rehearsal.md), with a new purpose. The status entries below are history.
+
 **Status (2026-10-01):**
 - W0 (this document and the updates to the other docs) is done.
 - **W1 (close Phase 7) is done on staging.** Its evidence stays with each finding in `17-phase-7.md`.
@@ -72,7 +74,7 @@ No production environment exists. Until now these decisions were deferred: the l
 |---|---|---|
 | Ledger (§12.1) | **Our own Indy network, full control.** No third-party network, no von-network. Official `indy-node-container` images; fresh random node and steward keys; trustee keys kept offline | Validator operations are ours. No TAA is needed on our own network (documented choice). The production did:indy namespace is ours (proposed `twelveid`) |
 | Validator placement | **All 4 validators on the app VM for now** | Keys are secure, but availability is the same as staging: if the VM goes down, so does the ledger. Moving a validator to its own host later is a NODE transaction plus a genesis rotation ([`genesis-rotation.md`](../infra/runbooks/genesis-rotation.md)) |
-| Hosting | **One fresh, dedicated VM** with the same Docker Compose + Caddy stacks as staging. Self-hosted, no outside vendor | Size it after the Phase 8 load test. Starting point: 8 vCPU / 32 GB |
+| Hosting | **One fresh, dedicated VM** with the same Docker Compose + Caddy stacks as staging. Self-hosted, no outside vendor | 4 vCPU / 8 GB (plan 58) |
 | Domain | **`12id.com` subdomains:** `api.`, `agent.`, `mediator.`, `genesis.`, `vdr.`, `maven.`, and **`console.12id.com`** | The apex stays the marketing site. `maven.` is a CNAME to GitHub Pages, not a site on the VM (W3, 2026-09-30) |
 | Secrets (M11) | **Root-only files on disk** (`/opt/12id/run-secrets`, mode 600). Services read `*_FILE` | Containers restart unattended after a reboot, and secret values leave `docker inspect`. A decrypted copy is at rest on the disk, like the age key already is |
 | Backups (M13) | **A backup machine at another site pulls nightly over SSH.** Its key can only read `/opt/12id/backups`. It keeps 30 daily + 12 monthly. A **second age recipient** has its private key offline | A compromised production VM cannot delete the off-site copies. Backups decrypt even if the VM and its age key are both lost |
@@ -80,7 +82,6 @@ No production environment exists. Until now these decisions were deferred: the l
 | Promotion | `X.Y.Z-rc.N` on staging → smokes pass → tag `vX.Y.Z` → production pulls **`X.Y.Z@sha256:…`** | Rollback = redeploy the previous digest. Migrations stay backward compatible for one release. The VMs pull with a read-only `read:packages` token, stored as a secret |
 | Self-hosting (§12.15) | **Production deploys from the same release bundle a self-hosting customer would get:** image-only compose files, one env template, `release.env` | Every production deploy tests the self-host path. The `init` command and the self-host guide are a later packaging phase; go-live does not wait for them |
 | SDK trust anchor (M15) | **Configurable** minisign public keys in `OneTwoIdConfig`. The default is 12id's production keys (primary + backup), compiled in | A self-hosting customer uses their own genesis key without a custom SDK build |
-| Go-live gate | **H1, the Android SDK release (5b), Phase 8 load + DR, and iOS** | iOS is blocked on hardware: no Mac, Apple developer account or iPhone yet (owner action) |
 
 ## Facts this plan builds on
 - **von-network is not a production ledger** (source read, `phase0/von-network`, 2026-09-28):
@@ -288,42 +289,8 @@ GHCR needs no secret: the workflow's `GITHUB_TOKEN` pushes to `ghcr.io/nazihar` 
   - scenarios: lose the endorser key, a wallet database, the mediator queue, the whole VM;
   - the drill rebuilds the full stack on a scratch VM from the backup machine's copy, with the offline age key only, including the ledger node data.
 
-### W5 — Production bring-up (after W1 + W2; its minisign keys complete W3's M15) — ~3 d
-0. **The first image release through CI** (`release-images.yml`, written in W3, never run yet):
-   - one-time: connect each of the nine `ghcr.io/nazihar/12id-*` packages to `nazihar/12id` (Package settings →
-     Connect repository). They were first pushed by hand in W2, so the source label alone does not link them, and the
-     link is what gives the workflow's `GITHUB_TOKEN` write access;
-   - tag `v0.1.0-rc.1`: CI builds the nine images once and pushes `sha-<short>` + `0.1.0-rc.1`; expect to tune
-     the runner (disk space, as for the native build) on the first run;
-   - deploy `release-0.1.0-rc.1.env` (from the GitHub pre-release, committed as `infra/compose/release.env`) on
-     staging and run every smoke. Staging pulls from GHCR slowly (~21 KB/s, W2): bring large images over through the
-     PC if needed;
-   - tag `v0.1.0` on the same commit: CI adds `0.1.0` to the same digests (no rebuild) and attaches the bundle;
-     production (step 4) deploys it.
-1. **Provision and harden the VM:**
-   - key-only SSH, ufw (22/80/443 + the 4 client ports), fail2ban, unattended-upgrades;
-   - Docker pinned;
-   - its own age key, plus the offline second recipient;
-   - **fresh secrets for everything**; nothing is copied from staging.
-2. **Freeze and generate:**
-   - DNS;
-   - the production minisign keypair (the public key goes to W3);
-   - the namespace `twelveid`.
-3. **Ledger:**
-   - run the ledger ceremony;
-   - publish genesis v1, signed, at `genesis.12id.com/v1/…`;
-   - bootstrap the endorser with the trustee key, then put the trustee keys back offline.
-4. **Deploy every stack from one release bundle** (`vX.Y.Z`, digest pinned, pulled from GHCR):
-   - edge, mediator (+ `mediator-indexes`), agent (+ provision), platform, biometric, console, monitoring;
-   - `pg-roles.sh`;
-   - `isProduction: true`;
-   - alert mail through the owner's `12id.com` SMTP;
-   - operator accounts (TOTP) through console-tools.
-5. **Backups:** the nightly job, the backup machine's pull, and a restore drill from the pulled copy.
-6. **Production smoke with a throwaway tenant:**
-   - `smoke:platform-credo`, `smoke:biometric-credo` (mock), the console e2e against `console.12id.com`, and `smoke:sdk-android` on the phone;
-   - the edge probes of `17-phase-7.md` §4;
-   - then remove the tenant. Its ledger objects stay, which is accepted and documented.
+### W5 — Production bring-up
+Planned in [`58-production-self-host-rehearsal.md`](58-production-self-host-rehearsal.md) (2026-12-27): production is a rehearsal of a client's install and serves our demo.
 
 ### W6 — iOS (blocked on a Mac, an Apple developer account and an iPhone) — ~3–4 weeks once unblocked
 - Swift pass: the §2.7.4 fork changes, `PickUpV1`, the `did:sov` prefix, and the Phase 0 checklist.
@@ -381,28 +348,10 @@ The plan as written:
 - Legal: privacy policy, terms, DPA (these use W7).
 
 ## Order
-W1, W2 and W3 are done (W3 released the SDK on 2026-10-01). Next is W5, which generates the production minisign keys; an SDK release with M15 follows. W4 runs on production-shaped staging as soon as W2 lands; its DR drill runs after W5. W7 follows H1. W6 starts when the hardware arrives.
+W1, W2 and W3 are done (W3 released the SDK on 2026-10-01). Next is W5, planned in 58. The SDK's built-in production key (M15) waits until we serve a customer from our own production. W4 runs on production-shaped staging as soon as W2 lands; its DR drill runs after W5. W7 follows H1. W6 starts when the hardware arrives.
 
 ## Go-live gate
-- **Phase 7 closed:** H1 is on production, and the Low batch is done.
-- **Production:**
-  - the W5 smokes pass;
-  - `docker inspect` is clean;
-  - every image comes from one GHCR release `vX.Y.Z`, pinned by digest (no `build:` on the VM, base images pinned by digest);
-  - the edge probes pass;
-  - the alerts fire and arrive by mail;
-  - backups are pulled off-site and restored with the offline key.
-- **Android SDK:**
-  - the sample builds from `maven.12id.com` with a clean Gradle cache;
-  - the emulator matrix and the phone smoke pass;
-  - minisign is verified on the device.
-- **Phase 8:**
-  - the load test meets the target wallet count;
-  - validator and mediator failover pass;
-  - the rotation and DR runbooks are written;
-  - the DR drill passes.
-- **iOS:** the Swift pass succeeds, the iOS SDK smoke passes on an iPhone, and the parity suite is green.
-- **Customer documents** are published.
+No customer is served from our own production for now, so what counts is "Done when" in [`58-production-self-host-rehearsal.md`](58-production-self-host-rehearsal.md).
 
 ## Verification
 Verification works as in Phases 1–7:
@@ -411,7 +360,7 @@ Verification works as in Phases 1–7:
 - probes: curl, `docker inspect`, `psql` as each role;
 - evidence goes in `19-phase-9-production-findings.md`.
 
-W2 has passed when staging re-passes every smoke unchanged. W5 has passed when the same smokes pass against `*.12id.com`.
+W2 has passed when staging re-passes every smoke unchanged.
 
 ## Document updates
 - `4-init-post-phase-0.md`: §0.1, §10 Phase 9, §12.1, §12.18 (done in W0). Each workstream adds its result to §10 Phase 9 when it lands.
