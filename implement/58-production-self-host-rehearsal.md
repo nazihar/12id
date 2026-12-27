@@ -12,43 +12,91 @@ Most clients will host 12iD themselves, and we serve no customer from our own pr
 
 Staging stays where we test and break things.
 
+**What the banks ask for (Nazihar, 2026-12-27)**, and `business/rfp-requirements-bank.md` says the same:
+- Red Hat instead of Ubuntu;
+- the console and everything internal closed to the outside; only what a customer's phone needs is public (ADM-02, ARC-10);
+- possibly servers without internet (DEP-02, DEP-03). Not known yet, so we rehearse this stricter case.
+
 **What was rehearsed before:** one full install, on 2026-10-27, version 0.11.0-rc.1, on our own PC, without internet and
-with made-up addresses (`29-on-prem-delivery-findings.md`). Never tried: a server with a public address, public DNS,
-Let's Encrypt, the pull token for all nine images, real mail, an upgrade by the guide.
+with made-up addresses, on Ubuntu (`29-on-prem-delivery-findings.md`). Never tried: Red Hat, a server with a public
+address, a closed console, phones without the ledger ports, real mail, an upgrade by the guide.
 
 ## Order
 
 | Step | What | Result |
 |---|---|---|
 | **S1** | Practice install with today's guide, unchanged | A list of every unclear step, manual edit and error |
-| **S2** | Fix the scripts and the guide | A new platform release |
+| **S2** | Fix the scripts and the guide; close the internal parts; phones read the ledger over HTTPS | A new platform release and a new Android SDK |
 | **S3** | Wipe the VM, real install under `12id.com` | Our production |
 | **S4** | Move the demo to it | Demo app and demo pages on production |
 | **S5** | Upgrade once and restore once, by the guide | Proof that a client can do both |
 
 S1 comes before S3 because three things are permanent once a wallet has used them: the agent and mediator addresses, the
-genesis address with its signing key, and the ledger itself (which also has the VM's public IP written into it).
+genesis address with its signing key, and the ledger itself. The validators' addresses are written into the ledger too, so
+whether the ledger is private must be settled before S3, not after.
+
+## What is public and what is not
+
+| | Public | Internal only |
+|---|---|---|
+| **Message relay** (`mediator`) | all of what is served today | |
+| **Agent** (`agent`) | messages from phones, revocation files | |
+| **Ledger files and reads** (`genesis`, `vdr`) | read only | |
+| **API** (`api`) | `/v1/ledger` and `/v1/wallet/*`, all that the SDK calls | everything else: the bank's backend uses it |
+| **Console** | | all of it |
+| **Ledger ports** (9702 to 9708) | | all four |
+| **SSH, Grafana, databases** | | already internal, SSH by the firewall |
+
+**What today's build does instead** (read in the code, 2026-12-27):
+1. **The console and the whole `/v1` API are public.** The edge serves both to anyone; sign-in and API keys protect them.
+2. **Phones need the ledger ports.** Both SDKs open the ledger directly (`LedgerService.kt`, `IndyLedgerService.swift`). The
+   platform tells them the HTTPS address (`vdrProxyUrl`), but neither SDK uses it. With the ports closed a phone cannot
+   read a card's definition, so it cannot take a card or prove anything.
+3. **Behind a bank's load balancer every phone has one address.** The edge's per-address limits count the address that
+   connects (`remote_host`), so all customers together would share one phone's allowance.
+
+## The steps
 
 ### S1: practice install
 - **Release:** `v0.15.2`, from its GitHub release files, as a client gets it.
-- **Addresses:** throwaway names under `try.12id.com`. Nothing permanent is spent on them, and Let's Encrypt allows only
-  5 certificates a week for the same name, which repeated installs under the real names would use up.
+- **System:** RHEL 9 with SELinux enforcing and firewalld on, as a bank runs it.
+- **Without internet:** the offline kit, with outgoing connections blocked. Docker's own packages are installed before the
+  block, as from a bank's mirror; the kit does not carry them. Mail stays allowed: it stands in for the bank's own mail
+  server.
+- **Addresses and certificate:** throwaway names under `try.12id.com`, with a certificate made elsewhere and copied in
+  (`EDGE_TLS=files`). Let's Encrypt on the server needs internet.
+- **Closed:** firewall open on 80 and 443 only, SSH for us. The ledger is told to use the server's internal address.
 - **Ledger:** `LEDGER_NETWORK_NAME` and `INDY_NAMESPACE` = `rehearsal`. Its keys are throwaway too, made on the Mac.
-- **Images:** a client's kind of pull token (`runbooks/customer-access.md`), read access to the nine packages only. The
-  October test proved this with one package.
+- **Phones are not tested here:** with the ledger ports closed they cannot work before S2. The server checks are.
 - **Rule:** follow only `self-host.md`. Any step that needs the repo, our memory or a guess is a finding.
 - **At the end:** reboot the VM and check that everything comes back by itself; record memory, CPU and disk in use. The
   sizing table was measured with staging's validators, not with the ones a client runs.
 
 ### S2: make it easier
 Reading the scripts and the guide already shows these. S1 confirms, reorders or drops them; whatever else S1 finds joins
-the list.
+the list. A, B and C are what the banks ask for; without them an install does not meet their rules.
 
 | # | Change | Why it's needed | Cost |
 |---|---|---|---|
-| 1 | **`host-setup.sh`**: prepares a fresh Ubuntu 24.04 (deploy user, Docker at a held version, sops, age, minisign, firewall, SSH keys only) | Guide §3 lists what the host must have but gives almost no commands, so each client works it out alone | One script to keep current. Optional: a client with its own server standards follows the list |
+| A | **Red Hat support:** tested on RHEL 9; the guide gives its commands next to Ubuntu's | The guide's package names and tools are Ubuntu's. Nothing in `infra/` mentions SELinux or firewalld; what they break shows in S1 | Two systems to test at each larger change. One set of scripts, not two |
+| B | **`INTERNAL_NETWORKS`**, one setting: the console and the internal part of the API answer only to these networks | See 1 above. The bank's firewall alone cannot do it for the API, where public and internal paths share one hostname | A few lines in the edge's configuration and a check in `verify`. Unset, it works as today, so staging does not change |
+| B2 | **The real phone address behind a load balancer:** the edge trusts the balancer's header, for named balancers only | See 3 above | One more setting |
+| C | **The SDK reads the ledger over HTTPS** when the platform says so; Android now, iOS with its first release | See 2 above. The other way is to open four unusual ports to the internet through the bank's DMZ, which ARC-10 rules out | One method in each SDK and a release; apps in use need the update. Studied in `6-phase-1-findings.md` W10 |
+
+**C has two things to settle while building it:**
+- **Trust:** over the ports the phone checks the validators' signatures on each answer. Over HTTPS it trusts the bank's
+  server, unless we add that check. The verifier always reads the ledger itself, so a false answer can make a phone fail
+  but cannot make a false proof pass.
+- **Revocation:** the ledger reader we run answers revocation questions for "now" only; the SDK asks for a given time.
+  Either "now" is enough or the reader gets a small patch. This is tested first, because it decides the size of C.
+
+**Making it easier:**
+
+| # | Change | Why it's needed | Cost |
+|---|---|---|---|
+| 1 | **`host-setup.sh`**: prepares a fresh RHEL 9 or Ubuntu 24.04 (deploy user, Docker at a held version, sops, age, minisign, firewall, SSH keys only) | Guide §3 lists what the host must have but gives almost no commands, so each client works it out alone | One script to keep current. Optional: a client with its own server standards follows the list |
 | 2 | **`init.sh configure`**: asks for the domain, public IP, mail and alert address, and writes the environment file | Today the client copies a template of about 25 settings and edits it by hand. Six of them are hostnames that follow from one domain | One more step in `init.sh`; editing the file still works |
-| 3 | **`check` tests the network before anything permanent**: the six addresses as seen from inside a container, a test certificate from Let's Encrypt's test service, the server reaching its own public IP, and a one-line command to test the ledger ports from another machine | Today the first certificate is requested after the ledger is created and its keys handed over. A closed port or a wrong public IP shows up when the IP is already in the ledger | More time in `check`; the outside test needs a second machine |
+| 3 | **`check` tests the network before anything permanent**: the six addresses as seen from inside a container, the server reaching its own address, a test certificate where Let's Encrypt is used, and commands to run from outside that show what is open and what is closed | Today the edge first starts after the ledger is created and its keys handed over. A wrong address shows up when it is already in the ledger | More time in `check`; the outside test needs a second machine |
 | 4 | **`check` tests the size and the mail**: CPU, memory, Docker version, and a login to the mail server | None is tested today. A wrong mail password shows only when the first invitation doesn't arrive | Small |
 | 5 | **`init.sh upgrade`**: backup, pull, the seven stacks in order, roles, verify, and the way back | Guide §12 is a loop typed by hand for seven stacks, at every release | The largest item with 6. Pays back at every release, for us too |
 | 6 | **`dr-rebuild.sh` restores the validators** | It rebuilds everything except your own ledger (its header says so). A client who loses the server would do that part by hand | A restore step and a test (S5) |
@@ -62,8 +110,11 @@ Released as the next platform version: release candidate on staging, staging's c
 staging deploy each need Nazihar's word.
 
 ### S3: the real install
-- **Reinstall the VM's Ubuntu**, keeping the IP address, and install the S2 release with the improved guide.
+- **Reinstall the VM**, keeping the IP address, and install the S2 release with the improved guide.
 - **Who:** best is someone who has never installed 12iD, while we only watch and write down where they stop.
+- **Without internet, with three exceptions** in the firewall: mail, as in S1, and two because it also serves the demo,
+  Let's Encrypt for the certificates and AWS for the face check. A closed-off bank brings its own certificate and uses Prism.
+- **Console:** reachable from our own networks only (see "Open").
 - **Addresses:** `api`, `console`, `agent`, `mediator`, `genesis`, `vdr` and `demo` under `12id.com`. `api` to `vdr` are
   already in `infra/env/production.env`. None of the seven exists in DNS today, so nothing has to move.
 - **Ledger:** network and namespace `twelveid`, as decided in 18.
@@ -82,7 +133,7 @@ staging deploy each need Nazihar's word.
 4. **The Demo app:** a new version that points to production, with production's genesis key. The addresses are build
    settings, so staging keeps a test build. **To check first:** what the app does when it is updated while it still holds a
    staging card. It must start clean, not fail.
-5. **No SDK release is needed:** the app passes the genesis key itself, as a client's app does.
+5. **It needs the new Android SDK** (C), and passes production's genesis key itself, as a client's app does.
 
 Everyone who has the demo today needs the new app and a new card. Staging's demo keeps running until production's has
 passed the checks below.
@@ -95,7 +146,8 @@ passed the checks below.
 ## Done when
 - Someone completes S3 with the guide alone, without a question we had to answer from memory.
 - `init.sh verify` passes, also after a reboot. No secret is visible in `docker inspect`.
-- `smoke/reference-credo.ts` passes against `demo.12id.com`, and the Demo app passes sign-in, a transfer with a face
+- From outside, the console, the internal API and the ledger ports do not answer; from inside they do.
+- `smoke/reference-credo.ts` passes against `demo.12id.com`, run from inside (its test wallet uses the ledger ports), and the Demo app passes sign-in, a transfer with a face
   check and the website sign-in on a phone.
 - An invitation and a test alert arrive by mail.
 - The upgrade and the restore of S5 passed.
@@ -107,9 +159,10 @@ own production.
 
 | | |
 |---|---|
-| System | Ubuntu 24.04 LTS, 64-bit Intel/AMD, fresh |
+| System | RHEL 9, 64-bit Intel/AMD, fresh. Rocky Linux 9 if the Red Hat licence is a problem: it is built to match RHEL |
 | Size | 4 vCPU, 8 GB memory, 100 GB disk. Enough for the demo too |
-| Network | a fixed public IP; outgoing internet; open: 22, 80, 443, 9702, 9704, 9706, 9708 |
+| Network | a fixed public IP. Open from outside: 80 and 443; 22 for us only. **The ledger ports stay closed** |
+| Outgoing | allowed while preparing the server, then blocked as in S1 and S3 |
 | Access | SSH key for a user with sudo |
 | Also | can be reinstalled with the same IP |
 
@@ -130,14 +183,19 @@ Many clients use Microsoft 365, so the guide must say this and recommend a mail 
 | When | What |
 |---|---|
 | S1 | The VM: its IP address, and the Mac's SSH key allowed on it |
-| S1 | One DNS record: `*.try.12id.com` to that IP |
-| S1 | The read-only pull token and the mail password, typed on the VM by them, never in chat |
-| S2 | A yes for the release tag and for the staging deploy |
+| S1 | One DNS record: `*.try.12id.com` to that IP, and one for its certificate |
+| S1 | The mail password, typed on the VM by them, never in chat |
+| S2 | A yes for the platform tag, the staging deploy and the Android SDK release; their phone for its test |
+| S3 | The offline kit signed with their release key |
 | S3 | The seven DNS records; the offline keys; the mail account; the VM reinstalled |
 | S4 | The AWS key; a yes for the new Demo app; their phone |
 
 ## Open
-1. **Do most clients' servers have internet?** Assumed yes. If not, S1 and S3 stay as they are and S3 is repeated with the
-   offline kit on a machine without internet.
+1. **How do we reach the closed console on our own VM?** A fixed office address or an existing VPN, if there is one.
+   Otherwise a small VPN on the VM (WireGuard): one more service to look after, on this VM only.
 2. **Who does S3?** Recommended: someone new to 12iD.
 3. **The mail sender for S3** (above).
+4. **Docker or Podman?** Our scripts need Docker, and its maker supports RHEL 9. Red Hat ships Podman instead, and a bank
+   may allow only that. Worth asking the banks now: Podman would be separate work and is not in this plan.
+5. **Do the banks' servers have internet?** Not known. The plan covers the case without; with internet the pull token
+   replaces the kit, and that way is then tested once before the first such client.
