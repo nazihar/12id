@@ -45,6 +45,8 @@ VISITOR="$(docker inspect "$RUN-visitor" -f '{{range .NetworkSettings.Networks}}
 
 edge_with() { # INTERNAL_NETWORKS EDGE_TRUSTED_PROXIES (empty: the default of compose.edge.yml)
   docker stop -t 1 "$RUN-caddy" > /dev/null 2>&1 || true
+  # --rm works in the background: the name is free a moment later.
+  for _ in $(seq 50); do docker inspect "$RUN-caddy" > /dev/null 2>&1 || break; sleep 0.1; done
   docker run -d --rm --name "$RUN-caddy" --network host -v "$PWD/compose/caddy:/etc/caddy:ro" --tmpfs /etc/caddy-sites \
     -e EDGE_TLS=internal -e ACME_EMAIL= -e PUBLIC_IP=203.0.113.9 -e "EDGE_RATE_LIMIT_EXEMPT=127.0.0.1/8" \
     -e EDGE_MEDIATOR_LIMIT=500 -e EDGE_AGENT_LIMIT=200 -e EDGE_API_LIMIT="${API_LIMIT:-600}" -e EDGE_LEDGER_LIMIT=200 \
