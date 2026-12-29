@@ -11,6 +11,7 @@ IMAGE="${1:-}"
 [ -n "$IMAGE" ] || { IMAGE=12id-caddy:edge-access; docker build -q -t "$IMAGE" build/caddy > /dev/null; }
 VISITOR_IMAGE=curlimages/curl:8.11.1@sha256:c1fe1679c34d9784c1b0d1e5f62ac0a79fca01fb6377cdd33e90473c6f9f9a69
 RUN="12id-edge-access-$$"
+LOG="$(mktemp)"
 fails=0
 
 cleanup() {
@@ -47,15 +48,16 @@ edge_with() { # INTERNAL_NETWORKS EDGE_TRUSTED_PROXIES (empty: the default of co
   docker stop -t 1 "$RUN-caddy" > /dev/null 2>&1 || true
   # --rm works in the background: the name is free a moment later.
   for _ in $(seq 50); do docker inspect "$RUN-caddy" > /dev/null 2>&1 || break; sleep 0.1; done
-  docker run -d --rm --name "$RUN-caddy" --network host -v "$PWD/compose/caddy:/etc/caddy:ro" --tmpfs /etc/caddy-sites \
+  # In the background instead of -d: its log is still there when the container is not.
+  docker run --rm --name "$RUN-caddy" --network host -v "$PWD/compose/caddy:/etc/caddy:ro" --tmpfs /etc/caddy-sites \
     -e EDGE_TLS=internal -e ACME_EMAIL= -e PUBLIC_IP=203.0.113.9 -e "EDGE_RATE_LIMIT_EXEMPT=127.0.0.1/8" \
     -e EDGE_MEDIATOR_LIMIT=500 -e EDGE_AGENT_LIMIT=200 -e EDGE_API_LIMIT="${API_LIMIT:-600}" -e EDGE_LEDGER_LIMIT=200 \
     -e CONSOLE_HOST=console.test -e API_HOST=api.test -e AGENT_HOST=agent.test -e MEDIATOR_HOST=mediator.test \
     -e GENESIS_HOST=genesis.test -e VDR_HOST=vdr.test \
-    -e "INTERNAL_NETWORKS=${1:-0.0.0.0/0 ::/0}" -e "EDGE_TRUSTED_PROXIES=${2:-192.0.2.1/32}" "$IMAGE" > /dev/null
+    -e "INTERNAL_NETWORKS=${1:-0.0.0.0/0 ::/0}" -e "EDGE_TRUSTED_PROXIES=${2:-192.0.2.1/32}" "$IMAGE" > "$LOG" 2>&1 &
   local n=0
   until docker exec "$RUN-visitor" curl -sk -o /dev/null -m 2 --resolve "api.test:443:$EDGE" https://api.test/v1/health; do
-    n=$((n + 1)); [ "$n" -lt 40 ] || { docker logs "$RUN-caddy" 2>&1 | tail -5; echo "the edge does not start"; exit 1; }
+    n=$((n + 1)); [ "$n" -lt 40 ] || { tail -8 "$LOG"; echo "the edge does not start"; exit 1; }
     sleep 0.25
   done
 }
