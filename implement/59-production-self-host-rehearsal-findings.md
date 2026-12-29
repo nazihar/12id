@@ -105,3 +105,37 @@ disk 26 to 28 GB, 4.8 of it the unpacked kit, which can go after loading. Grafan
 256 MB.
 
 **Not tested:** real mail (only the sign-in to the mail server), phones, a restore, an upgrade, load, the operator account.
+
+## S2: the fixes, tested (2026-12-29)
+Built on branch `claude/project-thread-5gytwu`, in no release yet. Tested on throwaway servers (containers with their own
+systemd and Docker: Rocky Linux 9 and Ubuntu 24.04) with images built from the branch, a certificate of our own CA and a
+stand-in mail server that checks passwords. They have no SELinux and no real network between them; S3 covers both.
+
+| Test | Result |
+|---|---|
+| `host-setup.sh` | Rocky 9 and Ubuntu 24.04 from nothing, 25 s on Ubuntu; a second run changes nothing |
+| `configure`, `check`, `all` on Rocky 9 | passes, with the console and API internal and the ledger ports inside the server |
+| The quick start, step by step on Ubuntu 24.04 with the bundle as a client gets it | passes; it stops three times for a person, each time saying what to do; 85 s from the endorser to the end |
+| `outside-check.sh` from another machine, on both | phones' addresses answer; console and backend API 404; no ledger or internal port open |
+| Card issued, proved, suspended, reinstated, revoked, erased (`smoke/revocation-credo.ts`) | 15 of 15 |
+| The patched ledger reader against the ledger itself | same accumulators and deltas for 4 times and 3 periods; a time that is no number gives 400 |
+| `init.sh upgrade` to a next version, then back | 77 s and 72 s, `verify` passes after each |
+| `dr-rebuild.sh all` on a fresh server, from one backup and the offline key | 2 min 13 s, own ledger included; same counts; a new ledger write reaches consensus |
+| `infra/ci/edge-access.sh` (runs in CI now) | who gets in, forged `X-Forwarded-For`, behind a balancer, limits per phone |
+| Android SDK | unit tests and public API check pass; not yet on a phone |
+| iOS SDK | the same change with its tests; compiled and tested by CI on PR 33 only, not on a phone |
+
+**Found by these tests and fixed:**
+1. The first organisation could fail with "NYM not found on the ledger": the agent read it back 8 ms after writing, from a
+   validator that was a moment behind. A second try worked. It now waits up to 5 s.
+2. `check` said "not found by name" when Docker could not run a container at all. It now says so.
+3. Red Hat's `sudo` leaves out `/usr/local/bin`, where sops, age and minisign are: the scripts and the sign-in now add it.
+4. With 4 GB of free disk `check` only warned. The disk filled while the new ledger started, and the validators never
+   agreed again, also after a restart: the install had to begin anew. Below 15 GB `check` now fails.
+5. `endorser` without a seed printed a program error; it now says what the trustee must do.
+
+**Answers to the findings of S1:** 6 to 14 are fixed in the scripts or answered in the guide; 15 (the kit on an Apple Silicon
+Mac) is fixed for the tool images, the rest of `offline-kit.sh build` still needs GNU tools there.
+
+**Not tested:** a phone reading the ledger over HTTPS, a real load balancer, Let's Encrypt through `check`, the offline kit
+with this version, `LEDGER_READS=ports` on a new install (staging runs it).

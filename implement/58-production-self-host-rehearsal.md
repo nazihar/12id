@@ -1,6 +1,6 @@
 # Production as a rehearsal of a client's install: plan
 
-**Status (2026-12-29):** S1 is done (`59-production-self-host-rehearsal-findings.md`); S2 is next. Nazihar agreed to the idea on 2026-12-27; the choices in "Open" are
+**Status (2026-12-29):** S1 is done and S2 is built and tested on throwaway servers (`59-production-self-host-rehearsal-findings.md`), in no release yet. Nazihar agreed to the idea on 2026-12-27; the choices in "Open" are
 theirs. Evidence goes in `59-production-self-host-rehearsal-findings.md`. This replaces W5 and the go-live gate of
 [`18-phase-9-production.md`](18-phase-9-production.md).
 
@@ -83,12 +83,15 @@ the list. A, B and C are what the banks ask for; without them an install does no
 | B2 | **The real phone address behind a load balancer:** the edge trusts the balancer's header, for named balancers only | See 3 above | One more setting |
 | C | **The SDK reads the ledger over HTTPS** when the platform says so; Android now, iOS with its first release | See 2 above. The other way is to open four unusual ports to the internet through the bank's DMZ, which ARC-10 rules out | One method in each SDK and a release; apps in use need the update. Studied in `6-phase-1-findings.md` W10 |
 
-**C has two things to settle while building it:**
+**How C is built:**
+- **`LEDGER_READS`**: `https` for new installs, `ports` when it is missing, so staging and older SDKs keep working. The
+  platform tells the phone (`reads` in `/v1/ledger`). The validators then listen on an address that only exists inside the
+  server.
 - **Trust:** over the ports the phone checks the validators' signatures on each answer. Over HTTPS it trusts the bank's
-  server, unless we add that check. The verifier always reads the ledger itself, so a false answer can make a phone fail
+  server, as it does for the rest. The verifier always reads the ledger itself, so a false answer can make a phone fail
   but cannot make a false proof pass.
-- **Revocation:** the ledger reader we run answers revocation questions for "now" only; the SDK asks for a given time.
-  Either "now" is enough or the reader gets a small patch. This is tested first, because it decides the size of C.
+- **Revocation:** a proof asks about a given time and the ledger reader answered for "now" only. It has a small patch
+  (`infra/build/vdr-proxy/patch/`), to be kept when we take a newer version of it.
 
 **Making it easier:**
 
