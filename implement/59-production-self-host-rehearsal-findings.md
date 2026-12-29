@@ -107,7 +107,7 @@ disk 26 to 28 GB, 4.8 of it the unpacked kit, which can go after loading. Grafan
 **Not tested:** real mail (only the sign-in to the mail server), phones, a restore, an upgrade, load, the operator account.
 
 ## S2: the fixes, tested (2026-12-29)
-Built on branch `claude/project-thread-5gytwu`, in no release yet. Tested on throwaway servers (containers with their own
+On staging as `v0.16.0-rc.1` since the same day (PR 33). Tested on throwaway servers (containers with their own
 systemd and Docker: Rocky Linux 9 and Ubuntu 24.04) with images built from the branch, a certificate of our own CA and a
 stand-in mail server that checks passwords. They have no SELinux and no real network between them; S3 covers both.
 
