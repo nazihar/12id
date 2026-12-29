@@ -23,7 +23,7 @@ VM about 2–4 h (measured in the drills below; GHCR's download speed from the V
 | [The mediator's connections (`drizzle`) or keys (`mediator`)](#the-mediators-connections-or-keys) | Every wallet's mediation | Restore both from the same backup | If unrecoverable: **every phone must `reset()` and be re-issued** |
 | [platform-api / console databases](#platform-api-and-console) | API keys, wallets map, webhooks, console accounts | Restore | Changes after the backup are gone (new keys, wallets) |
 | [A validator](#a-validator) | One of four: nothing (f = 1); two: ledger writes stop | Restart, or restore its volume | Nothing for one; writes fail for two |
-| [The whole VM](#the-whole-vm) | Everything | Rebuild from the bundle, the off-site backups and the offline key | Outage for the rebuild; changes after the last backup are lost |
+| [The whole host](#the-whole-host) | Everything | Rebuild from the bundle, the off-site backups and the offline key | Outage for the rebuild; changes after the last backup are lost |
 
 ## The endorser key
 The endorser's Ed25519 key lives only in the `endorser` Askar store (agent-postgres). Tenant keys are
@@ -108,25 +108,25 @@ need `BETTER_AUTH_SECRET` (and `BETTER_AUTH_SECRET_PREVIOUS` during a rotation) 
    again (Askar finds its tables through the role's schema, so this step is not optional).
 5. Start the stack (`deploy.sh agent`) and run its smoke.
 
-## The whole VM
-Inputs, and nothing from the lost VM: the repo (release bundle + `infra/env/<env>*`), the backup
-machine's newest copy, the environment's **offline age key**, a **GHCR read token** (owner-held), and the
-trustee seeds only if the ledger cannot be restored. Steps 2, 4 and 5 are scripted in
-`infra/scripts/dr-rebuild.sh` (`prep`, `restore`, `deploy`, `check`); the 2026-10-04 rehearsal ran it.
-1. **A new VM** as in [production-bringup.md](production-bringup.md) §1, with its own new age key.
-2. **Secrets:** on a machine holding the offline key, re-key the environment's sops files to the new VM
-   key (`.sops.yaml`, `sops updatekeys` with `SOPS_AGE_KEY_FILE` = the offline key), commit, copy the tree.
-   The secrets are unchanged; consider rotating them afterwards.
-3. **Ledger (production):** restore the four validator volumes from `ledger-node{1..4}.tar.gz.age`, publish
-   the same genesis from `genesis.tar.gz.age` to `/opt/12id/genesis`. Same IPs → nothing changes for
-   clients. A new public IP: the genesis carries the old client IP, so publish a rotated genesis
-   ([genesis-rotation.md](genesis-rotation.md)) before the SDKs can reach the ledger.
-4. **Databases:** start the two Postgres containers, `pg-roles.sh all`, restore every dump (as above,
-   `pg_restore --create`), then `pg-roles.sh all` again (ownership, and the monitoring grants on tables that
-   only exist after the restore).
-5. **Stacks:** the deploy order of production-bringup.md §4, then `check-inspect-clean.sh`.
-6. **DNS:** point the hostnames at the new VM (if the address changed).
-7. **Smokes:** the W5 list; then re-enable the backup timer and the backup machine's pull key.
+## The whole host
+Inputs, and nothing from the lost host: the newest backup from the backup machine, the environment's **offline age key**,
+the release that ran (bundle and `release.env`, or the offline kit), the registry login unless you use the kit, and your
+own certificate if you use one. The trustee seeds only if the ledger cannot be restored.
+1. **The lost host stays off, for good.** Two hosts with the same validators would write two ledgers that no longer agree.
+2. **A new host** as in [`../self-host.md`](../self-host.md), quick start steps 1 to 3, with the same release.
+3. **Rebuild**, as the deploy user:
+   ```sh
+   cd /opt/12id
+   OFFLINE_KEY=/media/offline/offline.key BACKUP=/path/to/<backup> infra/scripts/dr-rebuild.sh all
+   ```
+   Add `PUBLIC_IP=<address>` if the new host is reached on another address. It restores the settings, makes a new host age
+   key and re-keys the secrets files to it, checks the host, restores the validators, the databases, the genesis and the
+   tails files, deploys every stack and runs `init.sh verify`. The steps can also be run one by one: `prep`, `ledger`,
+   `restore`, `deploy`, `check`. `prep` refuses a host that already holds an installation.
+4. **A new address:** point the names at it. With `LEDGER_READS=https` nothing else changes for phones. With `ports` the
+   genesis carries the old address: publish a rotated genesis ([genesis-rotation.md](genesis-rotation.md)).
+5. **Afterwards:** take the offline key's media away, give the backup machine access to the new host, and consider rotating
+   the secrets.
 
 ## Drills
 | Drill | Where | Last run |
@@ -135,4 +135,4 @@ trustee seeds only if the ledger cannot be restored. Steps 2, 4 and 5 are script
 | Restore with the offline key only | another machine (backup-restore.md) | 2026-09-29 (W2) |
 | Mediator queue lost, live | staging, load-test tenant's rows only | not run: the rows cannot be isolated without a cross-instance join, and the outcome is the table above |
 | Whole VM, rehearsal | WSL distro on the dev PC, from staging's pulled backups and the offline key | 2026-10-04: about 8 min of machine time (pull 16 s, restore 36 s, deploy 331 s); every service healthy, counts equal to the backup, edge probes and API calls through the restored wallets and mediator |
-| Whole VM, the gating drill | a scratch VM, from production's pulled backups | after W5 |
+| Whole host with its own ledger | a fresh Rocky Linux 9 test host, from one backup and the offline key | 2026-12-29: 2 min 13 s with the images near; `init.sh verify` passes, a ledger write included |

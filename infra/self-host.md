@@ -10,35 +10,94 @@ What you receive from 12iD:
   host without internet;
 - **12iD's release public key**, separately from the kit, to check the kit.
 
+## Quick start
+
+One server. Every step can be run again. The numbers in brackets are the
+sections below.
+
+**Have ready:**
+- a server: Red Hat Enterprise Linux 9 (or Rocky, AlmaLinux) or Ubuntu 24.04, x86-64, 4 vCPU, 8 GB memory, 100 GB disk [2, 3];
+- six names under one domain, for example `id.example.com`: `console`, `api`, `agent`, `mediator`, `genesis` and `vdr`,
+  all leading to the server, or to the firewall or load balancer in front of it [5];
+- a certificate for the six names, or port 80 open to the internet for Let's Encrypt [5];
+- a mail server that takes the console's mail [13];
+- **an offline age key**, made on a computer that stays offline: `age-keygen -o offline.key` (age 1.3 or newer:
+  add `-pq=false`). Only its public half, `age1…`, goes to the server [6].
+
+**1. Prepare the server.** Copy the bundle and `release-X.Y.Z.env` to it, sign in with a user that has sudo, then:
+```sh
+sudo mkdir -p /opt/12id && sudo tar xzf 12id-bundle-X.Y.Z.tar.gz -C /opt/12id
+sudo cp release-X.Y.Z.env /opt/12id/infra/compose/release.env
+sudo bash /opt/12id/infra/scripts/host-setup.sh        # with the offline kit: --kit /path/to/kit
+sudo -iu 12id                                          # the user it made; the rest runs as this user
+cd /opt/12id
+```
+**2. Get the images** [4]: `docker login ghcr.io -u <account>` with the pull token, or
+`infra/scripts/offline-kit.sh load /path/to/kit`.
+
+**3. Your own certificate**, if you use one: `fullchain.pem` and `privkey.pem` into `/opt/12id/tls` [5].
+
+**4. Answer the questions, then check.** `ENV` is your name for this installation:
+```sh
+ENV=prod infra/scripts/init.sh configure
+infra/scripts/init.sh check                            # repeat until nothing says FAIL
+```
+**5. Install.** It stops where a person must act, and says what to do and how to continue [7]:
+```sh
+infra/scripts/init.sh all --ledger new --offline-recipient age1…
+```
+**6. Look at it from outside.** At the end it prints a command for a computer outside your network. It shows that phones
+reach what they need and that the console, the ledger's ports and the rest are closed.
+
+**7. The first operator** [8]:
+```sh
+infra/scripts/init.sh operator --email you@example.com --name 'Your Name'
+```
+**8. Before real users:** a second machine that fetches the backups, and one restore from them [11].
+
 ## 1. What runs
 
 One host runs everything, in Docker Compose stacks:
 
 | Stack | Services | Reached from |
 |---|---|---|
-| `edge` | Caddy (TLS for every hostname, per-address limits), `indy-vdr-proxy` | the internet: 80, 443 |
+| `edge` | Caddy (TLS for every hostname, per-address limits, who may reach what), `indy-vdr-proxy` | the internet: 443 (80 for Let's Encrypt and the redirect) |
 | `mediator` | the DIDComm mediator (two replicas), its Postgres and Valkey | phones, through the edge |
 | `agent` | agent-service (the organisations' issuing and verifying agents), endorser-service, the agents' Postgres | phones and the mediator, through the edge |
-| `platform` | platform-api (the API your organisations' backends call) | backends, through the edge |
+| `platform` | platform-api | phones (their part) and your backends (`INTERNAL_NETWORKS`), through the edge |
 | `biometric` | biometric-service (the optional face check) | platform-api only |
-| `console` | the operator console and the organisations' portal | staff browsers, through the edge |
+| `console` | the operator console and the organisations' portal | staff browsers (`INTERNAL_NETWORKS`), through the edge |
 | `monitoring` | Prometheus, Alertmanager, Grafana, exporters | an SSH tunnel only |
-| `ledger-nodes` | four Indy validators (only with your own ledger network) | phones and agents: 9702, 9704, 9706, 9708 |
+| `ledger-nodes` | four Indy validators (only with your own ledger network) | the edge and the agents, inside the host |
 
 Six hostnames, each with a DNS record to the host:
 
-| Setting | Serves | Note |
+| Setting | Serves | Who needs it |
 |---|---|---|
-| `API_HOST` | platform-api | your organisations' backends |
-| `CONSOLE_HOST` | the console | staff |
-| `AGENT_HOST` | the agents' DIDComm endpoint | written into every wallet: choose it once |
-| `MEDIATOR_HOST` | the mediator | written into every wallet: choose it once |
-| `GENESIS_HOST` | the signed ledger genesis files | every app fetches from it: choose it once |
-| `VDR_HOST` | ledger reads over HTTPS | for networks that block the ledger ports |
+| `API_HOST` | platform-api | phones: `/v1/ledger`, `/v1/wallet/*`, `/v1/health`. Everything else: your backends |
+| `CONSOLE_HOST` | the console | staff only |
+| `AGENT_HOST` | the agents' DIDComm endpoint | phones. Written into every wallet: choose it once |
+| `MEDIATOR_HOST` | the mediator | phones. Written into every wallet: choose it once |
+| `GENESIS_HOST` | the signed ledger genesis files | phones; every app fetches from it: choose it once |
+| `VDR_HOST` | ledger reads over HTTPS | phones |
 
-**Phones must reach** `MEDIATOR_HOST`, `AGENT_HOST`, `API_HOST` and `GENESIS_HOST` on 443, and the ledger's
-client ports. The wallet lives on the phone, so "on premises" still means these are reachable from the
-phones' networks (the internet, or the organisation's VPN for its own staff).
+**What is public and what is not.** The wallet lives on the phone, so "on premises" still means that phones reach
+`MEDIATOR_HOST`, `AGENT_HOST`, `API_HOST`, `GENESIS_HOST` and `VDR_HOST` on 443, from the internet or from your VPN.
+Nothing else has to be reachable from outside:
+
+- **`INTERNAL_NETWORKS`** names your own networks (`10.20.0.0/16 192.0.2.7/32`). Only they get the console and the part of
+  the API that your backends use; everyone else gets 404, as if it did not exist. Put the backends that call the API in it.
+  Empty, the console and the whole API answer everyone, protected by sign-in and API keys only.
+- **Behind a load balancer or a web application firewall that ends TLS**, name its addresses in `EDGE_TRUSTED_PROXIES`.
+  It must send HTTPS to the server and put the visitor's address into `X-Forwarded-For`. Otherwise all visitors seem to
+  come from it: it would open the console to all or to nobody, and all phones would share one address's limits. One that
+  only passes connections on must keep their source address.
+- **The ledger's ports** stay inside the server with `LEDGER_READS=https`, the default of `init.sh configure`: phones read
+  the ledger through `VDR_HOST`. This needs the Android SDK 0.7.0 or the iOS SDK 0.1.0, or newer. `LEDGER_READS=ports` is
+  the older way, with 9702, 9704, 9706 and 9708 open to the internet. **Decide before the first start:** the choice is
+  written into the ledger. Changing later means a new genesis version (`genesis-rotation.md`).
+  Over HTTPS a phone trusts your server for these answers, as it does for everything else it fetches there. Whoever checks
+  a proof reads the ledger itself, so a wrong answer can make a phone's proof fail, never make a false one pass.
 
 ## 2. Sizing
 
@@ -55,29 +114,29 @@ default) takes about 30 KB, and backups are kept 7 days on the host.
 
 ## 3. The host
 
-- **Ubuntu 24.04 LTS** (another Linux with systemd works the same way), x86-64.
-- **Docker Engine 28 or newer with the Compose plugin**, from Docker's own apt repository (or your mirror of
-  it). Hold the version (`apt-mark hold docker-ce docker-ce-cli containerd.io docker-compose-plugin`) and
-  upgrade it deliberately.
-- `sops`, `age`, `minisign`, `openssl`, `curl`, `python3`. Ubuntu packages `age`, `minisign`; sops is a single
-  binary from its GitHub releases. The offline kit carries sops, age and minisign and installs them.
-- **A deploy user** (not root) in the `docker` group, with passwordless `sudo`: the scripts write the
-  root-only secret files with it. `/opt/12id` belongs to this user.
-- **Firewall:** allow 22 (or your management access), 80, 443, and with your own ledger network 9702, 9704,
-  9706, 9708. Nothing else listens publicly: every internal service is published on 127.0.0.1 only. Docker's
-  published ports bypass ufw, which is why the compose files never publish on 0.0.0.0 except the ledger's
-  client ports.
-- **Internal DNS:** the containers resolve the six hostnames through the host's DNS servers, not
-  `/etc/hosts`. The agents fetch the genesis and reach the mediator through these names, so your DNS must
-  answer them on the host too.
-- Key-only SSH, automatic security updates, fail2ban: as your policy requires.
+**`host-setup.sh` prepares a fresh server**, as in the quick start: Red Hat Enterprise Linux 9 (or Rocky, AlmaLinux) or
+Ubuntu 24.04. It changes only what is missing, does not update the system, and leaves SELinux as it is. If your own
+standards prepare the server instead, it needs:
 
-Unpack the bundle as the deploy user:
-```sh
-sudo install -d -o "$USER" /opt/12id && cd /opt/12id
-tar xzf ~/12id-bundle-X.Y.Z.tar.gz          # infra/compose, infra/scripts, infra/systemd, infra/runbooks, …
-cp ~/release-X.Y.Z.env infra/compose/release.env
-```
+| | Red Hat 9 | Ubuntu 24.04 |
+|---|---|---|
+| Docker Engine 28 or newer with the Compose plugin, from Docker's repository or your mirror (not Podman) | `dnf install docker-ce docker-ce-cli containerd.io docker-compose-plugin`, then `systemctl enable --now docker` | `apt install` the same packages |
+| Docker held at its version, upgraded deliberately | `dnf versionlock add docker-ce docker-ce-cli containerd.io docker-compose-plugin` | `apt-mark hold` the same packages |
+| `openssl`, `curl`, `python3`, `tar` | in the base system | in the base system |
+| sops 3.9.4, age 1.2.1, minisign 0.11 | `offline-kit.sh load` installs them, or `host-setup.sh` fetches them | the same |
+| Firewall: 443, 80 for Let's Encrypt, SSH from your management network only | `firewall-cmd --permanent --add-service=https --add-service=http`, then `--reload` | `ufw allow 443/tcp`, `ufw allow 80/tcp`, `ufw allow OpenSSH` |
+
+- **A deploy user** (not root) in the `docker` group, with sudo without a password: the scripts write the root-only secret
+  files with it. `/opt/12id` belongs to this user. Red Hat has no such group until Docker is installed.
+- **Docker publishes past the firewall.** Ports that Docker opens skip firewalld and ufw. That is why 12iD publishes only 80
+  and 443, and everything else on addresses inside the server. With `LEDGER_READS=ports` the four ledger ports are open
+  whatever the server's firewall says; close them in the network's firewall if you must.
+- **DNS inside:** the containers ask the server's DNS servers for the six names, not `/etc/hosts`. Your DNS must answer them
+  on the server too, and the server must reach the address it gets. `init.sh check` tests both.
+- **SELinux stays enforcing.** Docker runs containers unconfined by SELinux (`spc_t`) unless its own support for it is
+  turned on, which 12iD is not tested with. An auditor may ask: what separates the containers is Docker's own isolation.
+- **Without internet** the server needs only your DNS, your mail server and, for a private registry, that. Install Docker's
+  packages from your mirror first; the kit does not carry them.
 
 ## 4. Getting the images
 
@@ -87,7 +146,7 @@ deploy user:
 docker login ghcr.io -u <the account name 12iD gave you>      # the token at the password prompt
 ```
 
-**Without internet: the offline kit.** Bring the kit to the host, then:
+**Without internet: the offline kit.** Bring the kit to the host, then, before `init.sh check`:
 ```sh
 infra/scripts/offline-kit.sh verify /path/to/12id-offline-X.Y.Z --pub /path/to/12id-release.pub
 infra/scripts/offline-kit.sh load /path/to/12id-offline-X.Y.Z
@@ -143,35 +202,37 @@ rotation.
 
 ## 7. First-time setup: `init.sh`
 
-Everything below runs as the deploy user, in `/opt/12id`, with `ENV=<your environment name>` (default
-`production`). Each step can be run again: it keeps what exists. `init.sh all` runs them in order and stops
-where a person must act, printing the exact command that continues. Progress is in `/opt/12id/init.state`,
-command output in `/opt/12id/init.log`.
+Everything below runs as the deploy user, in `/opt/12id`. `ENV` is your name for the installation. `configure` remembers it
+in `/etc/default/12id`, and from then on every script knows it. Each step can be run again: it keeps what exists.
+`init.sh all` runs them in order and stops where a person must act, printing the exact command that continues. Progress is
+in `/opt/12id/init.state`, command output in `/opt/12id/init.log`.
 
-1. **The environment file.** `ENV=prod infra/scripts/init.sh check` copies `infra/env/template.env` to
-   `infra/env/prod.env` the first time. Fill it in (every setting is explained there), then run `check` again
-   until it passes: tools, Docker, settings, certificate, DNS, ports, disk, and one image pull.
+1. **The settings.** `ENV=prod infra/scripts/init.sh configure` asks for the names, the addresses, the certificate and the
+   mail server, and writes `infra/env/prod.env`. Run it again to change an answer. Every other setting has its default and
+   is explained in that file; edit it there. Then `init.sh check` until nothing fails: tools, Docker, size, settings,
+   certificate, one image pull, the sign-in to the mail server, and what the containers will see of your network, before
+   anything permanent is written.
 2. **Choose the ledger.**
    - **Your own network** (`--ledger new`): four validators on this host, created by a ceremony.
-     `LEDGER_NETWORK_NAME`, `PUBLIC_IP` (what phones reach) and `LEDGER_SUBNET_PREFIX` (a private /24 your
-     networks do not use) are written into the genesis, so check them first.
+     `LEDGER_NETWORK_NAME`, `LEDGER_READS` and `LEDGER_SUBNET_PREFIX` (a private /24 your networks do not use),
+     and with `LEDGER_READS=ports` also `PUBLIC_IP`, are written into the genesis, so check them first.
    - **A network you already have** (`--ledger existing --genesis pool_transactions_genesis`): its genesis
      and one of its trustee seeds. Networks with a transaction author agreement are not supported, nor
      networks where you only hold an endorser.
 3. **Run it:**
    ```sh
-   ENV=prod infra/scripts/init.sh all --ledger new --offline-recipient age1… [--backup-pub backup.pub]
+   infra/scripts/init.sh all --ledger new --offline-recipient age1… [--backup-pub backup.pub]
    ```
    It stops, each time with the command that continues:
-   - **secrets that need a person:** the console's mail server (`SMTP_URL`); optional: the alert mail password
-     and 12iD's AWS keys for face checks. In a terminal it asks (hidden input);
+   - **secrets that need a person:** the mail password, asked for once and hidden, and tried at once; optional:
+     12iD's AWS keys for face checks;
    - **the custody holders' keys** (own network): each holder makes an age key on an offline machine; their
      public keys go into `/opt/12id/ceremony/recipients/default.txt`;
    - **after the ceremony:** copy each `/opt/12id/ceremony/out/custody/*.seed.age` to its holder's offline
      media, have them check it decrypts, then delete it from the host;
    - **the endorser:** a trustee holder pipes their seed in from offline media, never to disk:
      ```sh
-     age -d -i /media/offline/trustee.key /media/offline/trustee-1.seed.age | ENV=prod infra/scripts/init.sh endorser
+     age -d -i /media/offline/trustee.key /media/offline/trustee-1.seed.age | infra/scripts/init.sh endorser
      ```
    Then run `init.sh all` again: it continues with the deploy, the timers and the checks.
 4. **What it did, step by step:** `keys` (host age key, `.sops.yaml`, backup recipients, the genesis signing
@@ -180,14 +241,16 @@ command output in `/opt/12id/init.log`.
    `endorser` (`ENDORSER_DID`), `deploy` (every stack of the release, then `check-inspect-clean.sh`: no
    secret is visible in `docker inspect`), `timers` (nightly backup, ledger write probe every 15 minutes),
    `verify` (health, the public endpoints, a ledger write).
-5. **Keep** `infra/env/<env>.env`, `infra/env/<env>/` (secrets, the ledger's public files, the genesis public
-   keys) and `/opt/12id/.sops.yaml` in your own version control or backup: they are this environment. The
-   secrets files are encrypted; the offline key opens them.
+5. **What only an outsider can see:** `verify` ends with a command for `infra/scripts/outside-check.sh`. Run it on any
+   computer outside your internal networks, for example on a phone's hotspot. It needs bash and curl, and changes nothing.
+6. **The settings are in every backup**, encrypted: `infra/env/<env>.env`, `infra/env/<env>/` (secrets, the ledger's public
+   files, the genesis public keys) and `/opt/12id/.sops.yaml`. You may also keep them in your own version control; the
+   secrets files in them are encrypted, and the offline key opens them.
 
 ## 8. The first operator and the first organisation
 
 ```sh
-ENV=prod infra/scripts/init.sh operator --email you@example.com --name 'Your Name'
+infra/scripts/init.sh operator --email you@example.com --name 'Your Name'
 ```
 It prints a one-time password once. Sign in at `https://<CONSOLE_HOST>`: the console makes you enrol an
 authenticator app first. Further operators are invited from **Operators**.
@@ -198,13 +261,13 @@ key their backend uses. `infra/runbooks/console.md` has the details.
 
 ## 9. The SDK in your apps
 
-- `com.12id:holder-sdk-android` **0.3.0 or newer**, from `https://maven.12id.com`. Without internet for
+- `com.12id:holder-sdk-android` **0.7.0 or newer** (0.3.0 with `LEDGER_READS=ports`), from `https://maven.12id.com`. Without internet for
   builds, the offline kit's `maven/` holds 12iD's artifacts and `DEPENDENCIES.md`, the public libraries they
   need, for your Maven proxy.
 - Every app passes **your genesis public key** (and the backup one) as `genesisPublicKeys`: `GENESIS_SIGNING_PUBLIC_KEY`
   in your environment file, or `infra/env/<env>/genesis-signing.pub`. With a private CA, the app also trusts
   that CA. Both are in the SDK guide, "Genesis trust".
-- `apiBaseUrl` is `https://<API_HOST>`.
+- `apiBaseUrl` is `https://<API_HOST>`. How to read the ledger, the app learns from there; it has no setting for it.
 
 ## 10. The face check
 
@@ -225,39 +288,59 @@ and is for tests only.
 
 ## 11. Backups
 
-- **Nightly** (02:30 UTC, `12id-backup.timer`): every database, the validators' data, the published
-  genesis and the revocation tails files (`/opt/12id/tails`), encrypted before they touch disk to the host key
-  and your offline key, into `/opt/12id/backups/`. The host keeps 7 days.
+- **Nightly** (02:30 UTC, `12id-backup.timer`): every database, the validators' data, the settings and secrets, the
+  published genesis and the revocation tails files (`/opt/12id/tails`), encrypted before they touch disk to the host key
+  and your offline key, into `/opt/12id/backups/`. The host keeps 7 days. Now: `infra/scripts/backup-postgres.sh`.
+- **Not in it:** your own TLS certificate and key (`/opt/12id/tls`).
 - **Off site:** a machine elsewhere pulls `/opt/12id/backups` over SSH with a read-only key
   (`infra/scripts/backup-pull.sh`, `infra/runbooks/backup-restore.md` "Off-site copies") and keeps 30 daily
   and 12 monthly copies. A compromised host cannot delete them.
-- **Test a restore** with the offline key alone, as `backup-restore.md` describes, before you rely on it. The
-  whole-host rebuild is `infra/runbooks/disaster-recovery.md` (`infra/scripts/dr-rebuild.sh`).
+- **The server is lost:** prepare a new one as in the quick start, steps 1 to 3, with the same release. Then, instead of
+  `configure`, with the backup copied to it and the offline key on removable media:
+  ```sh
+  OFFLINE_KEY=/media/offline/offline.key BACKUP=/path/to/<backup> infra/scripts/dr-rebuild.sh all
+  ```
+  It brings back everything, your own ledger included. Add `PUBLIC_IP=<address>` if the new server is reached on another
+  one, then point the names there. **The lost server must never come back** next to the new one: each would write a
+  ledger of its own, and they no longer agree. What happened after the backup is lost; `infra/runbooks/disaster-recovery.md` says what that means.
+- **Rehearse it** once before real users, on a machine that cannot reach the running server.
 
 ## 12. Upgrades
 
-1. Read the release notes. With the offline kit, `verify` and `load` the new kit first.
-2. Unpack the new bundle over `/opt/12id` (it never contains `infra/env/<env>/`, so your settings and secrets
-   stay) and copy its `release-X.Y.Z.env` to `infra/compose/release.env` (with the kit, `load` wrote it).
-   Keep the previous bundle and `release.env` for a rollback.
-3. `infra/scripts/init.sh check`, then for each stack in the order of `init.sh` (`mediator`, `agent`,
-   `biometric`, `platform`, `console`, `monitoring`, `edge`):
+1. Read the release notes.
+2. Unpack the new release beside the running one, as the deploy user:
    ```sh
-   ENV=prod infra/scripts/deploy.sh <stack> pull && ENV=prod infra/scripts/deploy.sh <stack>
+   mkdir -p /opt/12id/releases/X.Y.Z
+   tar xzf 12id-bundle-X.Y.Z.tar.gz -C /opt/12id/releases/X.Y.Z
+   cp release-X.Y.Z.env /opt/12id/releases/X.Y.Z/release.env
    ```
-   then `infra/scripts/pg-roles.sh all` and `ENV=prod infra/scripts/init.sh verify`.
-4. **Rollback:** database migrations stay compatible with the previous release, so the previous bundle and its
-   `release.env`, deployed the same way, bring the previous version back. From 0.11.0 on a `release.env` names
-   the third-party images too, so roll back with both files of the same release, never one without the other.
+   With the offline kit, `verify` it, then instead of the last line:
+   `infra/scripts/offline-kit.sh load <kit> --release-env-out /opt/12id/releases/X.Y.Z/release.env`
+3. Run the new release's own script:
+   ```sh
+   /opt/12id/releases/X.Y.Z/infra/scripts/init.sh upgrade
+   ```
+   It fetches the images before it changes anything, makes a backup, asks for new secrets if the release has any, restarts
+   the services in order and runs `verify`. Plan for a few minutes in which a request may have to be repeated.
+4. **The way back** is the command it prints at the end, and also if it fails: `… init.sh upgrade --to
+   /opt/12id/releases/<the previous version>`. Database changes stay compatible with the release before, so no restore is
+   needed.
+
+A release that changes the validators' image says so; `upgrade` then prints how to replace them one at a time.
 
 ## 13. Monitoring and alerts
 
 - Prometheus, Alertmanager and Grafana listen on 127.0.0.1 only:
   `ssh -L 3300:127.0.0.1:3300 -L 9093:127.0.0.1:9093 <host>`, then Grafana at `http://127.0.0.1:3300` (user
   `admin`, password `GRAFANA_ADMIN_PASSWORD` in `monitoring.sops.env`).
-- **Alert mail:** `ALERT_SMTP_*` and `ALERT_EMAIL_TO` in the environment file; the mail account's password is
-  the monitoring secret `GMAIL_APP_PASSWORD` (the name is historical; any SMTP provider works). Without it,
-  alerts show in the console only.
+- **Mail:** one mail server sends the console's mail (invitations, password resets) and the alerts. The console cannot run
+  without it. `init.sh check` signs in to it, so a wrong password shows at once; send yourself an invitation to see that mail
+  arrives. **Use a mail relay** if you have one, also one that takes mail from this server without a password. Microsoft 365
+  is turning password sign-in for sending programs off by default at the end of December 2026, so a mailbox there may
+  need it turned on by its administrator, and will stop later.
+- To change the password: `infra/scripts/set-secret.sh console SMTP_URL` and `… monitoring GMAIL_APP_PASSWORD` (the name is
+  historical; any provider works), then `infra/scripts/deploy.sh console` and `… monitoring`. In `SMTP_URL`
+  (`smtp://user:password@host:587`) the characters `@`, `/` and `:` in the user and the password are written `%40`, `%2F`, `%3A`.
 - The console's **System health** page (operators) shows the readiness checks and the firing alerts.
 - The ledger write probe proves the validators still agree; reachable ports alone do not.
 - **Revocation alerts:** `RevocationChangesStuck` (critical: a revoke, suspend or reinstate not on the ledger
@@ -271,7 +354,7 @@ and is for tests only.
 | Runbook | For |
 |---|---|
 | `backup-restore.md` | backups, the off-site pull, restoring one database |
-| `disaster-recovery.md` | losing a key, a database, the mediator's queue, the whole host |
+| `disaster-recovery.md` | losing a key, a database, the mediator's queue, a validator, the whole host |
 | `key-rotation.md` | every secret and key, one procedure each |
 | `genesis-rotation.md` | a new genesis version, moving a validator to its own host |
 | `ledger-ceremony.md` | what the ceremony creates (`init.sh ledger new` runs it) |
@@ -279,4 +362,3 @@ and is for tests only.
 | `console.md` | operators, organisations, sign-in rules |
 | `biometric-service.md` | the face check provider |
 | `platform-api.md` | the API service |
-| `production-bringup.md` | how 12iD brings up its own production with `init.sh` |

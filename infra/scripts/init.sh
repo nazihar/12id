@@ -181,7 +181,10 @@ step_check() {
 
   check_size
   local free_gb; free_gb="$(df -BG --output=avail "$R" 2>/dev/null | tail -1 | tr -dc 0-9)"
-  if [ -n "$free_gb" ]; then [ "$free_gb" -ge 40 ] && ok "${free_gb} GB free on $R" || warn "${free_gb} GB free on $R; 40 GB or more is advised"; fi
+  if [ -z "$free_gb" ]; then :
+  elif [ "$free_gb" -ge 40 ]; then ok "${free_gb} GB free on $R"
+  elif [ "$free_gb" -ge 15 ]; then warn "${free_gb} GB free on $R; 40 GB or more is advised"
+  else fail "${free_gb} GB free on $R: a full disk stops the databases and the ledger; 40 GB or more is advised"; fi
 
   if [ -f "$RELEASE_FILE" ] && docker info > /dev/null 2>&1; then
     # One digest of the release, the smallest image: proves the registry login (a pull token or the offline kit).

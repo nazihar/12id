@@ -24,8 +24,7 @@ After a reboot Docker restarts every container from those files, unattended. A d
 
 ## 1. The VM (owner + operator)
 As [`../self-host.md`](../self-host.md) §3, plus:
-- key-only SSH (`/etc/ssh/sshd_config.d/00-12id-hardening.conf` as on staging), ufw (22, 80, 443, 9702/9704/
-  9706/9708), fail2ban, unattended-upgrades; Docker from Docker's apt repository, version held;
+- key-only SSH (`/etc/ssh/sshd_config.d/00-12id-hardening.conf` as on staging), ufw (22, 80, 443), fail2ban, unattended-upgrades; Docker from Docker's apt repository, version held;
 - the deploy user `ubuntu` with passwordless sudo, owning `/opt/12id`;
 - a GHCR token with **read:packages only** (`docker login ghcr.io`). Never a token that can write anything;
 - the **production offline age key**, generated offline by the owner; only its public half (`age1…`) reaches
@@ -63,5 +62,4 @@ ENV=production infra/scripts/init.sh operator --email <owner> --name '<name>'
 The W5 smokes and probes of `18-phase-9-production.md`, then the go-live gate.
 
 ## Updating later
-[`../self-host.md`](../self-host.md) §12: the next bundle and `release.env`, then `deploy.sh <stack> pull` and
-`deploy.sh <stack>` for each stack. Rollback is the previous bundle **and** its `release.env`.
+[`../self-host.md`](../self-host.md) §12: `init.sh upgrade`, and the command it prints to go back.

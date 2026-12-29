@@ -54,7 +54,9 @@ jobs:
         run: |
           # What a host needs to deploy (infra/self-host.md); never infra/env/<env>/ (overlays, secrets).
           # infra/compose carries release.env's inputs too: third-party.images and secrets.list (implement/28 Q1).
-          tar czf "12id-bundle-${TAG#v}.tar.gz" infra/compose infra/env/template.env infra/scripts infra/systemd \
+          # The runbooks that are about 12iD's own staging, demo and production stay out of it (implement/58).
+          tar czf "12id-bundle-${TAG#v}.tar.gz" --exclude=reference-demo.md --exclude=staging-from-github.md \
+            --exclude=customer-access.md --exclude=production-bringup.md infra/compose infra/env/template.env infra/scripts infra/systemd \
             infra/runbooks infra/self-host.md
           cp infra/compose/release.env "release-${TAG#v}.env"
       - name: GitHub release

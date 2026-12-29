@@ -6,7 +6,7 @@
 > nothing is built on a VM). Secrets live in `infra/env/<env>/secrets/*.sops.env` and reach containers as
 > files under `/run/secrets`; change one with `infra/scripts/set-secret.sh`, then redeploy the stack.
 > The compose files are in `infra/compose/`, the staging-only parts in `infra/env/staging/`.
-> See [production-bringup.md](production-bringup.md).
+> See [`../self-host.md`](../self-host.md).
 
 Review findings H2 and H3 (`implement/17-phase-7.md`):
 - Every service connected to Postgres as the superuser `postgres`.
