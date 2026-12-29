@@ -158,7 +158,12 @@ async function runOnboarding(deps: OnboardingDeps, tenantId: string): Promise<Te
 
         case 'nym_written': {
           if (!row.did || !row.nym || !row.nymRequest) throw new Error('nym_written without did, nym or request')
-          const onLedger = await readNym(deps.agent, namespaceOf(row.did), row.nym)
+          // Right after the write, the validator that answers may be a moment behind the ones that agreed on it.
+          let onLedger = await readNym(deps.agent, namespaceOf(row.did), row.nym)
+          for (let tries = 0; !onLedger && tries < 10; tries++) {
+            await new Promise((resolve) => setTimeout(resolve, 500))
+            onLedger = await readNym(deps.agent, namespaceOf(row.did), row.nym)
+          }
           const expectedVerkey = (JSON.parse(row.nymRequest) as { operation?: { verkey?: string } }).operation?.verkey
           if (!onLedger) throw new Error(`NYM ${row.nym} not found on the ledger`)
           if (onLedger.role !== null && onLedger.role !== undefined) throw new Error(`tenant NYM has ledger role ${onLedger.role}`)

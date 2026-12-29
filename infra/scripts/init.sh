@@ -39,6 +39,8 @@ set -euo pipefail
 ENV="${ENV:-$(sed -n 's/^ENV=//p' /etc/default/12id 2> /dev/null || true)}"
 ENV="${ENV:-production}"
 export ENV
+# Where host-setup.sh and the offline kit put sops, age and minisign. Red Hat's sudo leaves it out.
+export PATH="$PATH:/usr/local/bin"
 R=/opt/12id
 INFRA="$R/infra"
 S="$INFRA/scripts"
@@ -221,9 +223,10 @@ check_size() {
 # Before the first start, while port 80 is free: what the ledger and the wallets will depend on for good is tried
 # with a stand-in for the edge. Afterwards the running edge answers these questions (verify).
 check_network() {
-  local image name found missing="" probe_dir probe token from_container from_host shared
+  local image name found missing="" probe_dir probe token from_container from_host shared trial
   image="$(sed -n 's/^ALPINE_IMAGE=//p' "$RELEASE_FILE")"
   docker pull -q "$image" > /dev/null 2>&1 || { warn "cannot pull $image: the network was not tried from inside a container"; return; }
+  trial="$(docker run --rm "$image" true 2>&1)" || { fail "Docker cannot run a container: $(tail -c 300 <<< "$trial" | tr '\n' ' ')"; return; }
   for name in "${HOST_KEYS[@]}"; do
     found="$(docker run --rm "$image" getent hosts "$(setting "$name")" 2> /dev/null | awk '{ print $1; exit }' || true)"
     [ -n "$found" ] || missing+=" $(setting "$name")"

@@ -22,6 +22,9 @@
 #   tails: the revocation registries' tails files (/opt/12id/tails, implement/32). Public, but without them
 #          nothing more can be issued or revoked on their registries. Random data: about 2.4 MiB per
 #          10,000-slot registry, copied in full every night.
+#   settings: infra/env/<env>.env and infra/env/<env>/ (the SOPS files stay encrypted inside), .sops.yaml, release.env
+#          and init.sh's progress file, so a backup and the offline key are enough to rebuild (dr-rebuild.sh).
+#          Not in it: your own TLS certificate and key (/opt/12id/tls).
 #
 # Restore: infra/runbooks/backup-restore.md
 set -euo pipefail
@@ -93,6 +96,13 @@ fi
 if [ -d "$TAILS_DIR" ]; then
   tar -C "$TAILS_DIR" --exclude=./.incoming -cf - . | encrypt tails.tar.age
 fi
+
+settings=()
+for f in "infra/env/$ENV.env" "infra/env/$ENV" .sops.yaml infra/compose/release.env init.state; do
+  if [ -e "$ROOT/$f" ]; then settings+=("$f"); fi
+done
+tar -C "$ROOT" -czf - "${settings[@]}" | encrypt settings.tar.gz.age
+check_size settings.tar.gz.age
 
 rm -f "$recipients"
 (cd "$work" && sha256sum -- *.age > SHA256SUMS)
