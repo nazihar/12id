@@ -33,8 +33,12 @@ import java.util.concurrent.atomic.AtomicBoolean
  * agent is reached by reflection.
  */
 object ArrivalFaults {
+    /** Reserved for documentation (RFC 5737): nothing answers there. */
+    private const val NOWHERE = "192.0.2.1"
+
     private val poolField = LedgerService::class.java.getDeclaredField("pool").apply { isAccessible = true }
-    private var realPool: Any? = null
+    private val httpsField = LedgerService::class.java.getDeclaredField("overHttps").apply { isAccessible = true }
+    private var putBack: (() -> Unit)? = null
 
     private fun agent(): Agent {
         val session = OneTwoId::class.java.getDeclaredField("session").apply { isAccessible = true }.get(OneTwoId)
@@ -51,14 +55,14 @@ object ArrivalFaults {
                 Runtime.getRuntime().halt(1)
             }
             "ledger" -> {
-                // An address that never answers, as in a network that blocks the ledger's ports.
-                val nowhere = File(app.cacheDir, "nowhere.txn").apply {
-                    writeText(File(agent.agentConfig.genesisPath).readText().replace(Regex("\"client_ip\":\\s*\"[^\"]*\""), "\"client_ip\":\"192.0.2.1\""))
-                }
-                val pool = openPool(nowhere.absolutePath, null, null)
+                val ledger = agent.ledgerService
+                // The way this app reads the ledger: over HTTPS, or through the validators' ports.
+                val field = if (httpsField.get(ledger) != null) httpsField else poolField
+                val away = if (field === httpsField) proxyNowhere(httpsField.get(ledger)!!) else poolNowhere(app, agent)
                 onNextMessage(app, agent) {
-                    realPool = poolField.get(agent.ledgerService)
-                    poolField.set(agent.ledgerService, pool)
+                    val real = field.get(ledger)
+                    putBack = { field.set(ledger, real) }
+                    field.set(ledger, away)
                     Log.i(SampleApp.TAG, "ledger away with a message in hand")
                 }
             }
@@ -67,7 +71,23 @@ object ArrivalFaults {
     }
 
     fun ledgerBack() {
-        poolField.set(agent().ledgerService, requireNotNull(realPool) { "the ledger was not away" })
+        requireNotNull(putBack) { "the ledger was not away" }.invoke()
+        putBack = null
+    }
+
+    /** Validators at an address that never answers, as in a network that blocks the ledger's ports. */
+    private fun poolNowhere(app: SampleApp, agent: Agent): Any {
+        val nowhere = File(app.cacheDir, "nowhere.txn").apply {
+            writeText(File(agent.agentConfig.genesisPath).readText().replace(Regex("\"client_ip\":\\s*\"[^\"]*\""), "\"client_ip\":\"$NOWHERE\""))
+        }
+        return openPool(nowhere.absolutePath, null, null)
+    }
+
+    /** The same reader (the SDK's own HTTP client and timeouts) with a proxy at an address that never answers. */
+    private fun proxyNowhere(real: Any): Any {
+        val client = real.javaClass.getDeclaredField("client").apply { isAccessible = true }.get(real)
+        return real.javaClass.getDeclaredConstructor(OkHttpClient::class.java, String::class.java)
+            .apply { isAccessible = true }.newInstance(client, "https://$NOWHERE/")
     }
 
     /** Runs [block] once a message is saved and before it is handled: the framework waits for the event's collectors. */
