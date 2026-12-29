@@ -8,14 +8,21 @@ public class IndyLedgerService: LedgerService {
     /// 12id fork change (I21): a read may replace the pool while others use it, so it is behind a lock.
     private let lock = NSLock()
     private var currentPool: Pool?
+    /// 12id fork change (I23): set when the ports are closed to phones; then there is no pool.
+    private let overHttps: LedgerOverHttps?
     private let ledger = Ledger()
     private let issuer = Issuer()
 
     init(agent: Agent) {
         self.agent = agent
+        overHttps = agent.agentConfig.ledgerReadUrl.map { LedgerOverHttps(http: AgentHttpClient(), baseUrl: $0) }
     }
 
     public func initialize() async throws {
+        if overHttps != nil {
+            logger.info("Reading the ledger over HTTPS")
+            return
+        }
         logger.info("Initializing Pool")
         if (try? pool()) != nil {
             logger.warning("Pool already initialized.")
@@ -110,7 +117,9 @@ public class IndyLedgerService: LedgerService {
 
     public func getSchema(schemaId: String) async throws -> (String, Int) {
         logger.debug("Get Schema with id: \(schemaId)")
-        let res = try await submitReadRequest { try ledger.buildGetSchemaRequest(submitterDid: nil, schemaId: schemaId) }
+        let res = try await submitReadRequest(LedgerQuestion(path: ["schema", schemaId]) { [ledger] in
+            try ledger.buildGetSchemaRequest(submitterDid: nil, schemaId: schemaId)
+        })
         let response = try JSONDecoder().decode(SchemaResponse.self, from: res.data(using: .utf8)!)
         guard let seqNo = response.result.seqNo, let attrNames = response.result.data.attr_names else {
             logger.debug("response: \(res)")
@@ -165,7 +174,9 @@ public class IndyLedgerService: LedgerService {
 
     public func getCredentialDefinition(id: String) async throws -> String {
         logger.debug("Get CredentialDefinition with id: \(id)")
-        let response = try await submitReadRequest { try ledger.buildGetCredDefRequest(submitterDid: nil, credDefId: id) }
+        let response = try await submitReadRequest(LedgerQuestion(path: ["cred_def", id]) { [ledger] in
+            try ledger.buildGetCredDefRequest(submitterDid: nil, credDefId: id)
+        })
         let json = try JSONSerialization.jsonObject(with: response.data(using: .utf8)!) as? [String: Any]
         guard let result = json?["result"] as? [String: Any],
               let data = result["data"] as? [String: Any],
@@ -243,7 +254,9 @@ public class IndyLedgerService: LedgerService {
 
     public func getRevocationRegistryDefinition(id: String) async throws -> String {
         logger.debug("Get RevocationRegistryDefinition with id: \(id)")
-        let response = try await submitReadRequest { try ledger.buildGetRevocRegDefRequest(submitterDid: nil, revRegId: id) }
+        let response = try await submitReadRequest(LedgerQuestion(path: ["rev_reg_def", id]) { [ledger] in
+            try ledger.buildGetRevocRegDefRequest(submitterDid: nil, revRegId: id)
+        })
         let json = try JSONSerialization.jsonObject(with: response.data(using: .utf8)!) as? [String: Any]
         guard let result = json?["result"] as? [String: Any],
               var data = result["data"] as? [String: Any] else {
@@ -257,7 +270,9 @@ public class IndyLedgerService: LedgerService {
 
     public func getRevocationRegistryDelta(id: String, to: Int = Int(Date().timeIntervalSince1970), from: Int = 0) async throws -> (String, Int) {
         logger.debug("Get RevocationRegistryDelta with id: \(id)")
-        let res = try await submitReadRequest { try ledger.buildGetRevocRegDeltaRequest(submitterDid: nil, revRegId: id, from: Int64(from), to: Int64(to)) }
+        let res = try await submitReadRequest(LedgerQuestion(path: ["rev_reg_delta", id], times: [("from", from), ("to", to)]) { [ledger] in
+            try ledger.buildGetRevocRegDeltaRequest(submitterDid: nil, revRegId: id, from: Int64(from), to: Int64(to))
+        })
         let response = try JSONDecoder().decode(RevRegDeltaResponse.self, from: res.data(using: .utf8)!)
         let revocationRegistryDelta = RevocationRegistryDelta(
             prevAccum: response.result.data.value.accum_from?.value.accum,
@@ -270,7 +285,9 @@ public class IndyLedgerService: LedgerService {
 
     public func getRevocationRegistry(id: String, timestamp: Int) async throws -> (String, Int) {
         logger.debug("Get RevocationRegistry with id: \(id), timestamp: \(timestamp)")
-        let response = try await submitReadRequest { try ledger.buildGetRevocRegRequest(submitterDid: nil, revRegId: id, timestamp: Int64(timestamp)) }
+        let response = try await submitReadRequest(LedgerQuestion(path: ["rev_reg", id], times: [("timestamp", timestamp)]) { [ledger] in
+            try ledger.buildGetRevocRegRequest(submitterDid: nil, revRegId: id, timestamp: Int64(timestamp))
+        })
         let json = try JSONSerialization.jsonObject(with: response.data(using: .utf8)!) as? [String: Any]
         guard let result = json?["result"] as? [String: Any],
               let data = result["data"] as? [String: Any],
@@ -331,9 +348,13 @@ public class IndyLedgerService: LedgerService {
         try validateResponse(response)
     }
 
-    /// `request` builds it: the library takes a request only once, so a second try needs a new one.
-    func submitReadRequest(_ request: () throws -> Request) async throws -> String {
-        let response = try await reachingLedger(try pool(), reopen: reopen) { try await $0.submitRequest(request: try request()) }
+    func submitReadRequest(_ question: LedgerQuestion) async throws -> String {
+        let response: String
+        if let overHttps = overHttps {
+            response = try await overHttps.read(question)
+        } else {
+            response = try await reachingLedger(try pool(), reopen: reopen) { try await $0.submitRequest(request: try question.request()) }
+        }
         try validateResponse(response)
         return response
     }

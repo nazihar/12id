@@ -26,6 +26,8 @@ set -euo pipefail
 STACK="${1:?usage: [ENV=staging|production] deploy.sh <stack> [compose args]}"
 shift
 
+# Unset: this host's own environment, which init.sh writes to /etc/default/12id; staging only without that file.
+ENV="${ENV:-$(sed -n 's/^ENV=//p' /etc/default/12id 2> /dev/null || true)}"
 ENV="${ENV:-staging}"
 INFRA="${INFRA:-/opt/12id/infra}"
 BUNDLE="${BUNDLE:-$INFRA/compose}"

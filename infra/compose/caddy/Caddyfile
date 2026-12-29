@@ -16,6 +16,14 @@
 	# endpoint's /metrics, which listens on 127.0.0.1:2019 and is scraped by Prometheus.
 	servers {
 		metrics
+
+		# Behind a load balancer every connection comes from the balancer. For the balancers named in
+		# EDGE_TRUSTED_PROXIES the visitor's address is read from X-Forwarded-For; `strict` reads it from the
+		# right, so a visitor cannot put a made-up address in front. Unset: 192.0.2.1 (compose.edge.yml), an
+		# address reserved for documentation, so nobody is trusted and {client_ip} is the connecting address.
+		trusted_proxies static {$EDGE_TRUSTED_PROXIES}
+		trusted_proxies_strict
+		client_ip_headers X-Forwarded-For
 	}
 }
 
@@ -52,12 +60,33 @@
 	rate_limit {
 		zone {args[0]} {
 			match {
-				not remote_ip {$EDGE_RATE_LIMIT_EXEMPT}
+				not client_ip {$EDGE_RATE_LIMIT_EXEMPT}
 			}
-			key {remote_host}
+			key {client_ip}
 			events {args[1]}
 			window {args[2]}
 		}
+	}
+}
+
+# The console and platform-api get one address in X-Forwarded-For, the visitor's as this edge sees it. Behind a
+# balancer the list Caddy would pass on starts with whatever the visitor sent, and sign-in limits count by it.
+(to_service) {
+	reverse_proxy 127.0.0.1:{args[0]} {
+		header_up X-Forwarded-For {client_ip}
+	}
+}
+
+# INTERNAL_NETWORKS: who may open the console and the internal part of the API; everyone else gets 404.
+#   - this host itself counts as internal, because its monitoring probes the console: PUBLIC_IP and loopback.
+#     Where a gateway sends the host's own requests back, `init.sh check` adds that gateway to INTERNAL_NETWORKS;
+#   - a load balancer's own address never does. A balancer that sends no X-Forwarded-For looks like an
+#     internal visitor, and would otherwise open the console to the internet.
+# Unset, every address counts as internal (compose.edge.yml).
+(internal_only) {
+	@internal {
+		client_ip {$INTERNAL_NETWORKS} {$PUBLIC_IP} 127.0.0.1/8
+		not client_ip {$EDGE_TRUSTED_PROXIES}
 	}
 }
 
@@ -112,7 +141,9 @@
 	@notRead not method GET HEAD
 	respond @notRead "Method Not Allowed" 405
 
-	import per_ip_limit vdr_per_ip 120 1m
+	# With LEDGER_READS=https every phone reads here instead of on the ledger ports: about four requests for a
+	# new kind of card and one or two for a proof, so the window is 10 s as on the other hosts phones use.
+	import per_ip_limit vdr_per_ip {$EDGE_LEDGER_LIMIT} 10s
 
 	reverse_proxy 127.0.0.1:3100
 }
@@ -178,19 +209,34 @@
 	import tls_{$EDGE_TLS}
 
 	@private path /internal /internal/* /admin /admin/*
-	respond @private "Not Found" 404
+	handle @private {
+		respond "Not Found" 404
+	}
 
 	# Console scope (Phase 4 C1): only the console's server, on the Docker network, may present
 	# this header. platform-api also refuses it without the right token; this keeps it off the internet.
 	@consoleHeader header X-Console-Token *
-	respond @consoleHeader "Not Found" 404
+	handle @consoleHeader {
+		respond "Not Found" 404
+	}
 
 	# A customer's backend calls from one address, with three calls or more per new user, so at the
 	# agent's ceiling (about 200 exchanges a minute, Phase 9 sizing) it needs about the default, 600
 	# a minute (EDGE_API_LIMIT). What limits a single key is platform-api's own per-key limit.
-	import per_ip_limit api_per_ip {$EDGE_API_LIMIT} 1m
-
-	reverse_proxy 127.0.0.1:3500
+	# All that phones and load balancers call. The rest of the API is for the customer's own backend.
+	@phones path /v1/ledger /v1/wallet/* /v1/health
+	handle @phones {
+		import per_ip_limit api_per_ip {$EDGE_API_LIMIT} 1m
+		import to_service 3500
+	}
+	import internal_only
+	handle @internal {
+		import per_ip_limit api_internal_per_ip {$EDGE_API_LIMIT} 1m
+		import to_service 3500
+	}
+	handle {
+		respond "Not Found" 404
+	}
 }
 
 # Phase 4 console: operator console and tenant portal (TanStack Start + Better Auth). Staging serves
@@ -207,13 +253,19 @@
 	# Hashed, immutable build assets (a page load fetches ~40 chunks) stay outside the per-IP
 	# limit, which protects sign-in and server functions. Without this, a handful of page loads
 	# per minute from one address left pages without their scripts (C7 findings).
-	@assets path /assets/*
-	handle @assets {
-		reverse_proxy 127.0.0.1:3600
+	import internal_only
+	handle @internal {
+		@assets path /assets/*
+		handle @assets {
+			import to_service 3600
+		}
+		handle {
+			import per_ip_limit console_per_ip 300 1m
+			import to_service 3600
+		}
 	}
 	handle {
-		import per_ip_limit console_per_ip 300 1m
-		reverse_proxy 127.0.0.1:3600
+		respond "Not Found" 404
 	}
 }
 

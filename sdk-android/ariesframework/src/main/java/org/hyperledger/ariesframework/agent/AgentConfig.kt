@@ -38,6 +38,7 @@ enum class MediatorPickupStrategy {
  * @property agentEndpoints The agent endpoints to use for testing.
  * @property useReturnRoute Whether to use the transport-return-route. Default is true.
  * @property preferredHandshakeProtocol The preferred handshake protocol to use. Default is [HandshakeProtocol.Connections].
+ * @property ledgerReadUrl 12id fork change (F18): an indy-vdr-proxy to read the ledger from, over HTTPS. Default is null: the ledger's own ports, from the genesis file.
  * @property endpoints The endpoints of the agent. Read only.
  */
 @Serializable
@@ -62,6 +63,7 @@ data class AgentConfig(
     var agentEndpoints: List<String>? = null,
     var useReturnRoute: Boolean = true,
     var preferredHandshakeProtocol: HandshakeProtocol = HandshakeProtocol.Connections,
+    var ledgerReadUrl: String? = null,
 ) {
     val endpoints: List<String>
         get() = agentEndpoints ?: listOf(Routing.DID_COMM_TRANSPORT_QUEUE)

@@ -17,9 +17,9 @@ final class GenesisCacheTest: XCTestCase {
         try? FileManager.default.removeItem(at: directory)
     }
 
-    private func ledger(_ sha256: String, signed: Bool = true) -> FakePlatform.Answer {
+    private func ledger(_ sha256: String, signed: Bool = true, more: String = "") -> FakePlatform.Answer {
         let signature = signed ? #","signatureUrl":"\#(FakePlatform.url)/genesis.minisig""# : ""
-        return .init(200, #"{"indyNamespace":"12id","genesis":{"url":"\#(FakePlatform.url)/genesis","sha256":"\#(sha256)"\#(signature)}}"#)
+        return .init(200, #"{"indyNamespace":"12id","genesis":{"url":"\#(FakePlatform.url)/genesis","sha256":"\#(sha256)"\#(signature)}\#(more)}"#)
     }
 
     private func cache(trusted: [String]? = nil) throws -> GenesisCache {
@@ -55,6 +55,33 @@ final class GenesisCacheTest: XCTestCase {
         XCTAssertEqual(resolved.sha256, sha)
         XCTAssertEqual(try Data(contentsOf: resolved.file), genesis)
         XCTAssertEqual(files, ["genesis-\(sha).txn", "genesis-\(sha).txn.minisig"])
+    }
+
+    func testThePlatformSaysWhereTheLedgerIsReadAndOnlyOverHttps() async throws {
+        try putInCache(signature: try signer.sign(genesis))
+        func readUrl(_ more: String) async throws -> String? {
+            FakePlatform.enqueue(ledger(sha, more: more))
+            return try await cache().resolve(knownSha256: sha, knownReadUrl: "https://old").readUrl
+        }
+        let proxy = #","vdrProxyUrl":"https://vdr""#
+
+        var url = try await readUrl(proxy + #","reads":"https""#)
+        XCTAssertEqual(url, "https://vdr")
+        url = try await readUrl(proxy + #","reads":"ports""#)
+        XCTAssertNil(url)
+        // A platform from before the setting: its proxy could not answer a question about revocation.
+        url = try await readUrl(proxy)
+        XCTAssertNil(url)
+        for more in [#","reads":"https""#, #","reads":"https","vdrProxyUrl":"http://vdr""#] {
+            FakePlatform.enqueue(ledger(sha, more: more))
+            await assertRefused(sha)
+        }
+    }
+
+    func testOfflineTheLedgerIsReadWhereItWasTheLastTime() async throws {
+        try putInCache(signature: try signer.sign(genesis))
+        let resolved = try await cache().resolve(knownSha256: sha, knownReadUrl: "https://vdr")
+        XCTAssertEqual(resolved.readUrl, "https://vdr")
     }
 
     /// The platform is the attacker here: the checksum matches and the signature is valid, by its own key.

@@ -73,6 +73,7 @@ export const testConfig: PlatformConfig = {
   GENESIS_SIGNATURE_URL: 'https://genesis.test/v1/pool_transactions_genesis.minisig',
   GENESIS_SIGNING_PUBLIC_KEY: 'RWQtest',
   VDR_PROXY_URL: 'https://vdr.test',
+  LEDGER_READS: 'ports',
   OUTBOX_POLL_MS: 1000,
   OUTBOX_BATCH: 100,
   WEBHOOK_POLL_MS: 1000,

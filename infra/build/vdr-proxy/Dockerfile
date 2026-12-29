@@ -15,6 +15,10 @@ RUN apt-get update \
 WORKDIR /src
 RUN git clone --depth 1 --branch "$INDY_VDR_REF" https://github.com/hyperledger-indy/indy-vdr.git .
 
+# Revocation reads for a given time, which phones need when they read the ledger here (implement/58 C).
+COPY patch/ /patch/
+RUN git apply --verbose /patch/*.patch
+
 # Default features: fetch + zmq_vendored. No `tls`: Caddy terminates TLS.
 RUN cargo build --release -p indy-vdr-proxy
 

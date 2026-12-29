@@ -50,9 +50,10 @@ fi
 
 # Phones connect to client_ip, so it must be public. node_ip carries validator-to-validator traffic:
 # our own network keeps it on a private Docker network on purpose (compose.ledger-nodes.yml), while
-# von-network advertises the public IP there too. ALLOW_PRIVATE_CLIENT_IP=1 only for a local rehearsal.
-if [ "${ALLOW_PRIVATE_CLIENT_IP:-}" != 1 ] && grep -Eq '"client_ip":"(127\.|10\.|172\.(1[6-9]|2[0-9]|3[01])\.|192\.168\.|host\.docker\.internal)' "$tmp/$FILE"; then
-  echo "genesis advertises a private client address - phones could not reach the ledger" >&2
+# von-network advertises the public IP there too. With LEDGER_READS=https (template.env) phones read the ledger
+# through the edge instead, and only this host's own services use client_ip.
+if [ "${LEDGER_READS:-ports}" != https ] && grep -Eq '"client_ip":"(127\.|10\.|172\.(1[6-9]|2[0-9]|3[01])\.|192\.168\.|host\.docker\.internal)' "$tmp/$FILE"; then
+  echo "genesis advertises a private client address - phones could not reach the ledger (LEDGER_READS=https if they read it over HTTPS)" >&2
   exit 1
 fi
 

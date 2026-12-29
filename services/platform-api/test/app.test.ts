@@ -53,6 +53,8 @@ describe('platform-api HTTP', { skip: db ? false : 'no test database' }, () => {
     assert.equal(ledger.statusCode, 200)
     assert.equal(ledger.json().genesis.sha256, '0'.repeat(64))
     assert.equal(ledger.headers['cache-control'], 'public, max-age=300')
+    // A deployment that says nothing keeps phones on the ledger's own ports.
+    assert.equal(ledger.json().reads, 'ports')
     assert.equal((await app.inject({ method: 'GET', url: '/openapi.json' })).statusCode, 200)
     assert.equal((await app.inject({ method: 'GET', url: '/v1/health' })).statusCode, 200)
   })

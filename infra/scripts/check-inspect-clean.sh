@@ -9,6 +9,8 @@
 # of every hit, never the value. Exit 0 when clean.
 set -euo pipefail
 
+# Unset: this host's own environment, which init.sh writes to /etc/default/12id; staging only without that file.
+ENV="${ENV:-$(sed -n 's/^ENV=//p' /etc/default/12id 2> /dev/null || true)}"
 ENV="${ENV:-staging}"
 ROOT="${ROOT:-/opt/12id}"
 export SOPS_AGE_KEY_FILE="${SOPS_AGE_KEY_FILE:-$ROOT/secrets/age.key}"

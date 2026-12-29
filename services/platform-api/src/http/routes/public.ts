@@ -8,6 +8,7 @@ export const ledgerView = z.object({
   indyNamespace: z.string(),
   genesis: z.object({ url: z.string(), sha256: z.string(), signatureUrl: z.string(), signingPublicKey: z.string() }),
   vdrProxyUrl: z.string().nullable(),
+  reads: z.enum(['ports', 'https']),
 })
 
 export const publicRoutes = (deps: { config: PlatformConfig; readiness: () => Promise<{ ready: boolean }> }): FastifyPluginAsyncZod => async (app) => {
@@ -17,7 +18,7 @@ export const publicRoutes = (deps: { config: PlatformConfig; readiness: () => Pr
       schema: {
         tags: ['ledger'],
         summary: 'Ledger configuration',
-        description: 'What an SDK needs to open the pool: the versioned, immutable genesis file (fetch it once and cache it to a file), its sha256, a minisign signature and the public key to verify it with, and the read-only HTTPS ledger proxy for networks that block Indy client ports.',
+        description: 'What an SDK needs to open the pool: the versioned, immutable genesis file (fetch it once and cache it to a file), its sha256, a minisign signature and the public key to verify it with, the read-only HTTPS ledger proxy, and how phones read the ledger here: `ports` (the addresses in the genesis) or `https` (`vdrProxyUrl`).',
         response: { 200: ledgerView },
       },
     },
@@ -29,6 +30,7 @@ export const publicRoutes = (deps: { config: PlatformConfig; readiness: () => Pr
         indyNamespace: deps.config.INDY_NAMESPACE,
         genesis: { url: deps.config.GENESIS_URL, sha256: deps.config.GENESIS_SHA256, signatureUrl: deps.config.GENESIS_SIGNATURE_URL, signingPublicKey: deps.config.GENESIS_SIGNING_PUBLIC_KEY },
         vdrProxyUrl: deps.config.VDR_PROXY_URL ?? null,
+        reads: deps.config.LEDGER_READS,
       }
     }
   )

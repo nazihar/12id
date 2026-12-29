@@ -11,6 +11,8 @@ struct SdkState: Codable, Equatable {
     var mediatorInvitationUrl: String?
     /// sha256 of the cached genesis file in use.
     var genesisSha256: String?
+    /// Where the ledger is read over HTTPS; nil: its own ports.
+    var ledgerReadUrl: String?
 }
 
 /**

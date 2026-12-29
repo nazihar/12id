@@ -4,8 +4,11 @@ import com.onetwoid.sdk.OneTwoIdException
 import java.io.File
 import java.security.MessageDigest
 
-/** The genesis file the framework opens, and the checksum it was verified against. */
-internal data class ResolvedGenesis(val file: File, val sha256: String)
+/**
+ * The genesis file the framework opens, the checksum it was verified against, and where the ledger is read over HTTPS
+ * (null: its own ports).
+ */
+internal data class ResolvedGenesis(val file: File, val sha256: String, val readUrl: String? = null)
 
 /**
  * Fetches the genesis file named by `GET /v1/ledger` and caches it as `genesis-<sha256>.txn` with its
@@ -28,15 +31,17 @@ internal class GenesisCache(
         MinisignPublicKey.parse(it) ?: throw OneTwoIdException.InvalidConfiguration("genesisPublicKeys: not a minisign public key: $it")
     }
 
-    suspend fun resolve(knownSha256: String?): ResolvedGenesis {
+    /** [knownSha256] and [knownReadUrl] are what the last start resolved, for a start without a network. */
+    suspend fun resolve(knownSha256: String?, knownReadUrl: String? = null): ResolvedGenesis {
         val config = try {
             client.ledgerConfig()
         } catch (e: OneTwoIdException.NetworkUnavailable) {
-            return cached(knownSha256) ?: throw OneTwoIdException.LedgerUnavailable("no cached genesis and the platform is unreachable", e)
+            return cached(knownSha256, knownReadUrl) ?: throw OneTwoIdException.LedgerUnavailable("no cached genesis and the platform is unreachable", e)
         }
 
         val expected = config.genesis.sha256.lowercase()
-        cached(expected)?.let { return it }
+        val readUrl = config.readUrl()
+        cached(expected, readUrl)?.let { return it }
 
         val bytes = client.download(config.genesis.url)
         val actual = sha256(bytes)
@@ -56,18 +61,18 @@ internal class GenesisCache(
         write(target, bytes)
         // Keep only the genesis in use; a rotated genesis leaves the old files behind otherwise.
         directory.listFiles { f -> f.name.startsWith(PREFIX) && !f.name.startsWith(target.name) }?.forEach { it.delete() }
-        return ResolvedGenesis(target, expected)
+        return ResolvedGenesis(target, expected, readUrl)
     }
 
     /** The cached file for [sha256], only if its content still matches and its stored signature verifies. */
-    private fun cached(sha256: String?): ResolvedGenesis? {
+    private fun cached(sha256: String?, readUrl: String?): ResolvedGenesis? {
         if (sha256 == null) return null
         val file = fileFor(sha256)
         val signature = signatureFileFor(sha256)
         if (!file.isFile || !signature.isFile) return null
         val bytes = file.readBytes()
         if (sha256(bytes) != sha256 || !signedByTrustedKey(bytes, signature.readBytes())) return null
-        return ResolvedGenesis(file, sha256)
+        return ResolvedGenesis(file, sha256, readUrl)
     }
 
     private fun signedByTrustedKey(genesis: ByteArray, signature: ByteArray) =

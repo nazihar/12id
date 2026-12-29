@@ -1,0 +1,91 @@
+12id change to indy-vdr-proxy v0.4.5 (implement/58 C): /rev_reg?timestamp= and /rev_reg_delta?from=&to=.
+A proof request names the time it asks about; upstream answers for the time of the read only.
+
+diff --git a/indy-vdr-proxy/src/handlers.rs b/indy-vdr-proxy/src/handlers.rs
+index dc2f33e..444963e 100644
+--- a/indy-vdr-proxy/src/handlers.rs
++++ b/indy-vdr-proxy/src/handlers.rs
+@@ -237,6 +237,19 @@ fn timestamp_now() -> i64 {
+     UNIX_EPOCH.elapsed().unwrap().as_secs() as i64
+ }
+ 
++/// 12id: a time in the query string, absent or a whole number. Anything else is refused: answering for "now"
++/// instead would give the caller another answer than the one it asked for.
++fn query_time(params: &HashMap<String, String>, name: &str) -> VdrResult<Option<i64>> {
++    params
++        .get(name)
++        .map(|value| {
++            value
++                .parse::<i64>()
++                .map_err(|_| err_msg(VdrErrorKind::Input, format!("{} must be a unix time", name)))
++        })
++        .transpose()
++}
++
+ fn http_status(code: StatusCode) -> VdrResult<ResponseType> {
+     http_status_msg(code, code.to_string())
+ }
+@@ -374,13 +387,14 @@ async fn get_revoc_reg_def<T: Pool>(
+ async fn get_revoc_reg<T: Pool>(
+     pool: &T,
+     revoc_reg_def_id: &str,
++    timestamp: Option<i64>,
+     cache: Option<Cache<String, (String, RequestResultMeta)>>,
+ ) -> VdrResult<ResponseType> {
+     let revoc_reg_def_id = RevocationRegistryId::from_str(revoc_reg_def_id)?;
+     let request = pool.get_request_builder().build_get_revoc_reg_request(
+         None,
+         &revoc_reg_def_id,
+-        timestamp_now(),
++        timestamp.unwrap_or_else(timestamp_now),
+     )?;
+     let result = perform_ledger_request(pool, &request, cache).await?;
+     Ok(result.into())
+@@ -389,12 +403,19 @@ async fn get_revoc_reg<T: Pool>(
+ async fn get_revoc_reg_delta<T: Pool>(
+     pool: &T,
+     revoc_reg_def_id: &str,
++    from: Option<i64>,
++    to: Option<i64>,
+     cache: Option<Cache<String, (String, RequestResultMeta)>>,
+ ) -> VdrResult<ResponseType> {
+     let revoc_reg_def_id = RevocationRegistryId::from_str(revoc_reg_def_id)?;
+     let request = pool
+         .get_request_builder()
+-        .build_get_revoc_reg_delta_request(None, &revoc_reg_def_id, None, timestamp_now())?;
++        .build_get_revoc_reg_delta_request(
++            None,
++            &revoc_reg_def_id,
++            from,
++            to.unwrap_or_else(timestamp_now),
++        )?;
+     let result = perform_ledger_request(pool, &request, cache).await?;
+     Ok(result.into())
+ }
+@@ -657,14 +678,24 @@ pub async fn handle_request(
+             }
+             (&Method::GET, "rev_reg") => {
+                 if let Some(rev_reg_def_id) = parts.next() {
+-                    get_revoc_reg(&pool, &rev_reg_def_id, cache.clone()).await
++                    match query_time(&query_params, "timestamp") {
++                        Ok(timestamp) => {
++                            get_revoc_reg(&pool, &rev_reg_def_id, timestamp, cache.clone()).await
++                        }
++                        Err(err) => Err(err),
++                    }
+                 } else {
+                     http_status(StatusCode::NOT_FOUND)
+                 }
+             }
+             (&Method::GET, "rev_reg_delta") => {
+                 if let Some(rev_reg_def_id) = parts.next() {
+-                    get_revoc_reg_delta(&pool, &rev_reg_def_id, cache.clone()).await
++                    match (query_time(&query_params, "from"), query_time(&query_params, "to")) {
++                        (Ok(from), Ok(to)) => {
++                            get_revoc_reg_delta(&pool, &rev_reg_def_id, from, to, cache.clone()).await
++                        }
++                        (Err(err), _) | (_, Err(err)) => Err(err),
++                    }
+                 } else {
+                     http_status(StatusCode::NOT_FOUND)
+                 }

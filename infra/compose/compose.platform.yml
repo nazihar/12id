@@ -62,6 +62,8 @@ x-platform-env: &platform-env
   GENESIS_SIGNATURE_URL: https://${GENESIS_HOST}/${GENESIS_VERSION}/pool_transactions_genesis.minisig
   GENESIS_SIGNING_PUBLIC_KEY: ${GENESIS_SIGNING_PUBLIC_KEY:?env file}
   VDR_PROXY_URL: https://${VDR_HOST:?env file}
+  # How phones read the ledger: its own ports, or VDR_PROXY_URL (template.env).
+  LEDGER_READS: ${LEDGER_READS:-ports}
 
   # Phase 6 biometric gate (compose.biometric.yml).
   BIOMETRIC_SERVICE_URL: http://biometric-service:3430

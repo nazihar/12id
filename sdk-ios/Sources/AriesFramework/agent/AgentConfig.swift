@@ -23,7 +23,8 @@ public struct AgentConfig: Codable {
         preferredHandshakeProtocol: HandshakeProtocol = .Connections,
         publicDidSeed: String? = nil,
         agentEndpoints: [String]? = nil,
-        storageDirectory: URL? = nil) {
+        storageDirectory: URL? = nil,
+        ledgerReadUrl: String? = nil) {
 
         self.walletId = walletId
         self.walletKey = walletKey
@@ -44,6 +45,7 @@ public struct AgentConfig: Codable {
         self.publicDidSeed = publicDidSeed
         self.agentEndpoints = agentEndpoints
         self.storageDirectory = storageDirectory
+        self.ledgerReadUrl = ledgerReadUrl
     }
 
     // Mandatory fields
@@ -84,6 +86,10 @@ public struct AgentConfig: Codable {
 
     /// 12id fork change (I12): where the wallet and the tails files live. Default: `Application Support/AriesFramework`.
     public var storageDirectory: URL?
+
+    /// 12id fork change (I23): an indy-vdr-proxy to read the ledger from, over HTTPS. Default: the ledger's own ports, from the
+    /// genesis file.
+    public var ledgerReadUrl: String?
 
     var resolvedStorageDirectory: URL {
         return storageDirectory ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
