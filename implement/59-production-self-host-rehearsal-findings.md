@@ -122,7 +122,7 @@ stand-in mail server that checks passwords. They have no SELinux and no real net
 | `init.sh upgrade` to a next version, then back | 77 s and 72 s, `verify` passes after each |
 | `dr-rebuild.sh all` on a fresh server, from one backup and the offline key | 2 min 13 s, own ledger included; same counts; a new ledger write reaches consensus |
 | `infra/ci/edge-access.sh` (runs in CI now) | who gets in, forged `X-Forwarded-For`, behind a balancer, limits per phone |
-| Android SDK | unit tests and public API check pass; not yet on a phone |
+| Android SDK | unit tests and public API check pass; on a phone: below |
 | iOS SDK | the same change with its tests; compiled and tested by CI on PR 33 only, not on a phone |
 
 **Found by these tests and fixed:**
@@ -137,5 +137,26 @@ stand-in mail server that checks passwords. They have no SELinux and no real net
 **Answers to the findings of S1:** 6 to 14 are fixed in the scripts or answered in the guide; 15 (the kit on an Apple Silicon
 Mac) is fixed for the tool images, the rest of `offline-kit.sh build` still needs GNU tools there.
 
-**Not tested:** a phone reading the ledger over HTTPS, a real load balancer, Let's Encrypt through `check`, the offline kit
-with this version, `LEDGER_READS=ports` on a new install (staging runs it).
+**Not tested:** a real load balancer, Let's Encrypt through `check`, the offline kit with this version,
+`LEDGER_READS=ports` on a new install (staging ran it until the phone test).
+
+## The Android SDK 0.7.0 on a phone (2026-12-29)
+Xiaomi 11 Lite NE, Android 14, on Wi-Fi, against staging with `v0.16.0-rc.1` and `LEDGER_READS=https`.
+
+| Test | Result |
+|---|---|
+| `smoke/sdk-android.ts` | all steps: cards, proofs, app closed and pushed, suspended and reinstated, restart, recovery after a wipe |
+| How the ledger was read | the SDK's log says "Reading the ledger over HTTPS" at every start, 50 reads answered, no pool opened. 1,615 samples of the phone's connections, about 1.5 per second: none to 9702, 9704, 9706 or 9708. With SDK 0.6.x the same sampling showed all four |
+| `smoke/sdk-android-dropped.ts` | steps 3 to 12, steps 4, 5 and 11 after the change to the test below |
+| Ledger away when a card arrives (step 11) | the card is kept aside, not stored, and stored after the ledger is back and the app is reopened |
+| Staging's full checks (`smoke-staging`, all) after the switch | all seven pass |
+
+**The test tool was wrong in two places, not the SDK:**
+1. "Connection breaks after sending" hung up 50 ms after writing. The Wi-Fi took up to 0.5 s that day, so the message
+   never arrived and step 4 failed. It now waits for the agent's answer and loses that.
+2. "Ledger away" only replaced the pool, so with HTTPS the ledger stayed reachable. It now replaces whichever way the
+   app reads.
+
+**Not run:** `smoke/sdk-android-refused.ts`, which needs a staging deploy with a low request limit. That a refused or
+failed ledger read (429, 5xx) counts as "ledger unreachable" is covered by unit tests only. Also not run: a card type from
+before revocation existed, and a network that really blocks the ledger's ports.

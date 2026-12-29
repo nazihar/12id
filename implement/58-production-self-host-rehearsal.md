@@ -1,6 +1,6 @@
 # Production as a rehearsal of a client's install: plan
 
-**Status (2026-12-29):** S1 is done and S2 is built and tested on throwaway servers (`59-production-self-host-rehearsal-findings.md`), `v0.16.0-rc.1` on staging since 2026-12-29. Next: the Android SDK 0.7.0 on a phone. Nazihar agreed to the idea on 2026-12-27; the choices in "Open" are
+**Status (2026-12-29):** S1 is done and S2 is built and tested on throwaway servers (`59-production-self-host-rehearsal-findings.md`), `v0.16.0-rc.1` on staging since 2026-12-29. The Android SDK 0.7.0 passed on a phone, reading the ledger over HTTPS, the same day. Next: its release. Nazihar agreed to the idea on 2026-12-27; the choices in "Open" are
 theirs. Evidence goes in `59-production-self-host-rehearsal-findings.md`. This replaces W5 and the go-live gate of
 [`18-phase-9-production.md`](18-phase-9-production.md).
 
