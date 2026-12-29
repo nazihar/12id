@@ -34,7 +34,7 @@ dependencyResolutionManagement {
 
 // app/build.gradle.kts
 dependencies {
-    implementation("com.12id:holder-sdk-android:0.6.6")
+    implementation("com.12id:holder-sdk-android:0.7.0")
 }
 android {
     splits { abi { isEnable = true; reset(); include("arm64-v8a", "armeabi-v7a", "x86_64"); isUniversalApk = false } }  // or an App Bundle
@@ -107,6 +107,8 @@ forged ledger, so the SDK accepts the file only when it is signed with a key you
   announces (`/v1/ledger`) are never trusted on their own.
 - A wrong or missing key shows as `Failed(LedgerUnavailable)`: "the genesis signature is not from a
   trusted key".
+- **When the platform's phones read the ledger over HTTPS,** the app does not talk to the nodes itself. It then trusts
+  the platform's HTTPS certificate for what it reads. Whoever verifies a proof still reads the ledger directly.
 
 **A self-hosted platform with its own certificate authority.** If the platform's hostnames use
 certificates from the organisation's own CA (not a public one), the app must trust that CA, or no
@@ -127,6 +129,17 @@ connection succeeds. Add it to your app's network security config, scoped to tho
 
 The SDK's connections (platform API, genesis, mediator, organisations' agents) use the app's
 configuration.
+
+## Upgrading from 0.6.6
+
+0.7.0 can read the ledger over HTTPS. Your code does not change.
+
+- **Before,** each phone read the ledger through the ledger's own four ports, so a self-hosted platform had to open them
+  to the internet.
+- **Now** the platform says how its phones read the ledger. When it says HTTPS (`LEDGER_READS=https`), the SDK uses port 443
+  of the platform's own hostnames and nothing else. A platform that does not say so works as before.
+- **Self-hosted with closed ledger ports:** every app must be on 0.7.0 or later. Older versions cannot read the ledger there.
+- With the AWS face-check add-on, the framework's own log lines now reach your `logSink` too. They were missing before.
 
 ## Upgrading from 0.6.5
 
@@ -463,8 +476,8 @@ requests need it; the camera screen comes from a **capture add-on** for the orga
 
 ```groovy
 dependencies {
-    implementation "com.12id:holder-sdk-android:0.6.6"
-    implementation "com.12id:holder-sdk-android-biometrics-aws:0.6.6"   // AWS Rekognition Face Liveness
+    implementation "com.12id:holder-sdk-android:0.7.0"
+    implementation "com.12id:holder-sdk-android-biometrics-aws:0.7.0"   // AWS Rekognition Face Liveness
 }
 
 android {
@@ -497,7 +510,7 @@ For organisations on Prism face verification (often run on the organisation's ow
 
 ```groovy
 dependencies {
-    implementation "com.12id:holder-sdk-android-biometrics-prism:0.6.6"   // brings com.12id:prism-sdk-android
+    implementation "com.12id:holder-sdk-android-biometrics-prism:0.7.0"   // brings com.12id:prism-sdk-android
 }
 ```
 
