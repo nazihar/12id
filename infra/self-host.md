@@ -126,6 +126,8 @@ standards prepare the server instead, it needs:
 | sops 3.9.4, age 1.2.1, minisign 0.11 | `offline-kit.sh load` installs them, or `host-setup.sh` fetches them | the same |
 | Firewall: 443, 80 for Let's Encrypt, SSH from your management network only | `firewall-cmd --permanent --add-service=https --add-service=http`, then `--reload` | `ufw allow 443/tcp`, `ufw allow 80/tcp`, `ufw allow OpenSSH` |
 
+- **Update the system first**, and let the disk use its full size: some templates leave it at 10 GB. During `dnf upgrade` SSH
+  can refuse new connections for some minutes, so keep your session open and do not restart meanwhile.
 - **A deploy user** (not root) in the `docker` group, with sudo without a password: the scripts write the root-only secret
   files with it. `/opt/12id` belongs to this user. Red Hat has no such group until Docker is installed.
 - **Docker publishes past the firewall.** Ports that Docker opens skip firewalld and ufw. That is why 12iD publishes only 80

@@ -806,16 +806,16 @@ step_endorser() {
   step_title "endorser ($ENV)"
   is_done postgres || die "run postgres first"
   # The seed comes through a pipe (or a file): a terminal or nothing at all means no one is handing it over.
-  if [ ! -p /dev/stdin ] && [ ! -f /dev/stdin ]; then
-    wait_for_person "endorser: a trustee writes the endorser DID; its seed arrives on stdin, never on disk.
+  local ask_trustee="endorser: a trustee writes the endorser DID; its seed arrives on stdin, never on disk.
 The trustee holder, with the offline media mounted on this host, runs:
   age -d -i /media/offline/trustee.key /media/offline/trustee-1.seed.age | ENV=$ENV $0 endorser
 (an existing network: its trustee seed, 64 hex characters, the same way). Then unmount the media."
-  fi
+  [ -p /dev/stdin ] || [ -f /dev/stdin ] || wait_for_person "$ask_trustee"
   curl_edge -fsS -m 10 -o /dev/null "$(genesis_url)" || die "the edge does not serve $(genesis_url); run ledger again"
   local out did
   out="$(mktemp)"
   if ! deploy ledger run --rm -T bootstrap-endorser > "$out" 2>&1; then
+    ! grep -q 'no seed on stdin' "$out" || { rm -f "$out"; wait_for_person "$ask_trustee"; }
     sed 's/^/  /' "$out" | tail -20 >&2; rm -f "$out"
     die "bootstrap-endorser failed (above)"
   fi
