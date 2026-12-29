@@ -1,6 +1,6 @@
 # Production as a rehearsal of a client's install: plan
 
-**Status (2026-12-27):** plan, nothing installed. Nazihar agreed to the idea on 2026-12-27; the choices in "Open" are
+**Status (2026-12-29):** S1 is done (`59-production-self-host-rehearsal-findings.md`); S2 is next. Nazihar agreed to the idea on 2026-12-27; the choices in "Open" are
 theirs. Evidence goes in `59-production-self-host-rehearsal-findings.md`. This replaces W5 and the go-live gate of
 [`18-phase-9-production.md`](18-phase-9-production.md).
 
