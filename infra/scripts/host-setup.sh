@@ -118,6 +118,8 @@ elif ! has sops || ! has age || ! has age-keygen || ! has minisign; then
   fi
 fi
 say "  ok    $(sops --version 2> /dev/null | head -1), age $(age --version), $(minisign -v)"
+# `sudo -iu` on Red Hat starts without /usr/local/bin.
+printf 'case ":$PATH:" in *:/usr/local/bin:*) ;; *) PATH="$PATH:/usr/local/bin" ;; esac\n' > /etc/profile.d/12id.sh
 
 # --- the deploy user ---------------------------------------------------------------------------------------
 say "== user $DEPLOY_USER"
