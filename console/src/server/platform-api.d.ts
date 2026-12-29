@@ -13,7 +13,7 @@ export interface paths {
         };
         /**
          * Ledger configuration
-         * @description What an SDK needs to open the pool: the versioned, immutable genesis file (fetch it once and cache it to a file), its sha256, a minisign signature and the public key to verify it with, and the read-only HTTPS ledger proxy for networks that block Indy client ports.
+         * @description What an SDK needs to open the pool: the versioned, immutable genesis file (fetch it once and cache it to a file), its sha256, a minisign signature and the public key to verify it with, the read-only HTTPS ledger proxy, and how phones read the ledger here: `ports` (the addresses in the genesis) or `https` (`vdrProxyUrl`).
          */
         get: {
             parameters: {
@@ -39,6 +39,8 @@ export interface paths {
                                 signingPublicKey: string;
                             };
                             vdrProxyUrl: string | null;
+                            /** @enum {string} */
+                            reads: "ports" | "https";
                         };
                     };
                 };

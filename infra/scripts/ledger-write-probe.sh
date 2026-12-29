@@ -14,6 +14,8 @@ set -uo pipefail
 # Phase 9 W2: an environment with its own Indy network (LEDGER_NETWORK_NAME set in its env file) uses
 # the ledger-tools probe instead: an attribute write on the probe's own role-less DID, read back
 # (infra/ledger/src/write-probe.ts). It writes the same metrics, so the alerts are unchanged.
+# Unset: this host's own environment, which init.sh writes to /etc/default/12id; staging only without that file.
+ENV="${ENV:-$(sed -n 's/^ENV=//p' /etc/default/12id 2> /dev/null || true)}"
 ENV="${ENV:-staging}"
 if grep -qE '^LEDGER_NETWORK_NAME=.+' "/opt/12id/infra/env/$ENV.env" 2>/dev/null; then
   exec env ENV="$ENV" /opt/12id/infra/scripts/deploy.sh ledger run --rm -T write-probe

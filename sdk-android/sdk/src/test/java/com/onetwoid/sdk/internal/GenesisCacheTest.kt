@@ -34,10 +34,10 @@ class GenesisCacheTest {
         server.shutdown()
     }
 
-    private fun ledgerResponse(sha256: String, signed: Boolean = true): MockResponse {
+    private fun ledgerResponse(sha256: String, signed: Boolean = true, more: String = ""): MockResponse {
         val signatureUrl = if (signed) ""","signatureUrl":"${server.url("/v1/pool_transactions_genesis.minisig")}"""" else ""
         return MockResponse().setBody(
-            """{"indyNamespace":"12id","genesis":{"url":"${server.url("/v1/pool_transactions_genesis")}","sha256":"$sha256"$signatureUrl}}""",
+            """{"indyNamespace":"12id","genesis":{"url":"${server.url("/v1/pool_transactions_genesis")}","sha256":"$sha256"$signatureUrl}$more}""",
         )
     }
 
@@ -65,6 +65,37 @@ class GenesisCacheTest {
         assertEquals("genesis-$sha.txn", resolved.file.name)
         assertArrayEquals(genesis, resolved.file.readBytes())
         assertEquals(signature, File(resolved.file.parentFile, "genesis-$sha.txn.minisig").readText())
+    }
+
+    @Test
+    fun `the platform says where the ledger is read, and only over https`() = runBlocking {
+        val dir = cachedGenesis()
+        suspend fun readUrl(more: String): String? {
+            server.enqueue(ledgerResponse(sha, more = more))
+            return cache(dir).resolve(knownSha256 = sha, knownReadUrl = "https://old").readUrl
+        }
+        val proxy = ""","vdrProxyUrl":"https://vdr""""
+
+        assertEquals("https://vdr", readUrl(proxy + ""","reads":"https""""))
+        assertEquals(null, readUrl(proxy + ""","reads":"ports""""))
+        // A platform from before the setting: its proxy could not answer a question about revocation.
+        assertEquals(null, readUrl(proxy))
+        for (more in listOf(""","reads":"https"""", ""","reads":"https","vdrProxyUrl":"http://vdr"""")) {
+            try {
+                readUrl(more)
+                fail("expected LedgerUnavailable")
+            } catch (e: OneTwoIdException.LedgerUnavailable) {
+                // expected
+            }
+        }
+    }
+
+    @Test
+    fun `offline, the ledger is read where it was the last time`() = runBlocking {
+        val dir = cachedGenesis()
+        server.shutdown()
+
+        assertEquals("https://vdr", cache(dir).resolve(knownSha256 = sha, knownReadUrl = "https://vdr").readUrl)
     }
 
     @Test

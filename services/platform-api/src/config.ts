@@ -56,6 +56,11 @@ const configSchema = z.object({
   GENESIS_SIGNATURE_URL: z.url(),
   GENESIS_SIGNING_PUBLIC_KEY: z.string().min(1),
   VDR_PROXY_URL: z.url().optional(),
+  /**
+   * How phones read the ledger: `ports` (the validators' client ports) or `https` (VDR_PROXY_URL), for a
+   * network whose ports stay closed. An SDK that does not know the setting uses the ports.
+   */
+  LEDGER_READS: z.enum(['ports', 'https']).default('ports'),
 
   /** biometric-service (Phase 6), private network. Both unset: no biometric routes and nothing is ever gated. */
   BIOMETRIC_SERVICE_URL: z.url().optional(),
@@ -112,6 +117,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): PlatformConfig
   if (!result.success) {
     const problems = result.error.issues.map((issue) => `  ${issue.path.join('.') || '(root)'}: ${issue.message}`)
     throw new Error(`invalid platform-api configuration:\n${problems.join('\n')}`)
+  }
+  if (result.data.LEDGER_READS === 'https' && !result.data.VDR_PROXY_URL) {
+    throw new Error('invalid platform-api configuration:\n  VDR_PROXY_URL: required with LEDGER_READS=https')
   }
   return result.data
 }

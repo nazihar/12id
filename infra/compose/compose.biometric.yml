@@ -41,7 +41,7 @@ x-biometric-env: &biometric-env
   INTERNAL_TOKEN_FILE: /run/secrets/BIOMETRIC_INTERNAL_TOKEN
   BIOMETRIC_AWS_ACCESS_KEY_ID_FILE: /run/secrets/BIOMETRIC_AWS_ACCESS_KEY_ID
   BIOMETRIC_AWS_SECRET_ACCESS_KEY_FILE: /run/secrets/BIOMETRIC_AWS_SECRET_ACCESS_KEY
-  BIOMETRIC_AWS_REGION: ${BIOMETRIC_AWS_REGION:?env file}
+  BIOMETRIC_AWS_REGION: ${BIOMETRIC_AWS_REGION:-ap-south-1}
   # Staging only: smokes and the console spec use the mock provider. Never true in production.
   BIOMETRIC_ENABLE_MOCK: ${BIOMETRIC_ENABLE_MOCK:-false}
   # Offers the prism provider; each organisation brings its own Prism client (no deployment secret).

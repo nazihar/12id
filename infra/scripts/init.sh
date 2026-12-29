@@ -5,12 +5,16 @@
 #   ENV=production infra/scripts/init.sh <step> [options]
 #   ENV=production infra/scripts/init.sh all --ledger new --offline-recipient age1… [--email … --name …]
 #
-# Run on the host as the deploy user (passwordless sudo, member of the docker group), from the unpacked bundle
-# in /opt/12id (infra/…), with the release's release.env as infra/compose/release.env and infra/env/$ENV.env
-# filled in from template.env. ENV defaults to production.
+# Run on the host as the deploy user (passwordless sudo, member of the docker group; host-setup.sh makes one),
+# from the unpacked bundle in /opt/12id (infra/…), with the release's release.env as infra/compose/release.env.
+# ENV names the installation. `configure` writes it to /etc/default/12id, and every script reads it from there;
+# without either it is production.
+#
+#   configure                   asks for the domain, the addresses and the mail server, writes infra/env/$ENV.env
 #
 # Steps, in order (`all` runs them; each one is safe to run again and keeps what exists):
-#   check                       tools, Docker, the environment file, the certificate, DNS, ports, the registry
+#   check                       tools, Docker, size, the environment file, the certificate, DNS, ports, the
+#                               registry, mail, and before the first start: the network as the containers see it
 #   keys --offline-recipient age1… [--backup-pub FILE]
 #                               the host's age key, .sops.yaml, backup recipients, the genesis signing key
 #   secrets                     every secret of infra/compose/secrets.list, generated or asked for
@@ -24,10 +28,15 @@
 #   verify                      health, edge probes, a ledger write
 #   operator --email E --name N the first operator account; prints its one-time password
 #
+# Later:
+#   upgrade [--to DIR]          backup, then the release in DIR (default: the one this script belongs to, unpacked in
+#                               /opt/12id/releases/X.Y.Z): images, files, every stack in order, verify
+#
 # Exit status: 0 done, 1 failed, 3 waiting for a person (custody files, a trustee seed): the message says what
 # to do and which command continues. Progress is kept in /opt/12id/init.state.
 set -euo pipefail
 
+ENV="${ENV:-$(sed -n 's/^ENV=//p' /etc/default/12id 2> /dev/null || true)}"
 ENV="${ENV:-production}"
 export ENV
 R=/opt/12id
@@ -72,6 +81,9 @@ mark_done() { printf '%s %s %s\n' "$ENV" "$1" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >
 state_value() { [ -f "$STATE" ] && sed -n "s/^$ENV $1=\([^ ]*\) .*/\1/p" "$STATE" | tail -1 || true; }
 set_state_value() { printf '%s %s=%s %s\n' "$ENV" "$1" "$2" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$STATE"; }
 
+# Every script without ENV, and the timers, use this environment from now on.
+remember_env() { [ "$(cat /etc/default/12id 2> /dev/null)" = "ENV=$ENV" ] || printf 'ENV=%s\n' "$ENV" | sudo tee /etc/default/12id > /dev/null; }
+
 deploy() { "$S/deploy.sh" "$@"; }
 # Runs a command with its output in init.log (Compose's pull progress, mostly); shows the end of it on failure.
 LOG="$R/init.log"
@@ -100,7 +112,7 @@ has_secret() { present_keys "$1" | grep -qx "$2"; }
 # --- check -------------------------------------------------------------------------------------------------
 step_check() {
   step_title "check ($ENV)"
-  local fails=0 warns=0 c v h ip
+  local fails=0 warns=0 c v h ip empty=""
   ok() { say "  ok    $*"; }
   warn() { say "  WARN  $*"; warns=$((warns + 1)); }
   fail() { say "  FAIL  $*"; fails=$((fails + 1)); }
@@ -128,18 +140,21 @@ step_check() {
   "$S/check-secrets-list.sh" > /dev/null 2>&1 && ok "secrets.list matches the compose files" || fail "secrets.list does not match the compose files (check-secrets-list.sh)"
 
   if [ ! -f "$ENV_FILE" ]; then
-    cp "$INFRA/env/template.env" "$ENV_FILE"
-    fail "$ENV_FILE did not exist; it is now a copy of template.env: fill it in and run check again"
+    fail "no $ENV_FILE: run ENV=$ENV $0 configure"
   else
     ok "$ENV.env"
     local required=(ENVIRONMENT "${HOST_KEYS[@]}" PUBLIC_IP EDGE_RATE_LIMIT_EXEMPT LEDGER_NETWORK_NAME INDY_NAMESPACE
-      INDY_NETWORK_PRODUCTION GENESIS_VERSION ENDORSER_ALIAS BIOMETRIC_AWS_REGION MAIL_FROM ALERT_SMTP_SMARTHOST
-      ALERT_SMTP_FROM ALERT_SMTP_USERNAME ALERT_EMAIL_TO)
-    local empty=""
+      INDY_NETWORK_PRODUCTION GENESIS_VERSION ENDORSER_ALIAS MAIL_FROM ALERT_SMTP_SMARTHOST ALERT_SMTP_FROM
+      ALERT_EMAIL_TO)
     for v in "${required[@]}"; do [ -n "$(setting "$v")" ] || empty+=" $v"; done
     [ -z "$empty" ] && ok "every required setting is filled" || fail "empty in $ENV.env:$empty"
     [[ "$(setting INDY_NAMESPACE)" =~ ^[a-z][_a-z0-9-]*(:[a-z][_a-z0-9-]*)?$ ]] || fail "INDY_NAMESPACE must match [a-z][_a-z0-9-]*(:[a-z][_a-z0-9-]*)?"
     [[ "$(setting GENESIS_VERSION)" =~ ^v[0-9]+$ ]] || fail "GENESIS_VERSION must look like v1"
+    [[ "$(setting LEDGER_READS)" =~ ^(ports|https|)$ ]] || fail "LEDGER_READS must be ports or https"
+    if [ -n "$(setting INTERNAL_NETWORKS)" ]; then
+      check_networks INTERNAL_NETWORKS && ok "console and internal API only from $(setting INTERNAL_NETWORKS)"
+    else warn "INTERNAL_NETWORKS is empty: anyone who reaches this host can open the console's sign-in page and the API"; fi
+    check_networks EDGE_TRUSTED_PROXIES || true
     [ "$(setting BIOMETRIC_ENABLE_MOCK)" != true ] || warn "BIOMETRIC_ENABLE_MOCK=true: the mock face check is for tests only"
     check_tls
     for h in "${HOST_KEYS[@]}"; do
@@ -157,10 +172,12 @@ step_check() {
     else ok "port $1 free"; fi
   }
   check_port 80; check_port 443
+  ! systemctl is-active -q cockpit.socket 2> /dev/null || fail "Red Hat's web console uses port 9090, which Prometheus needs: sudo systemctl disable --now cockpit.socket"
   if [ "$(state_value ledger-mode)" = new ] || [ "${LEDGER_MODE:-}" = new ]; then
     for v in 9702 9704 9706 9708; do check_port "$v"; done
   fi
 
+  check_size
   local free_gb; free_gb="$(df -BG --output=avail "$R" 2>/dev/null | tail -1 | tr -dc 0-9)"
   if [ -n "$free_gb" ]; then [ "$free_gb" -ge 40 ] && ok "${free_gb} GB free on $R" || warn "${free_gb} GB free on $R; 40 GB or more is advised"; fi
 
@@ -168,12 +185,148 @@ step_check() {
     # One digest of the release, the smallest image: proves the registry login (a pull token or the offline kit).
     local ref; ref="$(sed -n 's/^REGISTRY=//p' "$RELEASE_FILE")/12id-caddy:$(sed -n 's/^VERSION=//p' "$RELEASE_FILE")@$(sed -n 's/^CADDY_DIGEST=//p' "$RELEASE_FILE")"
     if docker pull -q "$ref" > /dev/null 2>&1; then ok "registry: pulled $ref"
+      if [ -f "$ENV_FILE" ] && [ -z "$empty" ]; then check_network; fi
     else fail "cannot pull $ref: log in to the registry (docker login with the pull token) or load the offline kit"; fi
   fi
+  if [ -f "$ENV_FILE" ] && [ -f "$AGE_KEY" ]; then check_mail; fi
 
   say ""
   say "check: $fails failed, $warns warnings"
   [ "$fails" -eq 0 ] || exit 1
+}
+
+# check_networks KEY: every entry of a list of networks is an IPv4 or IPv6 network; Caddy would not start otherwise.
+check_networks() {
+  local bad
+  bad="$(python3 -c '
+import ipaddress, sys
+for entry in sys.argv[1].split():
+    try: ipaddress.ip_network(entry)
+    except ValueError: print(entry)
+' "$(setting "$1")")"
+  [ -z "$bad" ] || { fail "$1: not a network like 10.20.0.0/16 or an address like 192.0.2.7: $(echo $bad)"; return 1; }
+}
+
+check_size() {
+  local cpus mem docker_version
+  cpus="$(nproc)"; [ "$cpus" -ge 4 ] && ok "$cpus CPUs" || warn "$cpus CPUs; 4 or more are advised"
+  # A server sold with 8 GB shows about 7.5.
+  mem="$(awk '/^MemTotal:/ { printf "%.1f", $2 / 1048576 }' /proc/meminfo)"
+  awk -v m="$mem" 'BEGIN { exit !(m >= 7) }' && ok "$mem GB memory" || warn "$mem GB memory; 8 GB or more is advised"
+  docker_version="$(docker version --format '{{.Server.Version}}' 2> /dev/null || true)"
+  # Older ones let the local network reach ports that are published on 127.0.0.1 only.
+  [ -z "$docker_version" ] || [ "${docker_version%%.*}" -ge 28 ] || warn "Docker $docker_version; 28 or newer is needed to keep internal ports closed to the local network"
+}
+
+# Before the first start, while port 80 is free: what the ledger and the wallets will depend on for good is tried
+# with a stand-in for the edge. Afterwards the running edge answers these questions (verify).
+check_network() {
+  local image name found missing="" probe_dir probe token from_container from_host shared
+  image="$(sed -n 's/^ALPINE_IMAGE=//p' "$RELEASE_FILE")"
+  docker pull -q "$image" > /dev/null 2>&1 || { warn "cannot pull $image: the network was not tried from inside a container"; return; }
+  for name in "${HOST_KEYS[@]}"; do
+    found="$(docker run --rm "$image" getent hosts "$(setting "$name")" 2> /dev/null | awk '{ print $1; exit }' || true)"
+    [ -n "$found" ] || missing+=" $(setting "$name")"
+  done
+  if [ -n "$missing" ]; then fail "not found by name from inside a container (they ask the host's DNS servers, not /etc/hosts):$missing"
+  else ok "the containers find all six hostnames"; fi
+
+  ! ss -Hltn 'sport = :80' | grep -q . || { say "        (port 80 is in use, so the way to PUBLIC_IP is not tried again)"; return; }
+  token="12id-$RANDOM$RANDOM"
+  probe_dir="$(mktemp -d)"
+  # Answers every request with a token, so that nobody else's web server is taken for ours, and the caller's address.
+  cat > "$probe_dir/probe.py" <<'PY'
+import http.server, sys
+class Handler(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        body = f'{sys.argv[1]} {self.client_address[0]}\n'.encode()
+        self.send_response(200); self.send_header('Content-Length', str(len(body))); self.end_headers(); self.wfile.write(body)
+    def log_message(self, *args): pass
+http.server.ThreadingHTTPServer(('0.0.0.0', 80), Handler).serve_forever()
+PY
+  sudo timeout 90 python3 -I "$probe_dir/probe.py" "$token" > /dev/null 2>&1 &
+  probe=$!
+  sleep 1
+  from_host="$(curl -s --noproxy "$(setting PUBLIC_IP)" -m 5 "http://$(setting PUBLIC_IP)/" 2> /dev/null | sed -n "s/^$token //p" || true)"
+  from_container="$(docker run --rm "$image" sh -c "hostname -i; wget -T 5 -qO- 'http://$(setting PUBLIC_IP)/'" 2> /dev/null || true)"
+  local container_ip; container_ip="$(sed -n 1p <<< "$from_container" | awk '{ print $1 }')"
+  from_container="$(sed -n "s/^$token //p" <<< "$from_container")"
+  sudo kill "$probe" 2> /dev/null || true
+  wait "$probe" 2> /dev/null || true
+  rm -f "$probe_dir/probe.py"; rmdir "$probe_dir"
+
+  if [ -z "$from_container" ] || [ -z "$from_host" ]; then
+    local who="the containers"; [ -n "$from_host" ] || who="this host"
+    if [ -n "$(setting EDGE_TRUSTED_PROXIES)" ]; then
+      warn "$who did not reach this host on http://$(setting PUBLIC_IP)/; right if the load balancer does not forward port 80 or finds the host not ready yet"
+    else
+      fail "$who cannot reach this host on http://$(setting PUBLIC_IP)/. The services call their own hostnames: let the router or firewall send such requests back, or let your DNS answer with this host's own address here"
+    fi
+    return
+  fi
+  ok "this host and its containers reach PUBLIC_IP"
+  # The containers' requests must not count as one busy phone. Without a gateway in between they arrive from their
+  # own addresses, which Docker takes from these ranges.
+  shared="$from_container/32"
+  if [ "$from_container" = "$container_ip" ]; then
+    case "$from_container" in 172.*) shared=172.16.0.0/12 ;; *) shared="$(cut -d. -f1-2 <<< "$from_container").0.0/16" ;; esac
+  fi
+  in_networks "$from_container" "$(setting EDGE_RATE_LIMIT_EXEMPT)" || set_setting EDGE_RATE_LIMIT_EXEMPT "$(setting EDGE_RATE_LIMIT_EXEMPT) $shared"
+  # Monitoring asks for the console from this host.
+  if [ -n "$(setting INTERNAL_NETWORKS)" ]; then
+    in_networks "$from_host" "$(setting INTERNAL_NETWORKS) $(setting PUBLIC_IP) 127.0.0.1/8" || set_setting INTERNAL_NETWORKS "$(setting INTERNAL_NETWORKS) $from_host/32"
+  fi
+
+  if [ "$(setting EDGE_TLS)" = acme ] || [ -z "$(setting EDGE_TLS)" ]; then check_test_certificate; fi
+}
+
+in_networks() { # address "networks"
+  python3 -c '
+import ipaddress, sys
+address = ipaddress.ip_address(sys.argv[1])
+sys.exit(not any(address in ipaddress.ip_network(entry, strict=False) for entry in sys.argv[2].split()))
+' "$1" "$2"
+}
+
+# Let'"'"'s Encrypt issues few certificates per week and name; its test service shows whether it reaches this host at all.
+check_test_certificate() {
+  local image dir name n=0 left
+  image="$(sed -n 's/^REGISTRY=//p' "$RELEASE_FILE")/12id-caddy:$(sed -n 's/^VERSION=//p' "$RELEASE_FILE")@$(sed -n 's/^CADDY_DIGEST=//p' "$RELEASE_FILE")"
+  ! ss -Hltn 'sport = :443' | grep -q . || return 0
+  say "        asking Let's Encrypt's test service for certificates (up to two minutes)"
+  dir="$(mktemp -d)"
+  {
+    printf '{\n\temail %s\n\tacme_ca https://acme-staging-v02.api.letsencrypt.org/directory\n\tadmin off\n}\n' "$(setting ACME_EMAIL)"
+    for name in "${HOST_KEYS[@]}"; do printf '%s {\n\trespond ok\n}\n' "$(setting "$name")"; done
+  } > "$dir/Caddyfile"
+  chmod 0755 "$dir"
+  docker run -d --rm --name 12id-check-certificate --network host -v "$dir:/etc/caddy:ro" "$image" > /dev/null
+  while :; do
+    left=""
+    for name in "${HOST_KEYS[@]}"; do
+      openssl s_client -connect 127.0.0.1:443 -servername "$(setting "$name")" < /dev/null 2> /dev/null | openssl x509 -noout -issuer 2> /dev/null \
+        | grep -q STAGING || left+=" $(setting "$name")"
+    done
+    [ -n "$left" ] || break
+    n=$((n + 1)); [ "$n" -lt 40 ] || break
+    sleep 3
+  done
+  if [ -z "$left" ]; then ok "Let's Encrypt reaches this host for all six hostnames"
+  else
+    docker logs 12id-check-certificate 2>&1 | sed -n 's/.*"error":"\([^"]*\)".*/\1/p' | sort -u | tail -3 | sed 's/^/        /'
+    fail "no test certificate for$left: DNS must lead here from the internet, and port 80 be open to everyone"
+  fi
+  docker stop -t 2 12id-check-certificate > /dev/null 2>&1 || true
+  rm -f "$dir/Caddyfile"; rmdir "$dir"
+}
+
+# Signs in to the console's mail server, as the console will; sends nothing.
+check_mail() {
+  local out
+  has_secret console SMTP_URL || return 0
+  if out="$(sops --decrypt --input-type dotenv --output-type dotenv "$ENV_DIR/secrets/console.sops.env" | sed -n 's/^SMTP_URL=//p' \
+      | sudo python3 -I "$S/smtp-login.py" "$(setting EDGE_CA_FILE)" 2>&1)"; then ok "mail: $out"
+  else warn "mail: $out. Change it with: infra/scripts/set-secret.sh console SMTP_URL"; fi
 }
 
 check_tls() {
@@ -211,6 +364,74 @@ check_tls() {
   esac
 }
 
+# --- configure ----------------------------------------------------------------------------------------------
+# ask KEY "question" "default" "regex" "what is wrong": a setting; the answer it has now is the default.
+ask() {
+  local key="$1" question="$2" default="$3" pattern="$4" wrong="$5" now answer
+  now="$(setting "$key")"; default="${now:-$default}"
+  while :; do
+    read -r -p "$question${default:+ [$default]}: " answer || die "configure needs a terminal, or one answer per line"
+    answer="${answer:-$default}"
+    [ "$answer" != - ] || answer=""
+    [[ "$answer" =~ $pattern ]] && break
+    say "  $wrong"
+    # Answers from a file: the same wrong one would come back for ever.
+    [ -t 0 ] || die "configure: $key"
+  done
+  [ "$answer" = "$now" ] || set_setting "$key" "$answer" > /dev/null
+}
+
+step_configure() {
+  step_title "configure ($ENV)"
+  local domain now name key address='^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$' networks='^[0-9a-fA-F.:/ ]*$' mail='^[^ @]+@[^ @]+$'
+  if [ -f "$ENV_FILE" ]; then say "Changing $ENV_FILE. Enter keeps the value in brackets, - empties it."
+  else cp "$INFRA/env/template.env" "$ENV_FILE"; say "Enter takes the value in brackets, - leaves it empty."; fi
+  is_done ledger-ceremony && say "The ledger exists: its name and the hostnames are written into it and into every wallet. Keep them." || true
+  [ -n "$(setting ENVIRONMENT)" ] || set_setting ENVIRONMENT "$ENV" > /dev/null
+
+  say ""
+  say "1. Names. Six hostnames under one domain, such as console.id.example.com for id.example.com."
+  now="$(setting CONSOLE_HOST)"
+  if [ -z "$now" ]; then
+    while :; do
+      read -r -p "Domain: " domain || die "configure needs a terminal, or one answer per line"
+      [[ "$domain" =~ ^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$ ]] && break
+      say "  a domain in lower case, like id.example.com"
+      [ -t 0 ] || die "configure: the domain"
+    done
+    for key in "${HOST_KEYS[@]}"; do name="${key%_HOST}"; set_setting "$key" "${name,,}.$domain" > /dev/null; done
+  fi
+  for key in "${HOST_KEYS[@]}"; do ask "$key" "  $key" "" '^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$' "a hostname in lower case"; done
+  ask LEDGER_NETWORK_NAME "Short name of your organisation, for the ledger" "" '^[a-z][a-z0-9]{1,30}$' "2 to 31 lower-case letters and digits, a letter first"
+  [ -n "$(setting INDY_NAMESPACE)" ] || set_setting INDY_NAMESPACE "$(setting LEDGER_NETWORK_NAME)" > /dev/null
+  [ -n "$(setting ENDORSER_ALIAS)" ] || set_setting ENDORSER_ALIAS "$(setting LEDGER_NETWORK_NAME)-endorser" > /dev/null
+
+  say ""
+  say "2. Addresses."
+  ask PUBLIC_IP "IPv4 address the hostnames lead to (this host, or the firewall or load balancer in front of it)" "" "$address" "four numbers with dots"
+  say "Networks that may open the console and call the API from your backends, such as 10.20.0.0/16 192.0.2.7/32."
+  ask INTERNAL_NETWORKS "Internal networks (empty: anyone reaches them)" "" "$networks" "networks with spaces between"
+  ask EDGE_TRUSTED_PROXIES "Load balancer in front that ends TLS: its addresses (empty: none)" "" "$networks" "addresses or networks with spaces between"
+
+  say ""
+  say "3. Certificates. files: your own, in /opt/12id/tls. acme: Let's Encrypt, which needs port 80 open to the internet."
+  ask EDGE_TLS "files or acme" "files" '^(files|acme)$' "files or acme"
+  if [ "$(setting EDGE_TLS)" = acme ]; then ask ACME_EMAIL "Mail address for Let's Encrypt" "" "$mail" "a mail address"
+  else ask EDGE_CA_FILE "Your own CA's certificate on this host, if a public one did not sign them (empty: a public one)" "" '^(/[^ ]+)?$' "a full path"; fi
+
+  say ""
+  say "4. Mail, for invitations, password resets and alerts. The password is asked for later, hidden."
+  ask ALERT_SMTP_SMARTHOST "Mail server, host:port" "" '^[^ :/]+:[0-9]+$' "like smtp.example.com:587"
+  ask ALERT_SMTP_USERNAME "Its user name (empty: a relay that needs none)" "" '^[^ ]*$' "no spaces"
+  ask ALERT_SMTP_FROM "Sender address" "$( [[ "$(setting ALERT_SMTP_USERNAME)" =~ $mail ]] && setting ALERT_SMTP_USERNAME)" "$mail" "a mail address"
+  [ -n "$(setting MAIL_FROM)" ] || set_setting MAIL_FROM "12iD <$(setting ALERT_SMTP_FROM)>" > /dev/null
+  ask ALERT_EMAIL_TO "Who gets the alerts" "" "$mail" "a mail address"
+
+  remember_env
+  say ""
+  say "Written to $ENV_FILE; every other setting in it has its default and is explained there. Next: $0 check"
+}
+
 # --- keys --------------------------------------------------------------------------------------------------
 step_keys() {
   step_title "keys ($ENV)"
@@ -230,7 +451,10 @@ step_keys() {
     mapfile -t recipients < <(awk -v env="infra/env/$ENV/secrets/" 'index($0, "path_regex: " env) { grab = 1; next } grab && /age:/ { gsub(/.*age: */, ""); gsub(/,/, "\n"); print; exit }' "$R/.sops.yaml" | grep -v "^$host_pub$" | grep '^age1' || true)
   fi
   [ ${#recipients[@]} -gt 0 ] || die "keys needs --offline-recipient age1… (the public half of an offline age key: age-keygen on an offline machine)"
-  for f in "${recipients[@]}"; do [[ "$f" =~ ^age1[0-9a-z]{58}$ ]] || die "not an age recipient: $f"; done
+  for f in "${recipients[@]}"; do
+    [[ "$f" != age1pq1* ]] || die "$f is a post-quantum key, which age 1.3 and newer make by default and sops cannot use yet. Make a classic one: age-keygen -pq=false"
+    [[ "$f" =~ ^age1[0-9a-z]{58}$ ]] || die "not an age recipient: $f"
+  done
 
   tmp="$(mktemp)"
   if [ -f "$R/.sops.yaml" ]; then
@@ -299,12 +523,11 @@ step_secrets() {
   missing() { local s out=""; for s in ${stacks_of[$1]//,/ }; do [ -n "${present[$s/$1]:-}" ] || out+="${out:+,}$s"; done; echo "$out"; }
 
   local pass k src miss ref ref_stack
-  for pass in plain derived; do
+  # What needs a person comes last: everything else is then there, whenever they answer.
+  for pass in generated derived asked; do
     for k in "${order[@]}"; do
       kind="${kind_of[$k]}"
-      [ "$pass" = derived ] && [ "$kind" != derived ] && continue
-      [ "$pass" = plain ] && [ "$kind" = derived ] && continue
-      [ "$kind" = empty ] && continue
+      case "$pass:$kind" in generated:generate|generated:base64|derived:derived|asked:prompt|asked:optional) ;; *) continue ;; esac
       miss="$(missing "$k")"
       [ -n "$miss" ] || { say "  kept      $k"; continue; }
       src="$(with_value "$k")"
@@ -323,6 +546,11 @@ step_secrets() {
 or set it first: ENV=$ENV infra/scripts/set-secret.sh $miss $k"
               say "  skipped   $k (optional, no terminal; later: ENV=$ENV infra/scripts/set-secret.sh $miss $k)"
               continue
+            fi
+            if [ "$k" = SMTP_URL ] || [ "$k" = GMAIL_APP_PASSWORD ]; then
+              ask_mail_password || true
+              [ "$k" != SMTP_URL ] || [ -z "$mail_url" ] || { printf '%s' "$mail_url" | "$S/set-secret.sh" "$miss" "$k" > /dev/null; say "  set       $k ($miss)"; check_mail_now; continue; }
+              [ "$k" != GMAIL_APP_PASSWORD ] || [ -z "$mail_password" ] || { printf '%s' "$mail_password" | "$S/set-secret.sh" "$miss" "$k" > /dev/null; say "  set       $k ($miss)"; continue; }
             fi
             if [ "$kind" = optional ]; then
               local answer
@@ -354,9 +582,35 @@ or set it first: ENV=$ENV infra/scripts/set-secret.sh $miss $k"
   mark_done secrets
 }
 
+# The console's mail and the alert mail usually go through one account: its password is asked for once, and the
+# console's SMTP_URL is put together from the settings. Leaves mail_url and mail_password; both empty: the person
+# wants to enter the two by themselves.
+mail_asked="" mail_url="" mail_password=""
+ask_mail_password() {
+  [ -z "$mail_asked" ] || return 0
+  mail_asked=1
+  local host user; host="$(setting ALERT_SMTP_SMARTHOST)"; user="$(setting ALERT_SMTP_USERNAME)"
+  [ -n "$host" ] || return 0
+  if [ -n "$user" ]; then
+    say "  mail: the password of $user at $host, for the console's mail and the alerts."
+    read -rs -p "  Password (hidden; empty: enter the console's SMTP_URL and the alert password one by one): " mail_password; echo
+    # Google shows app passwords in groups of four.
+    mail_password="${mail_password// /}"
+    [ -n "$mail_password" ] || return 0
+  fi
+  mail_url="$(printf '%s' "$mail_password" | python3 -c '
+import sys, urllib.parse
+host, user = sys.argv[1:3]
+quote = lambda text: urllib.parse.quote(text, safe="")
+login = f"{quote(user)}:{quote(sys.stdin.read())}@" if user else ""
+print(("smtps" if host.endswith(":465") else "smtp") + "://" + login + host)
+' "$host" "$user")"
+}
+check_mail_now() { local fails=0 warns=0; ok() { say "  ok    $*"; }; warn() { say "  WARN  $*"; }; check_mail; }
+
 secret_hint() {
   case "$1" in
-    SMTP_URL) echo "console mail: smtps://user:password@host:465 or smtp://user:password@host:587, URL-encode @ / : in the password" ;;
+    SMTP_URL) echo "console mail: smtps://user:password@host:465 or smtp://user:password@host:587, write @ as %40, : as %3A and / as %2F inside the user name and the password" ;;
     GMAIL_APP_PASSWORD) echo "the alert mail account's SMTP password; empty = alerts in the UI only" ;;
     BIOMETRIC_AWS_*) echo "12id's AWS principal for face checks; empty = no AWS face checks" ;;
     *) echo "see infra/compose/secrets.list" ;;
@@ -397,6 +651,15 @@ Each holder runs age-keygen on an offline machine and hands over the public key 
 and run again: $CONTINUE"
     fi
     [ -z "$(sudo ls -A "$out")" ] || die "$out is not empty; a ceremony needs an empty output directory"
+    # Read over HTTPS, the validators' ports are for this host only: they listen on the host's address inside the
+    # validators' own Docker network. Every container reaches it, nothing outside does, and it stays the same when
+    # the host's addresses change. (Published on 0.0.0.0 they would be open whatever the host's firewall says.)
+    if [ "$(setting LEDGER_READS)" = https ] && [ -z "$(setting LEDGER_CLIENT_IPS)" ]; then
+      local prefix inside; prefix="$(setting LEDGER_SUBNET_PREFIX)"; inside="${prefix:-192.168.97}.1"
+      set_setting LEDGER_CLIENT_IPS "$inside"
+      set_setting LEDGER_CLIENT_BIND "$inside"
+      set_setting LEDGER_CLIENT_TARGETS "$inside:9702,$inside:9704,$inside:9706,$inside:9708"
+    fi
     say "  ceremony (no network, keys into the validators' volumes); its public summary:"
     quiet deploy ledger-nodes pull ceremony
     deploy ledger-nodes run --rm ceremony 2>> "$LOG" | sed 's/^/    /'
@@ -484,7 +747,7 @@ publish_genesis() {
       cp "$1" "$R/.genesis-source.tmp"
     fi
     GENESIS_ROOT="$GENESIS_DIR" GENESIS_SOURCE="$R/.genesis-source.tmp" EXPECTED_NODES="$2" MINISIGN_KEY="$MINISIGN_KEY" \
-      "$S/snapshot-genesis.sh" "$version"
+      LEDGER_READS="$(setting LEDGER_READS)" "$S/snapshot-genesis.sh" "$version"
     rm -f "$R/.genesis-source.tmp"
   fi
   minisign -Vm "$GENESIS_DIR/$version/pool_transactions_genesis" -p "$MINISIGN_PUB" -q || die "genesis $version is not signed by $MINISIGN_PUB"
@@ -602,7 +865,7 @@ step_timers() {
   for unit in 12id-backup.service 12id-backup.timer 12id-ledger-probe.service 12id-ledger-probe.timer; do
     sed -e "s/^User=ubuntu$/User=$user/" -e "s/^Group=ubuntu$/Group=$group/" "$INFRA/systemd/$unit" | sudo tee "/etc/systemd/system/$unit" > /dev/null
   done
-  printf 'ENV=%s\n' "$ENV" | sudo tee /etc/default/12id > /dev/null
+  remember_env
   sudo install -d -o "$user" -g "$group" -m 0700 "$R/backups"
   sudo systemctl daemon-reload
   sudo systemctl enable --now 12id-backup.timer 12id-ledger-probe.timer > /dev/null 2>&1
@@ -634,8 +897,18 @@ step_verify() {
   if grep -q '^ledger_write_probe_success 1' "$R/metrics/ledger_write_probe.prom" 2>/dev/null; then say "  ok    a ledger write reached consensus"
   else say "  FAIL  the ledger write probe failed ($R/metrics/ledger_write_probe.prom)"; fails=$((fails + 1)); fi
   "$S/check-inspect-clean.sh" | sed 's/^/  /' || fails=$((fails + 1))
+  check_mail_now
   [ "$fails" -eq 0 ] || die "verify: $fails check(s) failed"
+  say ""
+  say "  What is open and what is closed can only be seen from outside. Copy infra/scripts/outside-check.sh to a computer"
+  say "  that is in none of your internal networks (a phone's hotspot does) and run there:"
+  say "    bash outside-check.sh $(setting PUBLIC_IP) $(for h in "${HOST_KEYS[@]}"; do printf '%s ' "$(setting "$h")"; done)$(outside_expectations)"
   mark_done verify
+}
+
+outside_expectations() {
+  [ -n "$(setting INTERNAL_NETWORKS)" ] || printf -- '--console-open '
+  [ "$(setting LEDGER_READS)" = https ] || printf -- '--ledger-ports-open '
 }
 
 # --- operator ----------------------------------------------------------------------------------------------
@@ -670,6 +943,114 @@ step_operator() {
   done
   printf '%s\n' "$out" | tail -5 >&2
   die "create-admin failed (above)"
+}
+
+# --- upgrade -----------------------------------------------------------------------------------------------
+# A release directory: the bundle unpacked (infra/…) and the release's image list next to it as release.env.
+# The new release's own script does the work, so the one in $INFRA can be replaced underneath.
+RELEASE_DIRS=(compose scripts systemd runbooks)
+step_upgrade() {
+  local here new="" old_version new_version kept back changed f s
+  here="$(cd "$(dirname "$0")" && pwd)"
+  while [ $# -gt 0 ]; do case "$1" in --to) new="${2:?--to DIR}"; shift 2 ;; *) die "upgrade: unknown option $1" ;; esac; done
+  [ "$here" != "$S" ] || die "unpack the new bundle beside the running one and run its own script:
+  mkdir -p $R/releases/X.Y.Z && tar xzf 12id-bundle-X.Y.Z.tar.gz -C $R/releases/X.Y.Z
+  cp release-X.Y.Z.env $R/releases/X.Y.Z/release.env
+  $R/releases/X.Y.Z/infra/scripts/init.sh upgrade
+With the offline kit, instead of the second line: offline-kit.sh load <kit> --release-env-out $R/releases/X.Y.Z/release.env"
+  new="${new:-$here/../..}"
+  [ -d "$new/infra/compose" ] && [ -f "$new/release.env" ] || die "$new needs infra/ (the bundle) and release.env"
+  new="$(cd "$new" && pwd)"
+  [ -f "$ENV_FILE" ] || die "no $ENV_FILE: there is no installation called $ENV on this host"
+  exec 9> "$R/.deploy.lock"
+  flock -n 9 || die "another deploy is running"
+  old_version="$(sed -n 's/^VERSION=//p' "$RELEASE_FILE")"
+  new_version="$(sed -n 's/^VERSION=//p' "$new/release.env")"
+  [ -n "$old_version" ] && [ -n "$new_version" ] || die "a release.env names no VERSION"
+  step_title "upgrade ($ENV) $old_version -> $new_version"
+
+  say "  1. images, before anything changes"
+  for s in "${STACKS[@]}"; do
+    BUNDLE="$new/infra/compose" RELEASE_FILE="$new/release.env" "$S/deploy.sh" "$s" pull -q >> "$LOG" 2>&1 || {
+      tail -5 "$LOG" >&2
+      die "cannot pull $s's images of $new_version; nothing was changed (the registry login, or the offline kit is not loaded)"
+    }
+  done
+
+  say "  2. backup"
+  quiet "$S/backup-postgres.sh"
+  say "     $(tail -1 "$LOG")"
+
+  # The way back: the running release, kept in the same form as a new one.
+  kept="$R/releases/$old_version"
+  if [ ! -f "$kept/release.env" ]; then
+    mkdir -p "$kept/infra/env"
+    for f in "${RELEASE_DIRS[@]}"; do cp -a "$INFRA/$f" "$kept/infra/"; done
+    for f in env/template.env self-host.md; do [ ! -f "$INFRA/$f" ] || cp "$INFRA/$f" "$kept/infra/$f"; done
+    cp "$RELEASE_FILE" "$kept/release.env"
+  fi
+  back="ENV=$ENV $here/init.sh upgrade --to $kept"
+  on_exit() {
+    local code=$?
+    [ "$code" -eq 0 ] || [ "$code" -eq 3 ] || printf '\nThe upgrade did not finish. Run it again once the cause is fixed, or go back to %s:\n  %s\n' "$old_version" "$back" >&2
+  }
+  trap on_exit EXIT
+
+  say "  3. files"
+  changed="$(install_release "$new")"
+  say "     $(grep -c . <<< "$changed" || true) changed"
+  step_secrets
+
+  say "  4. services"
+  quiet deploy mediator up -d; say "     mediator"
+  "$S/check-mediator-tables.sh" --after-start | tail -1 | sed 's/^/     /'
+  for s in "${STACKS[@]:1}"; do quiet deploy "$s" up -d; say "     $s"; done
+  # Compose does not notice a changed file behind a bind mount.
+  ! grep -q '^compose/monitoring/' <<< "$changed" || quiet deploy monitoring up -d --force-recreate
+  ! grep -q '^compose/caddy/' <<< "$changed" || quiet deploy edge up -d --force-recreate caddy
+  wait_all_healthy
+  # New tables exist now: the monitoring grants find them.
+  "$S/pg-roles.sh" all | sed 's/^/     /'
+  step_timers
+  step_verify
+  trap - EXIT
+  say ""
+  say "$ENV runs $new_version."
+  [ "$old_version" = "$new_version" ] || say "To go back to $old_version: $back"
+  if [ "$(state_value ledger-mode)" = new ] && [ "$(node_image "$kept/release.env")" != "$(node_image "$new/release.env")" ]; then
+    say "The validators have a new image too. Replace them one at a time, each healthy before the next:"
+    say "  for n in 1 2 3 4; do infra/scripts/deploy.sh ledger-nodes up -d --no-deps --wait node\$n || break; done"
+  fi
+}
+node_image() { sed -n 's/^INDY_NODE_IMAGE=.*@//p' "$1"; }
+
+# install_release DIR: its files over the running ones, by content, so that an unchanged file keeps its inode and the
+# containers that mount it are not disturbed. A file that the release no longer has is moved into
+# releases/removed-<time>/. infra/env/<env>, the secrets and the state are not part of a release. Prints what changed.
+install_release() {
+  local d f removed
+  removed="$R/releases/removed-$(date -u +%Y%m%d-%H%M%S)"
+  for d in "${RELEASE_DIRS[@]}"; do
+    (cd "$1/infra" && find "$d" -type f) | while IFS= read -r f; do
+      [ "$f" != compose/release.env ] || continue
+      ! cmp -s "$1/infra/$f" "$INFRA/$f" || continue
+      mkdir -p "$(dirname "$INFRA/$f")"
+      cat "$1/infra/$f" > "$INFRA/$f"
+      [ ! -x "$1/infra/$f" ] || chmod +x "$INFRA/$f"
+      echo "$f"
+    done
+    (cd "$INFRA" && find "$d" -type f ! -path 'compose/release.env*') | while IFS= read -r f; do
+      [ ! -f "$1/infra/$f" ] || continue
+      mkdir -p "$(dirname "$removed/$f")"
+      mv "$INFRA/$f" "$removed/$f"
+      echo "$f"
+    done
+  done
+  for f in env/template.env self-host.md; do
+    [ -f "$1/infra/$f" ] || continue
+    cmp -s "$1/infra/$f" "$INFRA/$f" || { cat "$1/infra/$f" > "$INFRA/$f"; echo "$f"; }
+  done
+  cat "$1/release.env" > "$RELEASE_FILE"
 }
 
 # --- all ---------------------------------------------------------------------------------------------------
@@ -708,9 +1089,11 @@ step_all() {
 [ "$(id -u)" -ne 0 ] || die "run as the deploy user, not root"
 # What the operator ran, for the stops that say how to continue.
 CONTINUE="ENV=$ENV $0 $*"
-cmd="${1:?usage: [ENV=production] init.sh check|keys|secrets|ledger|postgres|endorser|deploy|timers|verify|operator|all [options]}"
+cmd="${1:?usage: [ENV=production] init.sh configure|check|keys|secrets|ledger|postgres|endorser|deploy|timers|verify|operator|all|upgrade [options]}"
 shift
 case "$cmd" in
+  configure) step_configure ;;
+  upgrade) step_upgrade "$@" ;;
   check) step_check ;;
   keys)
     recipients=()

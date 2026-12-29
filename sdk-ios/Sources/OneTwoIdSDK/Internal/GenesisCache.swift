@@ -1,10 +1,12 @@
 import CryptoKit
 import Foundation
 
-/// The genesis file the framework opens, and the checksum it was verified against.
+/// The genesis file the framework opens, the checksum it was verified against, and where the ledger is read over HTTPS (nil:
+/// its own ports).
 struct ResolvedGenesis: Equatable {
     let file: URL
     let sha256: String
+    var readUrl: String?
 }
 
 /**
@@ -38,7 +40,8 @@ struct GenesisCache {
         return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
     }
 
-    func resolve(knownSha256: String?) async throws -> ResolvedGenesis {
+    /// `knownSha256` and `knownReadUrl` are what the last start resolved, for a start without a network.
+    func resolve(knownSha256: String?, knownReadUrl: String? = nil) async throws -> ResolvedGenesis {
         let config: LedgerConfig
         do {
             config = try await client.ledgerConfig()
@@ -46,14 +49,15 @@ struct GenesisCache {
             guard case .networkUnavailable = error else {
                 throw error
             }
-            guard let cached = cached(knownSha256) else {
+            guard let cached = cached(knownSha256, readUrl: knownReadUrl) else {
                 throw OneTwoIdError.ledgerUnavailable(detail: "no cached genesis and the platform is unreachable", underlying: error)
             }
             return cached
         }
 
         let expected = config.genesis.sha256.lowercased()
-        if let cached = cached(expected) {
+        let readUrl = try config.readUrl()
+        if let cached = cached(expected, readUrl: readUrl) {
             return cached
         }
 
@@ -80,18 +84,18 @@ struct GenesisCache {
         where old.lastPathComponent.hasPrefix(GenesisCache.prefix) && !old.lastPathComponent.hasPrefix(target.lastPathComponent) {
             try? files.removeItem(at: old)
         }
-        return ResolvedGenesis(file: target, sha256: expected)
+        return ResolvedGenesis(file: target, sha256: expected, readUrl: readUrl)
     }
 
     /// The cached file for `sha256`, only if its content still matches and its stored signature verifies.
-    private func cached(_ sha256: String?) -> ResolvedGenesis? {
+    private func cached(_ sha256: String?, readUrl: String?) -> ResolvedGenesis? {
         guard let sha256 = sha256,
               let genesis = try? Data(contentsOf: file(sha256)),
               let signature = try? Data(contentsOf: signatureFile(sha256)),
               GenesisCache.sha256(genesis) == sha256, signedByTrustedKey(genesis, signature) else {
             return nil
         }
-        return ResolvedGenesis(file: file(sha256), sha256: sha256)
+        return ResolvedGenesis(file: file(sha256), sha256: sha256, readUrl: readUrl)
     }
 
     private func signedByTrustedKey(_ genesis: Data, _ signature: Data) -> Bool {

@@ -24,6 +24,7 @@ import com.onetwoid.sdk.internal.PlatformClient
 import com.onetwoid.sdk.internal.PlatformRefusal
 import com.onetwoid.sdk.internal.ProofPreparer
 import com.onetwoid.sdk.internal.ProofAcknowledged
+import com.onetwoid.sdk.internal.ResolvedGenesis
 import com.onetwoid.sdk.internal.SdkLog
 import com.onetwoid.sdk.internal.SdkStore
 import com.onetwoid.sdk.internal.whileChecking
@@ -456,9 +457,10 @@ public object OneTwoId {
             }
         }
 
-        val genesis = GenesisCache(File(store.directory, "genesis"), platform, config.genesisPublicKeys).resolve(state.genesisSha256)
-        if (genesis.sha256 != state.genesisSha256) {
-            state = store.update { it.copy(genesisSha256 = genesis.sha256) }
+        val genesis = GenesisCache(File(store.directory, "genesis"), platform, config.genesisPublicKeys)
+            .resolve(state.genesisSha256, state.ledgerReadUrl)
+        if (genesis.sha256 != state.genesisSha256 || genesis.readUrl != state.ledgerReadUrl) {
+            state = store.update { it.copy(genesisSha256 = genesis.sha256, ledgerReadUrl = genesis.readUrl) }
         }
 
         var invitation = when (val start = MediatorInvitationPolicy.start(state.mediatorInvitationUrl)) {
@@ -468,7 +470,7 @@ public object OneTwoId {
         var retried = false
         var removeLeftovers = newWallet
         while (true) {
-            val agent = Agent(context, agentConfig(walletKey, genesis.file.absolutePath, invitation, label))
+            val agent = Agent(context, agentConfig(walletKey, genesis, invitation, label))
             if (removeLeftovers) {
                 // A store from an earlier installation of the SDK state would refuse the new key.
                 runCatching { agent.wallet.delete() }
@@ -515,9 +517,10 @@ public object OneTwoId {
     private suspend fun fetchInvitation(platform: PlatformClient, store: SdkStore): String =
         platform.mediatorInvitation().also { url -> store.update { it.copy(mediatorInvitationUrl = url) } }
 
-    private fun agentConfig(walletKey: String, genesisPath: String, invitation: String, label: String) = AgentConfig(
+    private fun agentConfig(walletKey: String, genesis: ResolvedGenesis, invitation: String, label: String) = AgentConfig(
         walletKey = walletKey,
-        genesisPath = genesisPath,
+        genesisPath = genesis.file.absolutePath,
+        ledgerReadUrl = genesis.readUrl,
         walletId = WALLET_ID,
         mediatorConnectionsInvite = invitation,
         // 4-init §2.7.3: the only strategy that delivers both live and queued messages.

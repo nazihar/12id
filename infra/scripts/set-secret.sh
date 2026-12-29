@@ -5,7 +5,7 @@
 #   infra/scripts/set-secret.sh monitoring GMAIL_APP_PASSWORD
 #   infra/scripts/set-secret.sh agent AGENT_INTERNAL_TOKEN --unset     # remove a retired key
 #   infra/scripts/set-secret.sh ledger LEDGER_PROBE_SEED --generate    # random, never shown
-#   ENV=production infra/scripts/set-secret.sh ...                     # default: staging
+#   ENV=production infra/scripts/set-secret.sh ...                     # default: this host's (/etc/default/12id)
 #
 # Rotation (Phase 9 W4, runbooks/key-rotation.md):
 #   infra/scripts/set-secret.sh platform,console CONSOLE_TOKEN --generate
@@ -46,6 +46,8 @@ for also in "${ALSO[@]}"; do
   [[ "$also" =~ ^[a-z][a-z0-9-]*:[A-Z][A-Z0-9_]*=.*\{\}.*$ ]] || { echo "--also must look like stack:KEY=prefix{}suffix" >&2; exit 1; }
 done
 
+# Unset: this host's own environment, which init.sh writes to /etc/default/12id; staging only without that file.
+ENV="${ENV:-$(sed -n 's/^ENV=//p' /etc/default/12id 2> /dev/null || true)}"
 ENV="${ENV:-staging}"
 ROOT="${ROOT:-/opt/12id}"
 cd "$ROOT"

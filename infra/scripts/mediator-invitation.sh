@@ -11,6 +11,8 @@
 # An invitation nobody uses is deleted by the platform sweep after MEDIATOR_INVITATION_TTL_HOURS.
 set -euo pipefail
 
+# Unset: this host's own environment, which init.sh writes to /etc/default/12id; staging only without that file.
+ENV="${ENV:-$(sed -n 's/^ENV=//p' /etc/default/12id 2> /dev/null || true)}"
 ENV="${ENV:-staging}"
 ROOT="${ROOT:-/opt/12id/infra/env/$ENV}"
 export SOPS_AGE_KEY_FILE="${SOPS_AGE_KEY_FILE:-/opt/12id/secrets/age.key}"

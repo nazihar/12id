@@ -143,6 +143,13 @@ services:
     # so that list (v0.60.5) is repeated here; percpu is unused too.
     command: ['--listen_ip=127.0.0.1', '--port=9101', '--docker_only=true', '--housekeeping_interval=30s',
               '--disable_metrics=disk,percpu,advtcp,cpu_topology,cpuset,hugetlb,memory_numa,process,referenced_memory,resctrl,sched,tcp,udp']
+    # The image's own check asks "localhost", which Red Hat's /etc/hosts also gives as ::1, where nothing listens.
+    healthcheck:
+      test: ['CMD', 'wget', '--quiet', '--tries=1', '--spider', 'http://127.0.0.1:9101/healthz']
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
     volumes:
       - /:/rootfs:ro
       - /var/run:/var/run:ro
@@ -249,8 +256,9 @@ configs:
           # Phase 4 console liveness.
           - https://${CONSOLE_HOST:?env file}/api/health
 
-  # The validators' client ports as the genesis advertises them. Our own network: the four ports on PUBLIC_IP.
-  # An existing network: LEDGER_CLIENT_TARGETS, comma-separated host:port (init.sh writes it from the genesis).
+  # The validators' client ports as the genesis advertises them: the four ports on PUBLIC_IP, or
+  # LEDGER_CLIENT_TARGETS (comma-separated host:port), which init.sh writes for an existing network and for a
+  # network of your own whose ports stay inside the host (LEDGER_READS=https).
   indy-client-targets:
     content: |
       - targets: [${LEDGER_CLIENT_TARGETS:-${PUBLIC_IP:?env file}:9702, ${PUBLIC_IP}:9704, ${PUBLIC_IP}:9706, ${PUBLIC_IP}:9708}]
@@ -260,11 +268,11 @@ configs:
       global:
         smtp_smarthost: ${ALERT_SMTP_SMARTHOST:?env file}
         smtp_from: ${ALERT_SMTP_FROM:?env file}
-        smtp_auth_username: ${ALERT_SMTP_USERNAME:?env file}
+        smtp_auth_username: '${ALERT_SMTP_USERNAME:-}'
         # GMAIL_APP_PASSWORD in secrets/monitoring.sops.env. Empty: alerts show in the UI only and
         # mail delivery fails.
         smtp_auth_password_file: /run/secrets/GMAIL_APP_PASSWORD
-        smtp_require_tls: true
+        smtp_require_tls: ${ALERT_SMTP_REQUIRE_TLS:-true}
 
       route:
         receiver: email

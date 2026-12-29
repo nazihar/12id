@@ -10,6 +10,20 @@ struct LedgerConfig: Decodable {
 
     let indyNamespace: String
     let genesis: Genesis
+    let vdrProxyUrl: String?
+    /// How phones read the ledger here: `https` through `vdrProxyUrl`; anything else, its own ports.
+    let reads: String?
+
+    /// The address to read the ledger from, or nil for the ledger's own ports.
+    func readUrl() throws -> String? {
+        guard reads == "https" else {
+            return nil
+        }
+        guard let url = vdrProxyUrl, url.hasPrefix("https://") else {
+            throw OneTwoIdError.ledgerUnavailable(detail: "the platform names no https address to read the ledger from", underlying: nil)
+        }
+        return url
+    }
 }
 
 struct BiometricRequirementDto: Decodable {

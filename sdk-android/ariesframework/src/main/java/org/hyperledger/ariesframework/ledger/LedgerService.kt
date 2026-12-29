@@ -23,6 +23,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonPrimitive
 import org.hyperledger.ariesframework.agent.Agent
+import org.hyperledger.ariesframework.agent.AgentHttpClient
 import org.hyperledger.ariesframework.anoncreds.storage.CredentialDefinitionRecord
 import org.hyperledger.ariesframework.anoncreds.storage.RevocationRegistryRecord
 import org.hyperledger.ariesframework.proofs.models.RevocationRegistryDelta
@@ -48,12 +49,19 @@ class LedgerService(val agent: Agent) {
     private val logger = LoggerFactory.getLogger(LedgerService::class.java)
     @Volatile private var pool: Pool? = null
     private val reopening = Mutex()
+    private var overHttps: LedgerOverHttps? = null
     private val answers = LedgerAnswers()
     private val ledger = Ledger()
     private val issuer = Issuer()
     private val jsonIgnoreUnknown = Json { ignoreUnknownKeys = true }
 
     suspend fun initialize() {
+        // 12id fork change (F18): the ports are closed to phones here, so there is no pool to open.
+        agent.agentConfig.ledgerReadUrl?.let {
+            logger.info("Reading the ledger over HTTPS")
+            overHttps = LedgerOverHttps(AgentHttpClient.client, it)
+            return
+        }
         logger.info("Initializing Pool")
         if (pool != null) {
             logger.warn("Pool already initialized.")
@@ -122,7 +130,7 @@ class LedgerService(val agent: Agent) {
 
     private suspend fun readSchema(schemaId: String): Pair<String, Int> {
         logger.debug("Get Schema with id: $schemaId")
-        val res = submitReadRequest { ledger.buildGetSchemaRequest(null, schemaId) }
+        val res = submitReadRequest(LedgerQuestion(listOf("schema", schemaId)) { ledger.buildGetSchemaRequest(null, schemaId) })
         val response = jsonIgnoreUnknown.decodeFromString<SchemaResponse>(res)
         val seqNo = response.result.seqNo
             ?: throw Exception("Invalid schema response: $res")
@@ -184,7 +192,7 @@ class LedgerService(val agent: Agent) {
 
     private suspend fun readCredentialDefinition(id: String): String {
         logger.debug("Get CredentialDefinition with id: $id")
-        val response = submitReadRequest { ledger.buildGetCredDefRequest(null, id) }
+        val response = submitReadRequest(LedgerQuestion(listOf("cred_def", id)) { ledger.buildGetCredDefRequest(null, id) })
         val json = Json.decodeFromString<JsonObject>(response)
         val result = json.get("result") as JsonObject?
         val data = result?.get("data")
@@ -273,7 +281,7 @@ class LedgerService(val agent: Agent) {
 
     private suspend fun readRevocationRegistryDefinition(id: String): String {
         logger.debug("Get RevocationRegistryDefinition with id: $id")
-        val response = submitReadRequest { ledger.buildGetRevocRegDefRequest(null, id) }
+        val response = submitReadRequest(LedgerQuestion(listOf("rev_reg_def", id)) { ledger.buildGetRevocRegDefRequest(null, id) })
         val json = Json.decodeFromString<JsonObject>(response)
         val result = json["result"] as JsonObject?
             ?: throw Exception("Invalid rev reg def response")
@@ -303,7 +311,10 @@ class LedgerService(val agent: Agent) {
 
     private suspend fun readRevocationRegistryDelta(id: String, to: Int, from: Int): Pair<String, Int> {
         logger.debug("Get RevocationRegistryDelta with id: $id")
-        val res = submitReadRequest { ledger.buildGetRevocRegDeltaRequest(null, id, from.toLong(), to.toLong()) }
+        val question = LedgerQuestion(listOf("rev_reg_delta", id), mapOf("from" to from.toLong(), "to" to to.toLong())) {
+            ledger.buildGetRevocRegDeltaRequest(null, id, from.toLong(), to.toLong())
+        }
+        val res = submitReadRequest(question)
         val response = jsonIgnoreUnknown.decodeFromString<RevRegDeltaResponse>(res)
         val value = response.result.data.value
         val revocationRegistryDelta = RevocationRegistryDelta(
@@ -319,7 +330,10 @@ class LedgerService(val agent: Agent) {
 
     suspend fun getRevocationRegistry(id: String, timestamp: Int): Pair<String, Int> {
         logger.debug("Get RevocationRegistry with id: $id, timestamp: $timestamp")
-        val response = submitReadRequest { ledger.buildGetRevocRegRequest(null, id, timestamp.toLong()) }
+        val question = LedgerQuestion(listOf("rev_reg", id), mapOf("timestamp" to timestamp.toLong())) {
+            ledger.buildGetRevocRegRequest(null, id, timestamp.toLong())
+        }
+        val response = submitReadRequest(question)
         val json = Json.decodeFromString<JsonObject>(response)
         val result = json.get("result") as JsonObject?
         val data = result?.get("data") as JsonObject?
@@ -387,12 +401,10 @@ class LedgerService(val agent: Agent) {
         validateResponse(response)
     }
 
-    /** [build] makes the request: the library takes a request out when it is submitted, so a second try needs a new one. */
-    suspend fun submitReadRequest(build: () -> Request): String {
-        val current = pool ?: throw Exception("Pool is not initialized")
-
+    private suspend fun submitReadRequest(question: LedgerQuestion): String {
         val started = System.nanoTime()
-        val response = reachingLedger(current, ::reopen) { it.submitRequest(build()) }
+        val response = overHttps?.read(question)
+            ?: reachingLedger(pool ?: throw Exception("Pool is not initialized"), ::reopen) { it.submitRequest(question.request()) }
         logger.debug("Ledger read answered after ${(System.nanoTime() - started) / 1_000_000} ms")
         validateResponse(response)
         return response

@@ -15,6 +15,8 @@ internal data class SdkState(
     val mediatorInvitationUrl: String? = null,
     /** sha256 of the cached genesis file in use. */
     val genesisSha256: String? = null,
+    /** Where the ledger is read over HTTPS; null: its own ports. */
+    val ledgerReadUrl: String? = null,
 )
 
 /** Reads and atomically replaces the SDK state file. */

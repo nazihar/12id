@@ -26,6 +26,8 @@
 # Restore: infra/runbooks/backup-restore.md
 set -euo pipefail
 
+# Unset: this host's own environment, which init.sh writes to /etc/default/12id; staging only without that file.
+ENV="${ENV:-$(sed -n 's/^ENV=//p' /etc/default/12id 2> /dev/null || true)}"
 ENV="${ENV:-staging}"
 ROOT="${ROOT:-/opt/12id}"
 BACKUP_DIR="${BACKUP_DIR:-$ROOT/backups}"

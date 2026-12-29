@@ -172,9 +172,12 @@ final class WalletCore: @unchecked Sendable {
 
         let genesisDirectory = store.directory.appendingPathComponent("genesis")
         let genesis = try await GenesisCache(directory: genesisDirectory, client: platform, trustedKeys: config.genesisPublicKeys)
-            .resolve(knownSha256: stored.genesisSha256)
-        if genesis.sha256 != stored.genesisSha256 {
-            try store.update { $0.genesisSha256 = genesis.sha256 }
+            .resolve(knownSha256: stored.genesisSha256, knownReadUrl: stored.ledgerReadUrl)
+        if genesis.sha256 != stored.genesisSha256 || genesis.readUrl != stored.ledgerReadUrl {
+            try store.update {
+                $0.genesisSha256 = genesis.sha256
+                $0.ledgerReadUrl = genesis.readUrl
+            }
         }
 
         var invitation: String
@@ -184,7 +187,7 @@ final class WalletCore: @unchecked Sendable {
         }
         var retried = false
         while true {
-            let agent = makeAgent(agentConfig(walletKey, genesis.file.path, invitation, label))
+            let agent = makeAgent(agentConfig(walletKey, genesis, invitation, label))
             let session = Session(agent: agent, label: label, platform: platform, idlePollInterval: config.idlePollInterval) { [weak self] in
                 self?.emit($0)
             }
@@ -218,11 +221,11 @@ final class WalletCore: @unchecked Sendable {
         return url
     }
 
-    private func agentConfig(_ walletKey: String, _ genesisPath: String, _ invitation: String, _ label: String) -> AgentConfig {
+    private func agentConfig(_ walletKey: String, _ genesis: ResolvedGenesis, _ invitation: String, _ label: String) -> AgentConfig {
         return AgentConfig(
             walletId: "onetwoid",
             walletKey: walletKey,
-            genesisPath: genesisPath,
+            genesisPath: genesis.file.path,
             mediatorConnectionsInvite: invitation,
             // The only strategy that delivers both live and queued messages.
             mediatorPickupStrategy: .PickUpV1,
@@ -234,7 +237,8 @@ final class WalletCore: @unchecked Sendable {
             autoAcceptProof: .never,
             useLegacyDidSovPrefix: true,
             preferredHandshakeProtocol: .Connections,
-            storageDirectory: store.directory)
+            storageDirectory: store.directory,
+            ledgerReadUrl: genesis.readUrl)
     }
 
     // MARK: Connections and credentials

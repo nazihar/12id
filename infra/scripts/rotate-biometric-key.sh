@@ -16,6 +16,8 @@
 # Take a backup first (backup-postgres.sh); the old key stays in that backup's sops file history.
 set -euo pipefail
 
+# Unset: this host's own environment, which init.sh writes to /etc/default/12id; staging only without that file.
+ENV="${ENV:-$(sed -n 's/^ENV=//p' /etc/default/12id 2> /dev/null || true)}"
 ENV="${ENV:-staging}"
 ROOT="${ROOT:-/opt/12id}"
 SCRIPTS="$ROOT/infra/scripts"

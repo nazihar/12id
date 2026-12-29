@@ -27,7 +27,16 @@ internal data class LedgerConfig(
     val indyNamespace: String,
     val genesis: GenesisInfo,
     val vdrProxyUrl: String? = null,
-)
+    /** How phones read the ledger here: `https` through [vdrProxyUrl]; anything else, its own ports. */
+    val reads: String? = null,
+) {
+    /** The address to read the ledger from, or null for the ledger's own ports. */
+    fun readUrl(): String? {
+        if (reads != "https") return null
+        return vdrProxyUrl?.takeIf { it.startsWith("https://") }
+            ?: throw OneTwoIdException.LedgerUnavailable("the platform names no https address to read the ledger from")
+    }
+}
 
 @Serializable
 internal data class GenesisInfo(
