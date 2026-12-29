@@ -139,6 +139,11 @@ printf '# 12iD: deploy.sh writes root-only secret files (infra/scripts/host-setu
 chmod 0440 /etc/sudoers.d/12id
 visudo -cqf /etc/sudoers.d/12id || die "/etc/sudoers.d/12id is not valid"
 [ -d /opt/12id ] || install -d -o "$DEPLOY_USER" -g "$DEPLOY_USER" /opt/12id
+# The bundle was unpacked before this user existed: it becomes theirs. An installation that runs is left alone.
+if [ ! -e /opt/12id/secrets/age.key ] && [ ! -e /opt/12id/init.state ]; then
+  chown "$DEPLOY_USER:$DEPLOY_USER" /opt/12id
+  [ ! -d /opt/12id/infra ] || chown -R "$DEPLOY_USER:$DEPLOY_USER" /opt/12id/infra
+fi
 owner="$(stat -c %U /opt/12id)"
 [ "$owner" = "$DEPLOY_USER" ] || say "note: /opt/12id belongs to $owner, not to $DEPLOY_USER"
 say "  ok    in the docker group, sudo without a password, /opt/12id"
@@ -180,4 +185,4 @@ fi
 
 say ""
 [ ${#SKIPPED[@]} -eq 0 ] || say "Skipped: ${#SKIPPED[@]} (above)."
-say "Ready. Next, as $DEPLOY_USER (sudo -iu $DEPLOY_USER): unpack the bundle in /opt/12id, infra/self-host.md section 4."
+say "Ready. Next, as $DEPLOY_USER (sudo -iu $DEPLOY_USER), in /opt/12id: the images, infra/self-host.md section 4."

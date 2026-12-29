@@ -6,9 +6,9 @@ name: ci-infra
 on:
   push:
     branches: [master]
-    paths: ['infra/compose/**', 'infra/scripts/**', 'infra/ci/**', 'infra/env/**', '.github/workflows/ci-infra.yml']
+    paths: ['infra/compose/**', 'infra/build/caddy/**', 'infra/runbooks/**', 'infra/self-host.md', 'infra/scripts/**', 'infra/ci/**', 'infra/env/**', '.github/workflows/ci-infra.yml']
   pull_request:
-    paths: ['infra/compose/**', 'infra/scripts/**', 'infra/ci/**', 'infra/env/**', '.github/workflows/ci-infra.yml']
+    paths: ['infra/compose/**', 'infra/build/caddy/**', 'infra/runbooks/**', 'infra/self-host.md', 'infra/scripts/**', 'infra/ci/**', 'infra/env/**', '.github/workflows/ci-infra.yml']
   workflow_dispatch:
 
 permissions:
@@ -31,6 +31,15 @@ jobs:
           for f in infra/scripts/*.sh infra/ci/*.sh; do bash -n "$f"; done
           # shellcheck is on the runner image; errors only (style findings do not block).
           shellcheck -S error infra/scripts/*.sh infra/ci/*.sh
+      - name: The edge lets in who it should (console and API, ledger reads, load balancer)
+        run: |
+          docker build -q -t edge-under-test infra/build/caddy
+          bash infra/ci/edge-access.sh edge-under-test
+      - name: The client's documents do not name our own servers
+        run: |
+          # The same exclusions as the bundle's in release-images.yml.
+          if grep -rnE 'naziharitsolution|123\.176\.' infra/self-host.md infra/env/template.env infra/scripts infra/runbooks \
+            --exclude=reference-demo.md --exclude=staging-from-github.md --exclude=customer-access.md --exclude=production-bringup.md; then exit 1; fi
       - name: Every stack renders
         env:
           RUN_SECRETS: /opt/12id/run-secrets

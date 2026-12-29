@@ -13,8 +13,8 @@
 #
 # build   runs where the release's images can be pulled (a GHCR read login: skopeo uses AUTH_FILE, default
 #         ~/.docker/config.json, which needs plain `auths`, not a credential helper). Every image of
-#         release.env, ours and the third-party ones, all platforms; the registry and skopeo images (docker
-#         save, for `load`); static linux-amd64 sops, age and minisign; the bundle, release.env and the Maven
+#         release.env, ours and the third-party ones, all platforms; the registry and skopeo images for the
+#         customer's x86-64 host (for `load`), also when it is built on an Apple Silicon Mac; static linux-amd64 sops, age and minisign; the bundle, release.env and the Maven
 #         part. SHA256SUMS over everything, signed with 12iD's release minisign key (--sign-key, the owner's,
 #         kept offline; it asks for its password).
 # verify  the signature with 12iD's release public key, received separately from the kit, then every sum.
@@ -90,6 +90,15 @@ skopeo() { # skopeo in its container, host network, with the registry login when
   docker run --rm --network host "${auth[@]}" "$SKOPEO_IMAGE" "$@"
 }
 
+# tool_archive <image> <name in the kit> <file>: the linux/amd64 image as an archive `docker load` reads. Not `docker
+# save`: that would give the image of the machine the kit is built on.
+tool_archive() {
+  local source="${1%@*}" dir="${3%/*}"
+  [[ "${source##*/}" != *:* ]] || source="${source%:*}"   # skopeo takes a tag or a digest, not both
+  docker run --rm --network host --user "$(id -u):$(id -g)" -v "$dir:/out" "$SKOPEO_IMAGE" \
+    copy -q --retry-times 3 --override-os linux --override-arch amd64 "docker://$source@${1#*@}" "docker-archive:/out/${3##*/}:$2"
+}
+
 # A registry on 127.0.0.1:<port> serving <dir>, as the caller's user (the files stay the caller's).
 start_registry() { # name port dir [ro]
   docker rm -f "$1" > /dev/null 2>&1 || true
@@ -146,10 +155,8 @@ cmd_build() {
   docker rm -f 12id-kit-build > /dev/null; trap - EXIT
 
   say "tool images and binaries"
-  docker tag "$REGISTRY_IMAGE" "$KIT_REGISTRY_IMAGE"
-  docker tag "$SKOPEO_IMAGE" "$KIT_SKOPEO_IMAGE"
-  docker save -o "$out/tools/registry.tar" "$KIT_REGISTRY_IMAGE"
-  docker save -o "$out/tools/skopeo.tar" "$KIT_SKOPEO_IMAGE"
+  tool_archive "$REGISTRY_IMAGE" "$KIT_REGISTRY_IMAGE" "$out/tools/registry.tar"
+  tool_archive "$SKOPEO_IMAGE" "$KIT_SKOPEO_IMAGE" "$out/tools/skopeo.tar"
   local tmp; tmp="$(mktemp -d)"
   fetch() { curl -fsSL -o "$tmp/$1" "$2"; [ "$(sha256sum < "$tmp/$1" | cut -c1-64)" = "$3" ] || die "$2: checksum differs from the pin"; }
   fetch sops "$SOPS_URL" "$SOPS_SHA256" && install -m 0755 "$tmp/sops" "$out/bin/sops"

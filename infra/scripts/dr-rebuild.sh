@@ -6,7 +6,8 @@
 #
 # Before it, on the new host: host-setup.sh; the bundle of the release that ran, unpacked in /opt/12id; its images
 # reachable (docker login, or offline-kit.sh load); your own certificate back in /opt/12id/tls, if you use one. Run it as
-# the deploy user, like init.sh. The lost host must stay off: two hosts with the same validators break the ledger.
+# the deploy user, like init.sh. The lost host must stay off: two hosts with the same
+# validators would write two different ledgers.
 #
 #   OFFLINE_KEY   the private half of the offline age key, on removable media
 #   BACKUP        one backup directory (default: the newest under $BACKUPS/daily)

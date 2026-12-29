@@ -27,6 +27,8 @@ Phase 2 adds the agent stack's own Postgres (`agent-postgres`), dumped to `agent
 | `biometric` (Phase 6) | tenants' biometric vendor config and reference images, both AES-GCM with per-tenant keys wrapped by `BIOMETRIC_MASTER_KEY`; sessions, scores, decisions | Tenants re-enter their provider; pending face checks fail and their exchanges are re-offered. Scores stay in platform-api's biometric log |
 | `agent-globals.sql.age` | Postgres roles on agent-postgres (Phase 7) | Re-created by `infra/scripts/pg-roles.sh agent` |
 
+**The settings** (`settings.tar.gz.age`, since platform 0.16): the environment file, `infra/env/<env>/` with the secrets files (encrypted a second time here), `.sops.yaml`, `release.env` and `init.sh`'s progress file. With the offline key, one backup is enough to rebuild the host (`dr-rebuild.sh`). Your own TLS certificate and key (`/opt/12id/tls`) are not in it.
+
 **Revocation tails files** (`tails.tar.age`, implement/32): the tails files of every revocation registry, from `/opt/12id/tails` (without `.incoming`), and `.base-url`, the public URL the registries name. They are public data, but **without them nothing more can be issued or revoked on their registries**, and phones that have not downloaded one cannot prove with its credentials. The registries' private keys are in `agent_root`, so restore both from the same backup. Restore: `age -d … tails.tar.age | tar -x -C /opt/12id/tails`, then `chown -R 1000:1000 /opt/12id/tails` (agent-service's user). The archive is not compressed (tails files are random): about 2.4 MiB per 10,000-slot registry, copied whole every night. Backups made before platform 0.12 have no `tails.tar.age`.
 
 Restore of `agent_root` needs `AGENT_ASKAR_STORE_KEY` from `secrets/agent.sops.env`. Reading anything encrypted in `biometric` needs `BIOMETRIC_MASTER_KEY` from `secrets/biometric.sops.env`, which is not in the dump: a restored dump alone exposes no face image. Reference images live only about 30 minutes (until the decision or the check's expiry), so most dumps hold none.
@@ -41,16 +43,13 @@ Each dump is `pg_dump --format=custom`, piped straight into `age` with the VM's 
 
 ## Install / check the timer
 ```sh
-echo ENV=staging | sudo tee /etc/default/12id         # production: ENV=production
-sudo cp /opt/12id/infra/systemd/12id-backup.{service,timer} /etc/systemd/system/
-sudo systemctl daemon-reload
-sudo systemctl enable --now 12id-backup.timer
+infra/scripts/init.sh timers                          # installs and starts it
 systemctl list-timers 12id-backup.timer
 sudo systemctl start 12id-backup.service && journalctl -u 12id-backup.service -n 20 --no-pager
 ```
 
 ## Restore drill (scratch Postgres, no impact on the running stack)
-Run on the VM as `ubuntu`. This is the drill required by the Phase 1 plan (W9).
+Run on the host as the deploy user. This is the drill required by the Phase 1 plan (W9).
 
 1. **Pick a backup and verify its checksums:**
    ```sh
@@ -79,7 +78,7 @@ Run on the VM as `ubuntu`. This is the drill required by the Phase 1 plan (W9).
 5. **Prove the restored endorser store opens with the real key.**
    - Since Phase 7 the store comes from the agent dump (`agent-endorser.dump.age`). Backups taken before the move hold it as `endorser.dump.age`.
    - Restore it into the same scratch Postgres, and give the scratch database a name on the endorser network.
-   - Run the endorser bootstrap against it **as a role named `endorser_service`**. It must report `result: existing` with the known DID `did:indy:twelveid:staging:9WnSruRkr6b3V7XX9zPjka`.
+   - Run the endorser bootstrap against it **as a role named `endorser_service`**. It must report `result: existing` with the `ENDORSER_DID` of the environment file.
    - Why that role name: Askar keeps its tables in a schema named after its user and finds them through `search_path` (`"$user"`). Since Phase 7 the schema is `endorser_service`, so a restore opened as `postgres` looks empty. The same applies to `agent_root` (schema `agent_service`) and the mediator's store (schema `mediator`). The scratch role may be a superuser; it only has to carry the name.
    ```sh
    docker exec restore-pg psql -U postgres -c "CREATE ROLE endorser_service LOGIN SUPERUSER PASSWORD 'drill'"
@@ -113,9 +112,9 @@ Last run: 2026-09-15, backup `20260915T023447Z`, passed.
    ```
 2. A throwaway console on the restored copy, on `127.0.0.1:3690`, with the real `BETTER_AUTH_SECRET` from
    sops written to an env file in `/dev/shm` (deleted right after `docker run`), `DATABASE_URL` pointing at
-   `console-restore-pg`, `BETTER_AUTH_URL=https://12id.naziharitsolution.com`, and dummy
+   `console-restore-pg`, `BETTER_AUTH_URL=https://<CONSOLE_HOST>`, and dummy
    `PLATFORM_API_URL`/`CONSOLE_TOKEN`/`SMTP_URL` (no route to platform-api, no mail).
-3. Sign in with a known account through `curl` on the VM (`Origin: https://12id.naziharitsolution.com`):
+3. Sign in with a known account through `curl` on the VM (`Origin: https://<CONSOLE_HOST>`):
    `POST /api/auth/sign-in/email` → 200 `twoFactorRedirect`; `POST /api/auth/two-factor/verify-totp` with a
    wrong code → 401, with a current code → 200. Confirm the session row appeared in the **restored**
    database (`select … from session where created_at > now() - interval '15 minutes'`). Send the code on
@@ -144,7 +143,7 @@ sudo useradd --system --create-home backup
 sudo -u backup ssh-keygen -t ed25519 -N '' -f /home/backup/.ssh/12id-backup-pull -C 12id-backup-pull
 sudo install -m 0755 infra/scripts/backup-pull.sh /usr/local/bin/12id-backup-pull.sh
 sudo tee /etc/12id-backup-pull.env <<'EOF'
-SOURCE=ubuntu@<vm address>
+SOURCE=<deploy user>@<host address>
 DEST=/srv/12id-backups
 SSH_KEY=/home/backup/.ssh/12id-backup-pull
 EOF
@@ -152,7 +151,7 @@ sudo install -d -o backup -g backup -m 0700 /srv/12id-backups
 sudo cp infra/systemd/backup-machine/12id-backup-pull.{service,timer} /etc/systemd/system/
 sudo systemctl daemon-reload && sudo systemctl enable --now 12id-backup-pull.timer
 ```
-**On the VM**, one line in `~ubuntu/.ssh/authorized_keys` with that public key (`rrsync` comes with `rsync`):
+**On the VM**, one line in the deploy user's `~/.ssh/authorized_keys` with that public key (`rrsync` comes with `rsync`):
 ```
 command="/usr/bin/rrsync -ro /opt/12id/backups",restrict ssh-ed25519 AAAA... 12id-backup-pull
 ```

@@ -1,67 +1,31 @@
-# Console (Phase 4) — deploy and operate
+# Console: deploy and operate
 
-> **Phase 9 W2 (2026-09-29): commands below are from the original rollout.** Today every stack deploys with
-> `infra/scripts/deploy.sh <stack>` (`ENV=staging` by default): no `EXTRA_SECRETS` (each compose file mounts
-> the secrets it needs, from any stack's file) and no `--build` (images come from `infra/compose/release.env`;
-> nothing is built on a VM). Secrets live in `infra/env/<env>/secrets/*.sops.env` and reach containers as
-> files under `/run/secrets`; change one with `infra/scripts/set-secret.sh`, then redeploy the stack.
-> The compose files are in `infra/compose/`, the staging-only parts in `infra/env/staging/`.
-> See [production-bringup.md](production-bringup.md).
+The console (`console/`, TanStack Start + Better Auth) is the operator console and the organisations' portal, at
+`https://<CONSOLE_HOST>`, from `INTERNAL_NETWORKS` only when that is set. Its server calls platform-api's **console scope**
+(`x-console-token` + actor/role/tenant headers) over the `12id-agent` network; the browser only ever holds a session cookie.
 
-The console (`12id/console/`, TanStack Start + Better Auth) is the operator console and, from
-stage 4b, the tenant portal, at `https://12id.naziharitsolution.com`. Its server calls platform-api's
-**console scope** (`x-console-token` + actor/role/tenant headers) over the `12id-agent` network;
-the browser only ever holds a Better Auth session cookie. Plan: `implement/11-phase-4.md`.
+`infra/scripts/deploy.sh console` deploys it. `init.sh` made its secrets, in `infra/env/<env>/secrets/`; change one with
+`infra/scripts/set-secret.sh`, then deploy again:
 
-## Prerequisites on the VM (once)
+| File | Key | Notes |
+|---|---|---|
+| `console.sops.env` | `BETTER_AUTH_SECRET` | signs sessions and encrypts TOTP secrets; rotate it only as in [key-rotation.md](key-rotation.md#console-auth-secret) (everyone signs in again, 2FA enrollments are kept) |
+| `console.sops.env`, `platform.sops.env` | `CONSOLE_TOKEN` | the same value in both |
+| `console.sops.env` | `SMTP_URL` | `smtps://user:password@host:465` or `smtp://…:587`; URL-encode `@`, `/`, `:` in the user and the password. Required: the console refuses to start without it |
 
-1. **Secrets.** Generate tokens with `openssl rand -base64 33 | tr -d '/+='` (40 chars).
+The sender is `MAIL_FROM` in the environment file: an address your mail server lets you send from.
 
-   | File | Key | Notes |
-   |---|---|---|
-   | `console.sops.env` | `BETTER_AUTH_SECRET` | signs sessions and encrypts TOTP secrets; rotate it only as in [key-rotation.md](key-rotation.md#console-auth-secret) (everyone signs in again, 2FA enrollments are kept) |
-   | `console.sops.env` | `CONSOLE_TOKEN` | **same value** as `platform.sops.env: CONSOLE_TOKEN` |
-   | `console.sops.env` | `SMTP_URL` | `smtps://user:password@host:465` or `smtp://…:587`; URL-encode `@`, `/`, `:` in the password. Required: the console refuses to start in production without it |
-   | `console.sops.env` | `MAIL_FROM` | optional; default `12id Console <no-reply@12id.naziharitsolution.com>`. Set it if the provider only sends from verified addresses |
-   | `platform.sops.env` | `CONSOLE_TOKEN` | enables the console scope on platform-api; unset = scope disabled |
-
-   Create or edit with `SOPS_AGE_KEY_FILE=/opt/12id/secrets/age.key sops infra/staging/secrets/<file>`
-   (a new file needs `--filename-override infra/staging/secrets/console.sops.env` when created from
-   a temp path, so `.sops.yaml`'s rule applies).
-
-2. **DNS.** `12id.naziharitsolution.com A 123.176.58.72` (the wildcard does not cover the apex).
-
-## Deploy order
-
-**Since Phase 7 (H2/H3, `postgres-roles.md`)** the console connects as its own role (`CONSOLE_DB_PASSWORD` in
-`console.sops.env`) and needs no `EXTRA_SECRETS`; the platform stack needs only `EXTRA_SECRETS=biometric`.
-The commands below are the original Phase 4 rollout.
-
-```bash
-cd /opt/12id
-# 1. platform-api with the console scope (image tag phase4; provision applies migration 0001_console_audit).
-EXTRA_SECRETS="agent mediator" infra/scripts/deploy.sh platform up -d --build
-# 2. console: builds 12id/console:phase4 (npm ci in the image; slow on the 1 MB/s downlink), migrates, starts.
-EXTRA_SECRETS="agent" infra/scripts/deploy.sh console up -d --build
-# 3. edge: new apex site + the X-Console-Token block on api. RECREATE, never reload, after syncing the Caddyfile.
-infra/scripts/deploy.sh edge up -d --force-recreate caddy
-# 4. monitoring picks up the new blackbox target after a Prometheus restart.
-EXTRA_SECRETS=mediator infra/scripts/deploy.sh monitoring up -d --force-recreate prometheus
-```
-
-**Syncing the tree to the VM: never let it touch `infra/staging/secrets/`.** The committed `*.sops.env`
-files can be older than the VM's (`CONSOLE_TOKEN` was added to `platform.sops.env` on the VM); a
-tarball extracted over `/opt/12id` replaced it and the next platform deploy failed at interpolation
-(4-init trap 45). Exclude that directory, or commit the VM's file first. Until `platform.sops.env` on
-the VM has `CONSOLE_TOKEN` again, the platform stack deploys with `EXTRA_SECRETS="agent mediator console"`.
-
-Checks from outside: `https://12id.naziharitsolution.com/api/health` 200; `/` redirects to `/login`;
-`https://api.12id…/v1/ledger` with header `X-Console-Token: x` → 404; `:3600` closed.
+Checks: `https://<CONSOLE_HOST>/api/health` answers 200 and `/` leads to `/login` from inside, both 404 from outside
+`INTERNAL_NETWORKS`; `https://<API_HOST>/v1/ledger` with the header `X-Console-Token: x` answers 404; port 3600 is closed.
 
 ## First operator
 
 ```bash
-cd /opt/12id
+infra/scripts/init.sh operator --email you@example.com --name 'Your Name'
+```
+
+It prints a temporary password once. By hand:
+```bash
 infra/scripts/deploy.sh console run --rm console-tools \
   npx auth create-admin --config src/server/auth.server.ts \
   --email you@example.com --password "Tmp-$(openssl rand -hex 12)-Q7!" --name 'Your Name' --role operator --yes
