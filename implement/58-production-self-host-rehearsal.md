@@ -115,7 +115,9 @@ staging deploy each need Nazihar's word.
 
 ### S3: the real install
 - **Reinstall the VM**, keeping the IP address, and install the S2 release with the improved guide.
-- **Who:** best is someone who has never installed 12iD, while we only watch and write down where they stop.
+- **Who:** Claude, by the guide alone, one step at a time (Nazihar, 2026-12-30). Before each step it says in plain words
+  what the step does and why, and waits for Nazihar's yes, so that they learn what the guide does. Every place where the
+  guide is unclear is written down. Someone new to 12iD would find more; that is left to the first client.
 - **Without internet, with three exceptions** in the firewall: mail, as in S1, and two because it also serves the demo,
   Let's Encrypt for the certificates and AWS for the face check. A closed-off bank brings its own certificate and uses Prism.
 - **Console:** reachable only from the office Wi-Fi's public address, in `INTERNAL_NETWORKS` (Nazihar, 2026-12-30: so that
@@ -160,7 +162,7 @@ it closed; the guide does not change.
 - **Back:** put the office address in again; one setting and a restart of the edge.
 
 ## Done when
-- Someone completes S3 with the guide alone, without a question we had to answer from memory.
+- S3 is completed with the guide alone, without a step that had to come from memory.
 - `init.sh verify` passes, also after a reboot. No secret is visible in `docker inspect`.
 - From outside, the console, the internal API and the ledger ports do not answer; from inside they do (checked before S6).
 - `smoke/reference-credo.ts` passes against `demo.12id.com`, run from inside (its test wallet uses the ledger ports), and the Demo app passes sign-in, a transfer with a face
@@ -207,8 +209,7 @@ Many clients use Microsoft 365, so the guide must say this and recommend a mail 
 | S4 | The AWS key; a yes for the new Demo app; their phone |
 
 ## Open
-1. **Who does S3?** Recommended: someone new to 12iD.
-2. **The mail sender for S3** (above).
+1. **The mail sender for S3** (above).
 4. **Docker or Podman?** Our scripts need Docker, and its maker supports RHEL 9. Red Hat ships Podman instead, and a bank
    may allow only that. Worth asking the banks now: Podman would be separate work and is not in this plan.
 5. **Do the banks' servers have internet?** Not known. The plan covers the case without; with internet the pull token
