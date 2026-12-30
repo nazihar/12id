@@ -125,7 +125,7 @@ staging deploy each need Nazihar's word.
   until the new one is set over SSH. The address stays out of the repository.
 - **Addresses:** `api`, `console`, `agent`, `mediator`, `genesis`, `vdr` and `demo` under `12id.com`. `api` to `vdr` are
   already in `infra/env/production.env`. None of the seven exists in DNS today, so nothing has to move.
-- **Ledger:** network and namespace `twelveid`, as decided in 18.
+- **Ledger:** network and namespace `onetwoid`, as the product is called (Nazihar, 2026-12-30). Staging keeps `twelveid:staging`.
 - **Keys:** the offline age key, the backup genesis signing key and the custody key are made offline by Nazihar. One
   person may hold all of them here; the guide still advises clients to use three.
 - **Afterwards:** `infra/env/production.env` and `infra/env/production/` (secrets encrypted) are committed.
