@@ -30,6 +30,7 @@ address, a closed console, phones without the ledger ports, real mail, an upgrad
 | **S3** | Wipe the VM, real install under `12id.com` | Our production |
 | **S4** | Move the demo to it | Demo app and demo pages on production |
 | **S5** | Upgrade once and restore once, by the guide | Proof that a client can do both |
+| **S6** | Open our own console to the internet | The console can be shown anywhere |
 
 S1 comes before S3 because three things are permanent once a wallet has used them: the agent and mediator addresses, the
 genesis address with its signing key, and the ledger itself. The validators' addresses are written into the ledger too, so
@@ -148,10 +149,20 @@ passed the checks below.
 - **Restore** last night's backup on a throwaway machine with the offline key only, the ledger included.
 - From then on every release goes to production after staging. That second install rehearses each client's upgrade.
 
+### S6: open the console, for demonstrations
+After S5 our own console becomes public (Nazihar, 2026-12-30), so that it can be shown anywhere. A client's install keeps
+it closed; the guide does not change.
+- **How:** `INTERNAL_NETWORKS` empty, then `outside-check.sh --console-open`. No new code. It opens the backend part of
+  the API as well, which then relies on its API keys, as on staging today.
+- **What protects it then:** no sign-up, a password and a second factor, a lock after wrong tries.
+- **Before opening:** S5 has passed with the console closed; only accounts that are needed exist, each with its second
+  factor set; demonstrations use an account of the demo bank, never an operator's.
+- **Back:** put the office address in again; one setting and a restart of the edge.
+
 ## Done when
 - Someone completes S3 with the guide alone, without a question we had to answer from memory.
 - `init.sh verify` passes, also after a reboot. No secret is visible in `docker inspect`.
-- From outside, the console, the internal API and the ledger ports do not answer; from inside they do.
+- From outside, the console, the internal API and the ledger ports do not answer; from inside they do (checked before S6).
 - `smoke/reference-credo.ts` passes against `demo.12id.com`, run from inside (its test wallet uses the ledger ports), and the Demo app passes sign-in, a transfer with a face
   check and the website sign-in on a phone.
 - An invitation and a test alert arrive by mail.
