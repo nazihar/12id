@@ -6,6 +6,7 @@ ships in the release bundle next to the scripts it names. Paths are relative to 
 What you receive from 12iD:
 - **the release bundle** `12id-bundle-X.Y.Z.tar.gz`: the compose files, the scripts, the runbooks and this guide;
 - **`release-X.Y.Z.env`**: which images the release runs, each pinned by digest;
+- **`12id-X.Y.Z.sha256`**: the checksums of those two files;
 - **the images**, either through a **pull token** for 12iD's registry, or as a signed **offline kit** for a
   host without internet;
 - **12iD's release public key**, separately from the kit, to check the kit.
@@ -24,15 +25,17 @@ sections below.
 - **an offline age key**, made on a computer that stays offline: `age-keygen -o offline.key` (age 1.3 or newer:
   add `-pq=false`). Only its public half, `age1…`, goes to the server [6].
 
-**1. Prepare the server.** Copy the bundle and `release-X.Y.Z.env` to it, sign in with a user that has sudo, then:
+**1. Prepare the server.** It has all its updates and uses its whole disk, its clock is right, and you sign in with an SSH
+key [3]. Copy the bundle, `release-X.Y.Z.env` and `12id-X.Y.Z.sha256` to it, sign in with a user that has sudo, then:
 ```sh
+sha256sum -c 12id-X.Y.Z.sha256                         # and compare the file with the checksums 12iD told you
 sudo mkdir -p /opt/12id && sudo tar xzf 12id-bundle-X.Y.Z.tar.gz -C /opt/12id
 sudo cp release-X.Y.Z.env /opt/12id/infra/compose/release.env
-sudo bash /opt/12id/infra/scripts/host-setup.sh        # with the offline kit: --kit /path/to/kit
+sudo bash /opt/12id/infra/scripts/host-setup.sh --ssh-keys-only   # with the offline kit also: --kit /path/to/kit
 sudo -iu 12id                                          # the user it made; the rest runs as this user
 cd /opt/12id
 ```
-**2. Get the images** [4]: `docker login ghcr.io -u <account>` with the pull token, or
+**2. Get the images** (21, about 10 GB on disk) [4]: `docker login ghcr.io -u <account>` with the pull token, or
 `infra/scripts/offline-kit.sh load /path/to/kit`.
 
 **3. Your own certificate**, if you use one: `fullchain.pem` and `privkey.pem` into `/opt/12id/tls` [5].
@@ -53,7 +56,11 @@ reach what they need and that the console, the ledger's ports and the rest are c
 ```sh
 infra/scripts/init.sh operator --email you@example.com --name 'Your Name'
 ```
-**8. Before real users:** a second machine that fetches the backups, and one restore from them [11].
+**8. Before real users:** a second machine that fetches the backups, and one restore from them [11]; the offline keys and
+the custody files in two places, none of them this server [6].
+
+**How long it takes** (measured, 4 vCPU): updating a fresh system 15 minutes, the images 5, everything else about 10, plus
+the time you need for the answers, the custody files and the first sign-in.
 
 ## 1. What runs
 
@@ -88,6 +95,10 @@ Nothing else has to be reachable from outside:
 - **`INTERNAL_NETWORKS`** names your own networks (`10.20.0.0/16 192.0.2.7/32`). Only they get the console and the part of
   the API that your backends use; everyone else gets 404, as if it did not exist. Put the backends that call the API in it.
   Empty, the console and the whole API answer everyone, protected by sign-in and API keys only.
+  `init.sh check` adds the address from which the server's own requests to `PUBLIC_IP` arrive, because monitoring needs the
+  console. **If that is a gateway**, other machines behind it reach the console's sign-in page as well: `check` says so.
+  **If an address in it changes** (an office line without a fixed address), the console answers 404 from there. Over SSH:
+  change `INTERNAL_NETWORKS` in `infra/env/<env>.env`, then `infra/scripts/deploy.sh edge up -d --force-recreate caddy`.
 - **Behind a load balancer or a web application firewall that ends TLS**, name its addresses in `EDGE_TRUSTED_PROXIES`.
   It must send HTTPS to the server and put the visitor's address into `X-Forwarded-For`. Otherwise all visitors seem to
   come from it: it would open the console to all or to nobody, and all phones would share one address's limits. One that
@@ -126,8 +137,34 @@ standards prepare the server instead, it needs:
 | sops 3.9.4, age 1.2.1, minisign 0.11 | `offline-kit.sh load` installs them, or `host-setup.sh` fetches them | the same |
 | Firewall: 443, 80 for Let's Encrypt, SSH from your management network only | `firewall-cmd --permanent --add-service=https --add-service=http`, then `--reload` | `ufw allow 443/tcp`, `ufw allow 80/tcp`, `ufw allow OpenSSH` |
 
-- **Update the system first**, and let the disk use its full size: some templates leave it at 10 GB. During `dnf upgrade` SSH
-  can refuse new connections for some minutes, so keep your session open and do not restart meanwhile.
+- **Update the system first, then restart it** for the new kernel. During `dnf upgrade` SSH can refuse new connections for some
+  minutes. Run it so that it goes on if your session drops, and do not restart before it has finished:
+  ```sh
+  sudo systemd-run --unit=system-update dnf -y upgrade       # Ubuntu: … apt-get -y dist-upgrade, after apt-get update
+  journalctl -fu system-update                               # until it says "Deactivated successfully"; then: sudo reboot
+  ```
+- **The whole disk.** Some templates leave the system at 10 GB: compare `lsblk` with `df -h /`. For a disk `sda` whose third
+  partition holds LVM with an XFS root (yours may differ; take a snapshot first):
+  ```sh
+  sudo dnf -y install cloud-utils-growpart
+  sudo growpart /dev/sda 3 && sudo pvresize /dev/sda3
+  sudo lvextend -l +100%FREE -r "$(findmnt -no SOURCE /)"    # -r also grows the file system
+  ```
+- **Clock and name.** `timedatectl` must say "System clock synchronized: yes" (chrony or your own time server): sign-in codes,
+  certificates and the ledger need the right time. `sudo hostnamectl set-hostname <name>`. On a template with cloud-init, a
+  restart can put the old name and password sign-in back; look at both once after the restart.
+- **SSH.** Strangers try passwords within a minute of the first start. `--ssh-keys-only` switches password sign-in off, once the
+  deploy user has a key. SSH stays open to every address. If you have a management network, and a second way in such as the
+  provider's console:
+  ```sh
+  sudo firewall-cmd --permanent --add-rich-rule='rule family=ipv4 source address=10.20.0.0/16 service name=ssh accept'
+  sudo firewall-cmd --permanent --remove-service=ssh        # Ubuntu: ufw allow from 10.20.0.0/16 to any port 22 proto tcp; ufw delete allow OpenSSH
+  ```
+  Then restart firewalld and Docker together (`sudo systemctl restart firewalld docker`), which restarts 12iD, or restart the
+  server. `host-setup.sh` opens SSH to every address again: do not run it afterwards.
+- **`host-setup.sh` can be run again.** It restarts Docker, and all of 12iD with it, only if a firewall rule had to change. On
+  Rocky and AlmaLinux it takes Docker's packages for CentOS; Docker has none of their own. firewalld also keeps
+  `dhcpv6-client` open, the system's default for IPv6 addresses; nothing of 12iD listens there.
 - **A deploy user** (not root) in the `docker` group, with sudo without a password: the scripts write the root-only secret
   files with it. `/opt/12id` belongs to this user. Red Hat has no such group until Docker is installed.
 - **Docker publishes past the firewall.** Ports that Docker opens skip firewalld and ufw. That is why 12iD publishes only 80
@@ -147,6 +184,11 @@ deploy user:
 ```sh
 docker login ghcr.io -u <the account name 12iD gave you>      # the token at the password prompt
 ```
+- **It expires** on the date 12iD gave you with it. What is installed keeps running, but an upgrade needs a new token: ask for
+  it in time, then `docker login` again.
+- Docker keeps it readable in `~/.docker/config.json` (this user only). It can only read these packages. To leave none on the
+  server between upgrades: `docker logout ghcr.io`.
+- The images are 21, about 10 GB on disk; fetching them took 5 minutes on our server.
 
 **Without internet: the offline kit.** Bring the kit to the host, then, before `init.sh check`:
 ```sh
@@ -197,6 +239,10 @@ environment file with another `AGENT_HOST`. Choose the agent's hostname as you w
 | A backup genesis signing key (advised) | offline | your security officer | signing at once if the host's key is lost, without an app update: give its public key to the app teams too |
 | The registry pull token | `docker login` on the host | the host | pulling a release |
 
+**Two copies of everything offline**, in two places. **Keep a key and what it opens apart**: the trustees' age keys not on the
+media that hold the seed files. Without the trustee seeds the ledger runs on, but nobody can ever add a validator or replace
+the endorser; without the offline key a lost server cannot be rebuilt.
+
 The secrets themselves (database passwords, tokens, store keys) are generated by `init.sh` into
 `infra/env/<env>/secrets/*.sops.env`, encrypted to the host key and the offline key. Change one with
 `infra/scripts/set-secret.sh`; never edit the files by hand. `infra/runbooks/key-rotation.md` has every key's
@@ -231,11 +277,13 @@ in `/opt/12id/init.state`, command output in `/opt/12id/init.log`.
    - **the custody holders' keys** (own network): each holder makes an age key on an offline machine; their
      public keys go into `/opt/12id/ceremony/recipients/default.txt`;
    - **after the ceremony:** copy each `/opt/12id/ceremony/out/custody/*.seed.age` to its holder's offline
-     media, have them check it decrypts, then delete it from the host;
-   - **the endorser:** a trustee holder pipes their seed in from offline media, never to disk:
+     media, have them check that every one opens (the script prints the commands), then delete it from the host;
+   - **the endorser:** a trustee holder pipes their seed in from their own computer. Their key never touches the server, and
+     the seed no disk (no `ssh -t`: the script wants a pipe):
      ```sh
-     age -d -i /media/offline/trustee.key /media/offline/trustee-1.seed.age | infra/scripts/init.sh endorser
+     age -d -i trustee.key trustee-1.seed.age | ssh 12id@<server> 'cd /opt/12id && infra/scripts/init.sh endorser'
      ```
+     On the server itself, with the media mounted: `… | infra/scripts/init.sh endorser`.
    Then run `init.sh all` again: it continues with the deploy, the timers and the checks.
 4. **What it did, step by step:** `keys` (host age key, `.sops.yaml`, backup recipients, the genesis signing
    key and its public key in `GENESIS_SIGNING_PUBLIC_KEY`), `secrets`, `ledger` (ceremony, validators,
@@ -243,6 +291,9 @@ in `/opt/12id/init.state`, command output in `/opt/12id/init.log`.
    `endorser` (`ENDORSER_DID`), `deploy` (every stack of the release, then `check-inspect-clean.sh`: no
    secret is visible in `docker inspect`), `timers` (nightly backup, ledger write probe every 15 minutes),
    `verify` (health, the public endpoints, a ledger write).
+   **A healthy installation** has 27 running containers with your own ledger, and 7 helpers that ended with `Exited (0)`. In
+   Prometheus every target is up and one alert fires, `Watchdog`: it always does, to show that alerting works. At the first
+   start Grafana complains about missing provisioning folders and node-exporter about `/run/udev`; both mean nothing.
 5. **What only an outsider can see:** `verify` ends with a command for `infra/scripts/outside-check.sh`. Run it on any
    computer outside your internal networks, for example on a phone's hotspot. It needs bash and curl, and changes nothing.
 6. **The settings are in every backup**, encrypted: `infra/env/<env>.env`, `infra/env/<env>/` (secrets, the ledger's public
@@ -296,7 +347,8 @@ and is for tests only.
 - **Not in it:** your own TLS certificate and key (`/opt/12id/tls`).
 - **Off site:** a machine elsewhere pulls `/opt/12id/backups` over SSH with a read-only key
   (`infra/scripts/backup-pull.sh`, `infra/runbooks/backup-restore.md` "Off-site copies") and keeps 30 daily
-  and 12 monthly copies. A compromised host cannot delete them.
+  and 12 monthly copies. A compromised host cannot delete them. **Let your monitoring watch that machine's pull**: the runbook
+  says how, and otherwise nobody notices when it stops.
 - **The server is lost:** prepare a new one as in the quick start, steps 1 to 3, with the same release. Then, instead of
   `configure`, with the backup copied to it and the offline key on removable media:
   ```sh
@@ -312,6 +364,7 @@ and is for tests only.
 1. Read the release notes.
 2. Unpack the new release beside the running one, as the deploy user:
    ```sh
+   sha256sum -c 12id-X.Y.Z.sha256
    mkdir -p /opt/12id/releases/X.Y.Z
    tar xzf 12id-bundle-X.Y.Z.tar.gz -C /opt/12id/releases/X.Y.Z
    cp release-X.Y.Z.env /opt/12id/releases/X.Y.Z/release.env
@@ -339,7 +392,7 @@ A release that changes the validators' image says so; `upgrade` then prints how 
   without it. `init.sh check` signs in to it, so a wrong password shows at once; send yourself an invitation to see that mail
   arrives. **Use a mail relay** if you have one, also one that takes mail from this server without a password. Microsoft 365
   is turning password sign-in for sending programs off by default at the end of December 2026, so a mailbox there may
-  need it turned on by its administrator, and will stop later.
+  need it turned on by its administrator, and will stop later. Gmail takes an app password, not the account's own.
 - To change the password: `infra/scripts/set-secret.sh console SMTP_URL` and `… monitoring GMAIL_APP_PASSWORD` (the name is
   historical; any provider works), then `infra/scripts/deploy.sh console` and `… monitoring`. In `SMTP_URL`
   (`smtp://user:password@host:587`) the characters `@`, `/` and `:` in the user and the password are written `%40`, `%2F`, `%3A`.

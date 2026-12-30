@@ -2,7 +2,7 @@
 # Runs on the backup machine at another site (Phase 9 W2, review M13): pulls the VM's encrypted
 # backups over SSH, verifies them, and keeps 30 daily + 12 monthly copies.
 #
-#   SOURCE=backup@12id-prod DEST=/srv/12id-backups SSH_KEY=~/.ssh/12id-backup-pull backup-pull.sh
+#   SOURCE=12id-backup@12id-prod DEST=/srv/12id-backups SSH_KEY=~/.ssh/12id-backup-pull backup-pull.sh
 #
 # The pull is one-way and read-only by construction: the VM's authorized_keys line for this key is
 #   command="rrsync -ro /opt/12id/backups",restrict ssh-ed25519 AAAA... 12id-backup-pull
@@ -29,12 +29,14 @@ MAX_AGE_HOURS="${MAX_AGE_HOURS:-26}"
 mkdir -p "$DEST/daily"
 status=0
 
+# "." and not "/": the rrsync of Red Hat 9 refuses "/" ("unsafe arg").
 # Complete backups only: the VM renames .incomplete-<stamp> to <stamp> when a backup is finished.
 rsync -a --ignore-existing --exclude '.incomplete-*' --exclude '.*' \
   -e "ssh -i $SSH_KEY -p $SSH_PORT -o BatchMode=yes -o IdentitiesOnly=yes" \
-  "$SOURCE:/" "$DEST/daily/" || status=1
+  "$SOURCE:." "$DEST/daily/" || status=1
 
 # Verify every copy once; a verified copy is marked so the next run skips it.
+shopt -s nullglob # nothing copied yet: no directory, and no "checksum mismatch"
 for dir in "$DEST"/daily/2*/; do
   dir="${dir%/}"
   [ -f "$dir/.verified" ] && continue

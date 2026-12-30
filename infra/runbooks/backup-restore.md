@@ -76,6 +76,9 @@ Run on the host as the deploy user. This is the drill required by the Phase 1 pl
    docker exec restore-pg psql -U postgres -d message_pickup -tAc "select state, count(*) from queued_message group by 1"
    ```
 5. **Prove the restored endorser store opens with the real key.**
+   - **Not on an installation with its own ledger (`init.sh ledger new`).** There this command wants the trustee's seed and could
+     write to the ledger. Skip it: a rehearsal of `dr-rebuild.sh all` on a machine that cannot reach the running server proves
+     that every store opens.
    - Since Phase 7 the store comes from the agent dump (`agent-endorser.dump.age`). Backups taken before the move hold it as `endorser.dump.age`.
    - Restore it into the same scratch Postgres, and give the scratch database a name on the endorser network.
    - Run the endorser bootstrap against it **as a role named `endorser_service`**. It must report `result: existing` with the `ENDORSER_DID` of the environment file.
@@ -137,28 +140,50 @@ whole VM: [disaster-recovery.md](disaster-recovery.md) (Phase 9 W4).
 A machine at another site pulls `/opt/12id/backups` nightly. The VM cannot reach it, and the key it
 uses can only read that one directory, so a compromised VM can neither delete the copies nor use the key.
 
-**On the backup machine** (any Linux with `rsync` and `ssh`; it never needs `age` or any 12id key):
+**On the backup machine** (any Linux with `rsync` and `ssh`; it never needs `age` or any 12id key). The user is `12id-backup`
+on both machines; Debian and Ubuntu already have a `backup`.
 ```sh
-sudo useradd --system --create-home backup
-sudo -u backup ssh-keygen -t ed25519 -N '' -f /home/backup/.ssh/12id-backup-pull -C 12id-backup-pull
+sudo useradd --system --create-home --shell /bin/bash 12id-backup
+sudo -u 12id-backup install -d -m 0700 /home/12id-backup/.ssh
+sudo -u 12id-backup ssh-keygen -t ed25519 -N '' -f /home/12id-backup/.ssh/12id-backup-pull -C 12id-backup-pull
 sudo install -m 0755 infra/scripts/backup-pull.sh /usr/local/bin/12id-backup-pull.sh
 sudo tee /etc/12id-backup-pull.env <<'EOF'
-SOURCE=<deploy user>@<host address>
+SOURCE=12id-backup@<host address>
 DEST=/srv/12id-backups
-SSH_KEY=/home/backup/.ssh/12id-backup-pull
+SSH_KEY=/home/12id-backup/.ssh/12id-backup-pull
 EOF
-sudo install -d -o backup -g backup -m 0700 /srv/12id-backups
+sudo install -d -o 12id-backup -g 12id-backup -m 0700 /srv/12id-backups
 sudo cp infra/systemd/backup-machine/12id-backup-pull.{service,timer} /etc/systemd/system/
+```
+**On the VM**, a user that can read the backups and nothing else of 12iD (not the deploy user, who is in the docker group).
+`rrsync` comes with `rsync` on Ubuntu; on Red Hat it is a package of its own. `<public key>` is the content of
+`12id-backup-pull.pub`:
+```sh
+sudo dnf -y install rsync-rrsync acl          # Ubuntu: sudo apt install rsync acl
+sudo useradd --create-home --shell /bin/bash 12id-backup
+sudo install -d -m 0755 /home/12id-backup/.ssh
+echo 'from="<backup machine address>",command="/usr/bin/rrsync -ro /opt/12id/backups",restrict <public key>' \
+  | sudo tee /home/12id-backup/.ssh/authorized_keys
+sudo chmod 0644 /home/12id-backup/.ssh/authorized_keys         # root's, so that the user cannot loosen its own limits
+infra/scripts/backup-postgres.sh --readable   # once; every backup and every upgrade renews it
+```
+Leave out `from=` if the backup machine's address can change. On Red Hat also `sudo restorecon -R /home/12id-backup/.ssh`.
+
+**The first pull**, on the backup machine. It asks no questions, so it must know the VM's key first. Compare the fingerprint
+with the VM's own (`ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` there):
+```sh
+ssh-keyscan -t ed25519 <host address> | sudo -u 12id-backup tee /home/12id-backup/.ssh/known_hosts | ssh-keygen -lf -
 sudo systemctl daemon-reload && sudo systemctl enable --now 12id-backup-pull.timer
-```
-**On the VM**, one line in the deploy user's `~/.ssh/authorized_keys` with that public key (`rrsync` comes with `rsync`):
-```
-command="/usr/bin/rrsync -ro /opt/12id/backups",restrict ssh-ed25519 AAAA... 12id-backup-pull
+sudo systemctl start 12id-backup-pull.service && journalctl -u 12id-backup-pull.service -n 5 --no-pager
 ```
 `backup-pull.sh` copies complete backups only, never overwrites or deletes what it already holds when the
 VM rotates, verifies each `SHA256SUMS` once, keeps every backup of the last 30 days plus the first of each
-of the last 12 months, and exits 2 when its newest copy is older than 26 hours (the timer's failure mail,
-or `/srv/12id-backups/last-pull.prom` for a textfile collector).
+of the last 12 months, and exits 2 when its newest copy is older than 26 hours.
+
+**Somebody must notice when it stops.** Either your monitoring watches the unit (`systemctl is-failed 12id-backup-pull.service`),
+or a Prometheus that reads `/srv/12id-backups/last-pull.prom` (node-exporter's textfile collector) alerts on
+`backup_pull_success == 0 or backup_pull_newest_age_hours > 26 or time() - node_textfile_mtime_seconds{file=~".*last-pull.prom"} > 50000`.
+The last part is for a pull that no longer runs at all.
 
 ### Drill: restore from the pulled copy with the offline key only
 Neither the VM nor its age key is involved.
