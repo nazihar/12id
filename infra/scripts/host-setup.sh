@@ -157,9 +157,11 @@ elif [ "$family" = redhat ]; then
   has firewall-cmd || install_packages firewalld
   changed=""
   systemctl is-active -q firewalld || changed=1
-  systemctl enable --now firewalld > /dev/null 2>&1
+  systemctl enable --now firewalld > /dev/null 2>&1 || true
+  firewall-cmd -q --state || die "firewalld does not stay running: journalctl -u firewalld"
   for service in ssh http https; do
     firewall-cmd -q --permanent --query-service="$service" || { firewall-cmd -q --permanent --add-service="$service"; changed=1; }
+    firewall-cmd -q --query-service="$service" || changed=1 # there, but not in the running firewall: the reload puts it back
   done
   # Red Hat opens its web console (9090) in advance. It is no part of 12iD, and Prometheus uses that port here.
   if firewall-cmd -q --permanent --query-service=cockpit; then firewall-cmd -q --permanent --remove-service=cockpit; changed=1; fi
@@ -176,6 +178,8 @@ say "        SSH is open to every address. Your management network only: self-ho
 say "        Ports that Docker publishes pass both firewalls. 12iD publishes its internal ones on this host only."
 
 # --- SSH ---------------------------------------------------------------------------------------------------
+# Ubuntu starts sshd with the first connection; until then this directory is missing and sshd answers no question.
+[ "$family" = redhat ] || ! has sshd || install -d -m 0755 /run/sshd
 if [ -n "$SSH_KEYS_ONLY" ]; then
   say "== SSH"
   home="$(getent passwd "$DEPLOY_USER" | cut -d: -f6)"
@@ -186,7 +190,7 @@ if [ -n "$SSH_KEYS_ONLY" ]; then
     root_login=prohibit-password
     [ "$(sshd -T 2> /dev/null | awk '$1 == "permitrootlogin" { print $2 }')" != no ] || root_login=no
     printf 'PasswordAuthentication no\nKbdInteractiveAuthentication no\nPermitRootLogin %s\n' "$root_login" > /etc/ssh/sshd_config.d/00-12id.conf
-    sshd -t || die "sshd does not accept /etc/ssh/sshd_config.d/00-12id.conf"
+    sshd -t || die "sshd does not accept its settings (above); look at /etc/ssh/sshd_config.d/00-12id.conf, which is not in use yet"
     if systemd_runs; then systemctl reload sshd 2> /dev/null || systemctl reload ssh; fi
     say "  ok    keys only"
   fi

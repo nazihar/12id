@@ -174,7 +174,7 @@ with the VM's own (`ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` there):
 ```sh
 ssh-keyscan -t ed25519 <host address> | sudo -u 12id-backup tee /home/12id-backup/.ssh/known_hosts | ssh-keygen -lf -
 sudo systemctl daemon-reload && sudo systemctl enable --now 12id-backup-pull.timer
-sudo systemctl start 12id-backup-pull.service && journalctl -u 12id-backup-pull.service -n 5 --no-pager
+sudo systemctl start 12id-backup-pull.service && sudo journalctl -u 12id-backup-pull.service -n 5 --no-pager
 ```
 `backup-pull.sh` copies complete backups only, never overwrites or deletes what it already holds when the
 VM rotates, verifies each `SHA256SUMS` once, keeps every backup of the last 30 days plus the first of each

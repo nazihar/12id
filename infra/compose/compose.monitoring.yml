@@ -106,6 +106,7 @@ services:
       GF_AUTH_ANONYMOUS_ENABLED: 'false'
       GF_ANALYTICS_REPORTING_ENABLED: 'false'
       GF_ANALYTICS_CHECK_FOR_UPDATES: 'false'
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: 'false'
       # Otherwise it fetches newer versions of its bundled plugins from grafana.com at every start.
       GF_PLUGINS_PREINSTALL_DISABLED: 'true'
     secrets: [GRAFANA_ADMIN_PASSWORD]
