@@ -72,7 +72,7 @@ No production environment exists. Until now these decisions were deferred: the l
 ## Decisions (2026-09-28)
 | Item | Decision | Consequence |
 |---|---|---|
-| Ledger (§12.1) | **Our own Indy network, full control.** No third-party network, no von-network. Official `indy-node-container` images; fresh random node and steward keys; trustee keys kept offline | Validator operations are ours. No TAA is needed on our own network (documented choice). The production did:indy namespace is ours (proposed `twelveid`) |
+| Ledger (§12.1) | **Our own Indy network, full control.** No third-party network, no von-network. Official `indy-node-container` images; fresh random node and steward keys; trustee keys kept offline | Validator operations are ours. No TAA is needed on our own network (documented choice). The production did:indy namespace is ours (`onetwoid`, Nazihar, 2026-12-30) |
 | Validator placement | **All 4 validators on the app VM for now** | Keys are secure, but availability is the same as staging: if the VM goes down, so does the ledger. Moving a validator to its own host later is a NODE transaction plus a genesis rotation ([`genesis-rotation.md`](../infra/runbooks/genesis-rotation.md)) |
 | Hosting | **One fresh, dedicated VM** with the same Docker Compose + Caddy stacks as staging. Self-hosted, no outside vendor | 4 vCPU / 8 GB (plan 58) |
 | Domain | **`12id.com` subdomains:** `api.`, `agent.`, `mediator.`, `genesis.`, `vdr.`, `maven.`, and **`console.12id.com`** | The apex stays the marketing site. `maven.` is a CNAME to GitHub Pages, not a site on the VM (W3, 2026-09-30) |
@@ -97,7 +97,7 @@ No production environment exists. Until now these decisions were deferred: the l
 These values get written into ledgers, wallets or SDK binaries. Changing them later means re-onboarding tenants or an app update for every user:
 - the mediator and agent hostnames (in every wallet's connections and DID documents);
 - the genesis URL;
-- the did:indy namespace (proposed `twelveid`);
+- the did:indy namespace (`onetwoid`, Nazihar, 2026-12-30);
 - the endorser DID;
 - the production minisign public keys, the SDK's default trust anchor.
 

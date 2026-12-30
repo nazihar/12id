@@ -33,7 +33,7 @@ As [`../self-host.md`](../self-host.md) §3, plus:
 ## 2. Freeze and generate
 - DNS for every hostname in `production.env` (`*.12id.com`), `EDGE_TLS=acme`, `ACME_EMAIL`, `PUBLIC_IP`, the
   mail settings. Frozen before the first real wallet: the mediator and agent hostnames, the genesis URL, the
-  namespace `twelveid`, the endorser DID, the genesis signing keys.
+  namespace `onetwoid`, the endorser DID, the genesis signing keys.
 - **Genesis signing keys:** `init.sh keys` generates the primary on the VM. The owner generates the **backup**
   offline (`minisign -G`) and passes its public file as `--backup-pub`. Both public keys go into the SDK's
   `PRODUCTION_GENESIS_PUBLIC_KEYS` (M15) with the next SDK release.
