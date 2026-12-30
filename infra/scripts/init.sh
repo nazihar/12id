@@ -193,7 +193,8 @@ step_check() {
       if [ -f "$ENV_FILE" ] && [ -z "$empty" ]; then check_network; fi
     else fail "cannot pull $ref: log in to the registry (docker login with the pull token) or load the offline kit"; fi
   fi
-  if [ -f "$ENV_FILE" ] && [ -f "$AGE_KEY" ]; then check_mail; fi
+  if [ -f "$ENV_FILE" ] && [ -f "$AGE_KEY" ] && has_secret console SMTP_URL; then check_mail
+  else say "  --    mail: not tried, there is no password yet (the secrets step asks for it and tries it)"; fi
 
   say ""
   say "check: $fails failed, $warns warnings"
@@ -280,7 +281,11 @@ PY
   in_networks "$from_container" "$(setting EDGE_RATE_LIMIT_EXEMPT)" || set_setting EDGE_RATE_LIMIT_EXEMPT "$(setting EDGE_RATE_LIMIT_EXEMPT) $shared"
   # Monitoring asks for the console from this host.
   if [ -n "$(setting INTERNAL_NETWORKS)" ]; then
-    in_networks "$from_host" "$(setting INTERNAL_NETWORKS) $(setting PUBLIC_IP) 127.0.0.1/8" || set_setting INTERNAL_NETWORKS "$(setting INTERNAL_NETWORKS) $from_host/32"
+    in_networks "$from_host" "$(setting INTERNAL_NETWORKS) $(setting PUBLIC_IP) 127.0.0.1/8" || {
+      set_setting INTERNAL_NETWORKS "$(setting INTERNAL_NETWORKS) $from_host/32"
+      say "        This host's own requests to PUBLIC_IP arrive from $from_host, and monitoring needs the console."
+      say "        If that is a gateway, every machine behind it that opens PUBLIC_IP reaches the console's sign-in page too."
+    }
   fi
 
   if [ "$(setting EDGE_TLS)" = acme ] || [ -z "$(setting EDGE_TLS)" ]; then check_test_certificate; fi
@@ -317,7 +322,7 @@ check_test_certificate() {
     n=$((n + 1)); [ "$n" -lt 40 ] || break
     sleep 3
   done
-  if [ -z "$left" ]; then ok "Let's Encrypt reaches this host for all six hostnames"
+  if [ -z "$left" ]; then ok "Let's Encrypt reaches this host for all six hostnames (on port 80 or 443; outside-check.sh tries 443 at the end)"
   else
     docker logs 12id-check-certificate 2>&1 | sed -n 's/.*"error":"\([^"]*\)".*/\1/p' | sort -u | tail -3 | sed 's/^/        /'
     fail "no test certificate for$left: DNS must lead here from the internet, and port 80 be open to everyone"
@@ -408,6 +413,7 @@ step_configure() {
     for key in "${HOST_KEYS[@]}"; do name="${key%_HOST}"; set_setting "$key" "${name,,}.$domain" > /dev/null; done
   fi
   for key in "${HOST_KEYS[@]}"; do ask "$key" "  $key" "" '^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$' "a hostname in lower case"; done
+  say "The short name goes into the ledger and into every credential, and can never be changed."
   ask LEDGER_NETWORK_NAME "Short name of your organisation, for the ledger" "" '^[a-z][a-z0-9]{1,30}$' "2 to 31 lower-case letters and digits, a letter first"
   [ -n "$(setting INDY_NAMESPACE)" ] || set_setting INDY_NAMESPACE "$(setting LEDGER_NETWORK_NAME)" > /dev/null
   [ -n "$(setting ENDORSER_ALIAS)" ] || set_setting ENDORSER_ALIAS "$(setting LEDGER_NETWORK_NAME)-endorser" > /dev/null
@@ -530,10 +536,11 @@ step_secrets() {
 
   local pass k src miss ref ref_stack
   # What needs a person comes last: everything else is then there, whenever they answer.
-  for pass in generated derived asked; do
+  # Of that, what 12iD cannot run without comes first.
+  for pass in generated derived asked optional; do
     for k in "${order[@]}"; do
       kind="${kind_of[$k]}"
-      case "$pass:$kind" in generated:generate|generated:base64|derived:derived|asked:prompt|asked:optional) ;; *) continue ;; esac
+      case "$pass:$kind" in generated:generate|generated:base64|derived:derived|asked:prompt|optional:optional) ;; *) continue ;; esac
       miss="$(missing "$k")"
       [ -n "$miss" ] || { say "  kept      $k"; continue; }
       src="$(with_value "$k")"
@@ -561,7 +568,7 @@ or set it first: ENV=$ENV infra/scripts/set-secret.sh $miss $k"
             if [ "$kind" = optional ]; then
               local answer
               read -r -p "  $k ($miss) is optional ($(secret_hint "$k")). Set it now? [y/N] " answer
-              if [[ ! "$answer" =~ ^[Yy] ]]; then set_state_value "skip-$k" 1; say "  skipped   $k"; continue; fi
+              if [[ ! "$answer" =~ ^[Yy] ]]; then set_state_value "skip-$k" 1; say "  skipped   $k; not asked again. Later: infra/scripts/set-secret.sh $miss $k"; continue; fi
             else
               say "  $k ($miss): $(secret_hint "$k")"
             fi
@@ -599,6 +606,7 @@ ask_mail_password() {
   [ -n "$host" ] || return 0
   if [ -n "$user" ]; then
     say "  mail: the password of $user at $host, for the console's mail and the alerts."
+    [[ "$host" != smtp.gmail.com:* ]] || say "        Gmail takes an app password (Google account, Security, 2-Step Verification), not the account's own."
     read -rs -p "  Password (hidden; empty: enter the console's SMTP_URL and the alert password one by one): " mail_password; echo
     # Google shows app passwords in groups of four.
     mail_password="${mail_password// /}"
@@ -677,8 +685,10 @@ and run again: $CONTINUE"
     if ls "$out/custody/"*.seed.age > /dev/null 2>&1; then
       wait_for_person "ledger: the ceremony wrote these custody files, each encrypted to its holder's age key:
 $(ls -1 "$out/custody/" | sed 's/^/  /')
-Copy each to its holder's offline media (scp from $out/custody/), have the holder check it decrypts there
-(age -d -i <key> <file> | wc -c: 64), then delete them here:
+Copy each to its holder's offline media (scp from $out/custody/), two copies, never on the same media as the key
+that opens it. The holder checks there that each one opens:
+  for f in *.seed.age; do [ \$(age -d -i <key> \$f 2> /dev/null | wc -c) = 64 ] && echo opens \$f || echo FAILS \$f; done
+Only when all open, delete them here:
   rm $out/custody/*.seed.age
 and run again: $CONTINUE"
     fi
@@ -807,9 +817,11 @@ step_endorser() {
   is_done postgres || die "run postgres first"
   # The seed comes through a pipe (or a file): a terminal or nothing at all means no one is handing it over.
   local ask_trustee="endorser: a trustee writes the endorser DID; its seed arrives on stdin, never on disk.
-The trustee holder, with the offline media mounted on this host, runs:
+The trustee holder runs this on their own computer, so that their key never touches this host (without ssh -t):
+  age -d -i trustee.key trustee-1.seed.age | ssh $(id -un)@<this host> 'cd $R && ENV=$ENV infra/scripts/init.sh endorser'
+or here, with the offline media mounted:
   age -d -i /media/offline/trustee.key /media/offline/trustee-1.seed.age | ENV=$ENV $0 endorser
-(an existing network: its trustee seed, 64 hex characters, the same way). Then unmount the media."
+(an existing network: its trustee seed, 64 hex characters, the same way)."
   [ -p /dev/stdin ] || [ -f /dev/stdin ] || wait_for_person "$ask_trustee"
   curl_edge -fsS -m 10 -o /dev/null "$(genesis_url)" || die "the edge does not serve $(genesis_url); run ledger again"
   local out did
@@ -873,6 +885,7 @@ step_timers() {
   done
   remember_env
   sudo install -d -o "$user" -g "$group" -m 0700 "$R/backups"
+  "$S/backup-postgres.sh" --readable
   sudo systemctl daemon-reload
   sudo systemctl enable --now 12id-backup.timer 12id-ledger-probe.timer > /dev/null 2>&1
   say "  12id-backup.timer (nightly) and 12id-ledger-probe.timer (every 15 minutes) enabled, /etc/default/12id ENV=$ENV"
@@ -910,7 +923,7 @@ step_verify() {
   say "  that is in none of your internal networks (a phone's hotspot does) and run there:"
   say "    bash outside-check.sh $(setting PUBLIC_IP) $(for h in "${HOST_KEYS[@]}"; do printf '%s ' "$(setting "$h")"; done)$(outside_expectations)"
   mark_done verify
-}
+} < /dev/null # what it runs must not read the rest of a script that came in over ssh
 
 outside_expectations() {
   [ -n "$(setting INTERNAL_NETWORKS)" ] || printf -- '--console-open '

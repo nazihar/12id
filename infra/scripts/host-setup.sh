@@ -10,8 +10,10 @@
 #   - sops, age and minisign, the versions 12iD is tested with, from the offline kit (--kit) or their releases;
 #   - the deploy user (default 12id): member of the docker group, sudo without a password, owner of /opt/12id. If it is
 #     new it may sign in with the same SSH keys as you;
-#   - the firewall, when one is there or can be installed: SSH, 80 and 443 stay open, everything else is closed;
+#   - the firewall, when one is there or can be installed: SSH, 80 and 443 stay open, everything else is closed (Red Hat
+#     also keeps DHCP for IPv6). SSH is open to every address; narrowing it is yours (self-host.md section 3);
 #   - --ssh-keys-only: no sign-in over SSH with a password. Only if the deploy user has a key.
+# Docker restarts only when a firewall rule really changed; on a running installation that restarts all of 12iD.
 # It does not update the system, and does not touch SELinux: 12iD runs with it enforcing.
 set -euo pipefail
 # sudo on Red Hat looks only in the system's own directories; sops, age and minisign go into this one.
@@ -153,20 +155,24 @@ say "== firewall"
 if ! systemd_runs; then skipped "the firewall: systemd does not run here"
 elif [ "$family" = redhat ]; then
   has firewall-cmd || install_packages firewalld
+  changed=""
+  systemctl is-active -q firewalld || changed=1
   systemctl enable --now firewalld > /dev/null 2>&1
-  for service in ssh http https; do firewall-cmd -q --permanent --add-service="$service"; done
+  for service in ssh http https; do
+    firewall-cmd -q --permanent --query-service="$service" || { firewall-cmd -q --permanent --add-service="$service"; changed=1; }
+  done
   # Red Hat opens its web console (9090) in advance. It is no part of 12iD, and Prometheus uses that port here.
-  ! firewall-cmd -q --permanent --query-service=cockpit || firewall-cmd -q --permanent --remove-service=cockpit
-  firewall-cmd -q --reload
-  say "  ok    firewalld: $(firewall-cmd --list-services)"
+  if firewall-cmd -q --permanent --query-service=cockpit; then firewall-cmd -q --permanent --remove-service=cockpit; changed=1; fi
   # A reload removes the rules Docker made; it writes them again when it starts.
-  systemctl restart docker
+  if [ -n "$changed" ]; then firewall-cmd -q --reload; systemctl restart docker; fi
+  say "  ok    firewalld: $(firewall-cmd --list-services)"
 else
   has ufw || install_packages ufw
   ufw allow OpenSSH > /dev/null; ufw allow 80/tcp > /dev/null; ufw allow 443/tcp > /dev/null
   ufw --force enable > /dev/null
   say "  ok    ufw: SSH, 80, 443"
 fi
+say "        SSH is open to every address. Your management network only: self-host.md section 3."
 say "        Ports that Docker publishes pass both firewalls. 12iD publishes its internal ones on this host only."
 
 # --- SSH ---------------------------------------------------------------------------------------------------
@@ -176,11 +182,17 @@ if [ -n "$SSH_KEYS_ONLY" ]; then
   if [ ! -s "$home/.ssh/authorized_keys" ]; then skipped "keys only: $DEPLOY_USER has no key, and you could lock yourself out"
   else
     # sshd takes the first value it reads, and the distributions' own files in this directory start with 50-.
-    printf 'PasswordAuthentication no\nKbdInteractiveAuthentication no\nPermitRootLogin prohibit-password\n' > /etc/ssh/sshd_config.d/00-12id.conf
+    # Root shut out altogether stays that way.
+    root_login=prohibit-password
+    [ "$(sshd -T 2> /dev/null | awk '$1 == "permitrootlogin" { print $2 }')" != no ] || root_login=no
+    printf 'PasswordAuthentication no\nKbdInteractiveAuthentication no\nPermitRootLogin %s\n' "$root_login" > /etc/ssh/sshd_config.d/00-12id.conf
     sshd -t || die "sshd does not accept /etc/ssh/sshd_config.d/00-12id.conf"
     if systemd_runs; then systemctl reload sshd 2> /dev/null || systemctl reload ssh; fi
     say "  ok    keys only"
   fi
+elif [ "$(sshd -T 2> /dev/null | awk '$1 == "passwordauthentication" { print $2 }')" = yes ]; then
+  say "== SSH"
+  say "  note  passwords are accepted. Strangers try them within minutes: run this again with --ssh-keys-only"
 fi
 
 say ""

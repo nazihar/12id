@@ -1,6 +1,7 @@
 # Production as a rehearsal of a client's install: plan
 
-**Status (2026-12-29):** S1 is done and S2 is built and tested on throwaway servers (`59-production-self-host-rehearsal-findings.md`), `v0.16.0-rc.1` on staging since 2026-12-29. The Android SDK 0.7.0 passed on a phone, reading the ledger over HTTPS, the same day. Both were released on 2026-12-29: platform `v0.16.0` and SDK `sdk-android-v0.7.0`. Next: the iOS SDK, then S3. Nazihar agreed to the idea on 2026-12-27; the choices in "Open" are
+**Status (2026-12-30):** S3 is done: production runs 0.16.0 on `12id.com`. The 37 places where the guide or the scripts fell short are fixed on the branch for the next release. Next: S4.
+S1 is done and S2 is built and tested on throwaway servers (`59-production-self-host-rehearsal-findings.md`), `v0.16.0-rc.1` on staging since 2026-12-29. The Android SDK 0.7.0 passed on a phone, reading the ledger over HTTPS, the same day. Both were released on 2026-12-29: platform `v0.16.0` and SDK `sdk-android-v0.7.0`. The iOS SDK is not released yet. Nazihar agreed to the idea on 2026-12-27; the choices in "Open" are
 theirs. Evidence goes in `59-production-self-host-rehearsal-findings.md`. This replaces W5 and the go-live gate of
 [`18-phase-9-production.md`](18-phase-9-production.md).
 
@@ -124,11 +125,12 @@ staging deploy each need Nazihar's word.
   their phone can use it too). It needs no VPN. If the internet provider changes the address, the console stops answering
   until the new one is set over SSH. The address stays out of the repository.
 - **Addresses:** `api`, `console`, `agent`, `mediator`, `genesis`, `vdr` and `demo` under `12id.com`. `api` to `vdr` are
-  already in `infra/env/production.env`. None of the seven exists in DNS today, so nothing has to move.
+  already in `infra/env/production.env`.
 - **Ledger:** network and namespace `onetwoid`, as the product is called (Nazihar, 2026-12-30). Staging keeps `twelveid:staging`.
 - **Keys:** the offline age key, the backup genesis signing key and the custody key are made offline by Nazihar. One
   person may hold all of them here; the guide still advises clients to use three.
-- **Afterwards:** `infra/env/production.env` and `infra/env/production/` (secrets encrypted) are committed.
+- **Afterwards:** `infra/env/production.env` is committed without the server's address, `INTERNAL_NETWORKS` and the mail accounts. The
+  encrypted secrets are not: the repository is public, and every backup holds them.
 - **Backups:** the staging VM pulls them every night. It costs nothing, the files are encrypted, and its key can only
   read them. If both VMs are at the same provider and site this is not truly off-site: fine for a demo, not for a client.
 

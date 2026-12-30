@@ -160,3 +160,53 @@ Xiaomi 11 Lite NE, Android 14, on Wi-Fi, against staging with `v0.16.0-rc.1` and
 **Not run:** `smoke/sdk-android-refused.ts`, which needs a staging deploy with a low request limit. That a refused or
 failed ledger read (429, 5xx) counts as "ledger unreachable" is covered by unit tests only. Also not run: a card type from
 before revocation existed, and a network that really blocks the ledger's ports.
+
+## S3: the real install (2026-12-30)
+**Production runs 0.16.0 on `12id.com`**, installed by the guide, one explained step at a time with Nazihar. Every step of
+`init.sh` passed without a repair. Fresh Rocky Linux 9.9, 4 vCPU, 7.5 GB, own ledger `onetwoid`, Let's Encrypt, a pull token,
+mail through Gmail.
+
+| Check | Result |
+|---|---|
+| `init.sh verify` | all ok, a ledger write included |
+| `outside-check.sh` from a phone's hotspot | all as it should be: wallets reach what they need; console, backend API, ledger and internal ports closed |
+| The console from outside with forged addresses (`X-Forwarded-For` and two more headers) | 404 each time |
+| Services | 27 containers healthy, 21 of 21 monitoring targets up, only `Watchdog` fires |
+| Resources, all running | 2.9 of 7.5 GB memory, 19 of 98 GB disk |
+| First operator | signed in, second factor on |
+| Backup | 19 files, 0.6 MB, 7 s |
+| Off-site copy | staging pulls twice a day; its key was refused a shell, a command, sftp, a tunnel, writing, deleting and every other path |
+| Restore drill | 10 of 10 databases, row counts equal to the running system except for what came after the backup |
+
+| Step | Time |
+|---|---|
+| Updates and restart of the fresh system | 16 min |
+| `host-setup.sh` | 66 s |
+| 21 images, 10 GB | about 4.5 min |
+| Ledger, certificates, databases | about 2 min |
+| All services, timers, `verify` | 2 min |
+| From the first change to the end of `init.sh all`, with all waiting for answers | 3 h 28 min |
+
+**Not done:** opening the restored endorser store (the runbook's command wants the trustee seed on such a ledger), a rebuild
+with the offline key alone (S5), sending a test alert and an invitation by mail, `check` with port 443 blocked. The rehearsal
+"without internet, with three exceptions" was not repeated: this server had open outgoing internet.
+
+### What the install showed
+37 places in the guide and the scripts, all found with 0.16.0; these are the ones that matter:
+
+| Found | Now |
+|---|---|
+| `backup-pull.sh` copied nothing from Red Hat 9: its `rrsync` refuses the path `/` | `.` instead; tested on staging against production |
+| `check` lets in the gateway through which the server reaches itself, and with it the machines behind it: staging sees production's sign-in page | `check` and the guide say so. Still open on our production, on purpose: S6 makes the console public |
+| Password sign-in stays on, and strangers try within 30 seconds | `--ssh-keys-only` is in the quick start; without it the script warns. It no longer loosens "no root" |
+| A second `host-setup.sh` restarts Docker, and all of 12iD | only if a firewall rule changed |
+| The copies' key sat on the deploy user, who is in the docker group; an upgrade took a separate user's permission away | own user `12id-backup`, permission renewed by every backup and upgrade |
+| The trustee's key had to be mounted on the server | the seed is piped over SSH from the holder's computer |
+| Nothing on how many copies of the keys, or on keeping keys and seed files apart | in the guide and at the custody stop, with a check for all files |
+| The bundle had no checksum | the release has `12id-X.Y.Z.sha256` |
+| Grafana fetched plugin updates from the internet at every start | switched off |
+| Optional AWS questions came before the mail password; "No" was remembered without a word | required first, and it says so |
+| Disk, updates, clock, token expiry, a changing office address, what "healthy" looks like | in the guide |
+
+The rest were single sentences in the guide or in a script's output. Not changed: the pull still tells nobody when it fails
+unless the client's monitoring watches it; the runbook says how. Our own staging does not watch it yet.

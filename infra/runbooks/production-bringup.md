@@ -51,9 +51,9 @@ ENV=production infra/scripts/init.sh operator --email <owner> --name '<name>'
 ```
 
 ## 4. After `init.sh`
-- **Commit the environment** from the VM to the repo: `infra/env/production.env`, `infra/env/production/`
-  (secrets, `ledger/`, `genesis-signing.pub`, `backup-recipients.txt`) and the production rule of
-  `/opt/12id/.sops.yaml` (merge it into the repo's `.sops.yaml`).
+- **Record the public settings** in the repo's `infra/env/production.env`: the genesis hash and signing key, the endorser DID.
+  Not the server's address, `INTERNAL_NETWORKS`, the mail accounts or the encrypted secrets: the repository is public, and
+  every backup holds all of them (`settings.tar.gz.age`).
 - **The backup machine:** [backup-restore.md](backup-restore.md) "Off-site copies", then a restore drill from
   the pulled copy with the offline key.
 - **Alert mail:** confirm the test alert arrives.

@@ -26,6 +26,9 @@
 #          and init.sh's progress file, so a backup and the offline key are enough to rebuild (dr-rebuild.sh).
 #          Not in it: your own TLS certificate and key (/opt/12id/tls).
 #
+# If the user 12id-backup exists, it may read the backups, and nothing else here: the backup machine's key belongs
+# to it. `backup-postgres.sh --readable` only renews that permission (init.sh timers, which sets the directory's mode).
+#
 # Restore: infra/runbooks/backup-restore.md
 set -euo pipefail
 
@@ -42,6 +45,13 @@ OFFLINE_RECIPIENTS="$ROOT/infra/env/$ENV/backup-recipients.txt"
 # Only for reading the validators' volumes; from release.env, pinned like every image (implement/28 Q1.1).
 ALPINE="$(sed -n 's/^ALPINE_IMAGE=//p' "${RELEASE_FILE:-$ROOT/infra/compose/release.env}" | tail -1)"
 export ENV
+
+readable() {
+  id -u 12id-backup > /dev/null 2>&1 || return 0
+  command -v setfacl > /dev/null || { echo "setfacl is missing (package acl): 12id-backup cannot read the backups" >&2; return 1; }
+  setfacl -R -m u:12id-backup:rX "$BACKUP_DIR"
+}
+if [ "${1:-}" = --readable ]; then readable; exit; fi
 
 stamp="$(date -u +%Y%m%dT%H%M%SZ)"
 work="$BACKUP_DIR/.incomplete-$stamp"
@@ -108,8 +118,10 @@ rm -f "$recipients"
 (cd "$work" && sha256sum -- *.age > SHA256SUMS)
 mv "$work" "$dest"
 trap - EXIT
+readable_failed=""; readable || readable_failed=1
 
 find "$BACKUP_DIR" -mindepth 1 -maxdepth 1 -type d -name '2*' -mtime +"$KEEP_DAYS" -exec rm -rf -- {} +
 find "$BACKUP_DIR" -mindepth 1 -maxdepth 1 -type d -name '.incomplete-*' -mmin +720 -exec rm -rf -- {} +
 
+[ -z "$readable_failed" ] || exit 1
 echo "backup $stamp: $(du -sh "$dest" | cut -f1) in $dest, $(wc -l < "$dest/SHA256SUMS") files"

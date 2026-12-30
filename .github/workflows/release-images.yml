@@ -59,6 +59,7 @@ jobs:
             --exclude=customer-access.md --exclude=production-bringup.md infra/compose infra/env/template.env infra/scripts infra/systemd \
             infra/runbooks infra/self-host.md
           cp infra/compose/release.env "release-${TAG#v}.env"
+          sha256sum "12id-bundle-${TAG#v}.tar.gz" "release-${TAG#v}.env" > "12id-${TAG#v}.sha256"
       - name: GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -67,4 +68,4 @@ jobs:
           if [[ "$TAG" == *-rc.* ]]; then prerelease="--prerelease"; fi
           gh release create "$TAG" $prerelease --title "$TAG" \
             --notes "Images ghcr.io/nazihar/12id-*:${TAG#v}, digests in release-${TAG#v}.env. Commit that file as infra/compose/release.env to deploy it." \
-            "12id-bundle-${TAG#v}.tar.gz" "release-${TAG#v}.env"
+            "12id-bundle-${TAG#v}.tar.gz" "release-${TAG#v}.env" "12id-${TAG#v}.sha256"
