@@ -117,7 +117,9 @@ staging deploy each need Nazihar's word.
 - **Who:** best is someone who has never installed 12iD, while we only watch and write down where they stop.
 - **Without internet, with three exceptions** in the firewall: mail, as in S1, and two because it also serves the demo,
   Let's Encrypt for the certificates and AWS for the face check. A closed-off bank brings its own certificate and uses Prism.
-- **Console:** reachable from our own networks only (see "Open").
+- **Console:** reachable only from the office Wi-Fi's public address, in `INTERNAL_NETWORKS` (Nazihar, 2026-12-30: so that
+  their phone can use it too). It needs no VPN. If the internet provider changes the address, the console stops answering
+  until the new one is set over SSH. The address stays out of the repository.
 - **Addresses:** `api`, `console`, `agent`, `mediator`, `genesis`, `vdr` and `demo` under `12id.com`. `api` to `vdr` are
   already in `infra/env/production.env`. None of the seven exists in DNS today, so nothing has to move.
 - **Ledger:** network and namespace `twelveid`, as decided in 18.
@@ -194,10 +196,8 @@ Many clients use Microsoft 365, so the guide must say this and recommend a mail 
 | S4 | The AWS key; a yes for the new Demo app; their phone |
 
 ## Open
-1. **How do we reach the closed console on our own VM?** A fixed office address or an existing VPN, if there is one.
-   Otherwise a small VPN on the VM (WireGuard): one more service to look after, on this VM only.
-2. **Who does S3?** Recommended: someone new to 12iD.
-3. **The mail sender for S3** (above).
+1. **Who does S3?** Recommended: someone new to 12iD.
+2. **The mail sender for S3** (above).
 4. **Docker or Podman?** Our scripts need Docker, and its maker supports RHEL 9. Red Hat ships Podman instead, and a bank
    may allow only that. Worth asking the banks now: Podman would be separate work and is not in this plan.
 5. **Do the banks' servers have internet?** Not known. The plan covers the case without; with internet the pull token
