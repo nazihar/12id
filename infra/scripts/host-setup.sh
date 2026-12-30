@@ -191,7 +191,7 @@ if [ -n "$SSH_KEYS_ONLY" ]; then
     [ "$(sshd -T 2> /dev/null | awk '$1 == "permitrootlogin" { print $2 }')" != no ] || root_login=no
     printf 'PasswordAuthentication no\nKbdInteractiveAuthentication no\nPermitRootLogin %s\n' "$root_login" > /etc/ssh/sshd_config.d/00-12id.conf
     sshd -t || die "sshd does not accept its settings (above); look at /etc/ssh/sshd_config.d/00-12id.conf, which is not in use yet"
-    if systemd_runs; then systemctl reload sshd 2> /dev/null || systemctl reload ssh; fi
+    if systemd_runs; then systemctl try-reload-or-restart sshd 2> /dev/null || systemctl try-reload-or-restart ssh; fi
     say "  ok    keys only"
   fi
 elif [ "$(sshd -T 2> /dev/null | awk '$1 == "passwordauthentication" { print $2 }')" = yes ]; then
