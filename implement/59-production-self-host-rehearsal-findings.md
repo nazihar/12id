@@ -208,5 +208,9 @@ with the offline key alone (S5), sending a test alert and an invitation by mail,
 | Optional AWS questions came before the mail password; "No" was remembered without a word | required first, and it says so |
 | Disk, updates, clock, token expiry, a changing office address, what "healthy" looks like | in the guide |
 
+Tested on throwaway Rocky 9.9 and Ubuntu 24.04 machines before the merge: `host-setup.sh` twice and with a rule removed, the
+off-site copies by the runbook in both directions, `configure`, `secrets`, the custody check, Grafana without plugin installs. Not
+tested there: SELinux, a reboot, a real mail sign-in.
+
 The rest were single sentences in the guide or in a script's output. Not changed: the pull still tells nobody when it fails
 unless the client's monitoring watches it; the runbook says how. Our own staging does not watch it yet.
