@@ -193,8 +193,8 @@ date in the second half of 2027
 ([Microsoft](https://techcommunity.microsoft.com/blog/exchange/updated-exchange-online-smtp-auth-basic-authentication-deprecation-timeline/4489835)).
 Many clients use Microsoft 365, so the guide must say this and recommend a mail relay.
 - **S1:** staging's mail account.
-- **S3:** a sender on `12id.com`, through a mail relay service (recommended) or a Microsoft 365 mailbox with that sign-in
-  turned back on.
+- **S3:** a Gmail account with an app password of its own, not staging's (Nazihar, 2026-12-30). Invitations therefore come
+  from a Gmail address. The sender can be changed later with one setting and one secret.
 
 ## Needed from Nazihar
 
@@ -209,8 +209,7 @@ Many clients use Microsoft 365, so the guide must say this and recommend a mail 
 | S4 | The AWS key; a yes for the new Demo app; their phone |
 
 ## Open
-1. **The mail sender for S3** (above).
-4. **Docker or Podman?** Our scripts need Docker, and its maker supports RHEL 9. Red Hat ships Podman instead, and a bank
+1. **Docker or Podman?** Our scripts need Docker, and its maker supports RHEL 9. Red Hat ships Podman instead, and a bank
    may allow only that. Worth asking the banks now: Podman would be separate work and is not in this plan.
-5. **Do the banks' servers have internet?** Not known. The plan covers the case without; with internet the pull token
+2. **Do the banks' servers have internet?** Not known. The plan covers the case without; with internet the pull token
    replaces the kit, and that way is then tested once before the first such client.
