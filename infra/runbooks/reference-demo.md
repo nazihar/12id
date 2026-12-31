@@ -30,7 +30,9 @@ uid 1002, and the container runs as uid 1000: `sudo install -d -o 1000 -g 1000 -
    mkdir -p data && docker compose up -d
    curl -s http://127.0.0.1:3700/healthz             # {"ok":true}
    ```
-   - `APP_DOWNLOAD_URL=https://github.com/nazihar/12id-maven/releases/latest/download/12id-demo.apk`
+   - `APP_DOWNLOAD_URL` on production: `https://github.com/nazihar/12id-maven/releases/latest/download/12id-demo.apk`.
+     On staging: `https://github.com/nazihar/12id-maven/releases/download/reference-app-v20/12id-demo.apk`, the last
+     version that uses staging. From version 21 the app uses production.
    - `data/` must be writable by uid 1000 (`ubuntu` on this VM).
 4. **The edge.** The site is in `infra/env/staging/caddy/staging.caddy`. Copy that file to the VM, then validate and reload inside the running container. The site files are a directory mount, so a reload reads the new file and nothing restarts:
    ```bash

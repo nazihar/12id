@@ -20,6 +20,19 @@ class Backend(context: Context, private val baseUrl: String) {
     private val prefs = context.getSharedPreferences("reference", Context.MODE_PRIVATE)
     private val http = OkHttpClient()
 
+    init {
+        // This installation belonged to another backend: up to version 20 the demo ran on staging. Its session and
+        // its user mean nothing here, so the app starts again at sign-in, and Wallet.open() deletes the old wallet.
+        val known = prefs.getString("backendUrl", null) ?: if (prefs.contains("installationId")) FIRST_BACKEND else baseUrl
+        if (known != baseUrl) prefs.edit().clear().putBoolean("oldWallet", true).putString("backendUrl", baseUrl).apply()
+        else if (!prefs.contains("backendUrl")) prefs.edit().putString("backendUrl", baseUrl).apply()
+    }
+
+    /** The phone still holds a wallet of another 12id environment (see init). True until [oldWalletDeleted]. */
+    val hasOldWallet: Boolean get() = prefs.getBoolean("oldWallet", false)
+
+    fun oldWalletDeleted() = prefs.edit().remove("oldWallet").apply()
+
     class Refused(val status: Int, val code: String) : IOException("backend answered $status $code")
 
     /**
@@ -112,7 +125,7 @@ class Backend(context: Context, private val baseUrl: String) {
 
     /** Forgets this installation: the next sign-in is a new user with a new wallet. */
     fun forget() {
-        prefs.edit().clear().apply()
+        prefs.edit().remove("sessionToken").remove("installationId").apply()
     }
 
     private suspend fun get(path: String) = call(Request.Builder().url("$baseUrl$path"), authenticated = true)
@@ -127,5 +140,10 @@ class Backend(context: Context, private val baseUrl: String) {
             if (!response.isSuccessful) throw Refused(response.code, json.optString("error", "error"))
             json
         }
+    }
+
+    private companion object {
+        /** The backend of every version that did not note its backend yet (up to 20). */
+        const val FIRST_BACKEND = "https://demo.12id.naziharitsolution.com"
     }
 }

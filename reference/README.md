@@ -182,10 +182,17 @@ It listens on `127.0.0.1:3700`. Put your HTTPS reverse proxy in front: the app a
 
 ```bash
 cd android
-./gradlew :app:assembleDebug -PbackendUrl=https://<your backend> -PplatformApiUrl=https://api.12id.com
+./gradlew :app:assembleDebug -PbackendUrl=https://<your backend> -PplatformApiUrl=https://api.<your 12id domain> \
+  -PgenesisPublicKey=<that environment's genesis key>
 ```
 
-- The SDK version is one line in `android/gradle.properties` (now 0.6.4).
+- Without these three settings the app uses our production, `12id.com`, and its demo. Pass all three together: a wallet accepts only the ledger file signed with the key it was given. A build for staging:
+  ```bash
+  ./gradlew :app:assembleDebug -PbackendUrl=https://demo.12id.naziharitsolution.com -PplatformApiUrl=https://api.12id.naziharitsolution.com \
+    -PgenesisPublicKey="$(tail -1 ../../infra/env/staging/genesis-signing.pub)"
+  ```
+- A build with another backend, installed over an older one, starts again at sign-in and deletes the old wallet (`Backend.init`, `Wallet.open`): a wallet belongs to one 12id environment.
+- The SDK version is one line in `android/gradle.properties`.
 - The bank's name, the card's labels and the action's wording are one entry in `Skin.kt`; the screens are `Jubilee.kt`.
 - `-PdemoAccessCode=<code>` prints the access code as a hint on the sign-in screens, for a public demo whose users are not told the code. Without it (the default) no hint is shown; the release workflow takes it from the Actions variable `DEMO_ACCESS_CODE`.
 

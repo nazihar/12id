@@ -11,6 +11,7 @@ import com.onetwoid.sdk.LogLevel
 import com.onetwoid.sdk.LogSink
 import com.onetwoid.sdk.OneTwoId
 import com.onetwoid.sdk.OneTwoIdConfig
+import com.onetwoid.sdk.OneTwoIdException
 import com.onetwoid.sdk.ProofRequest
 import com.onetwoid.sdk.WalletEvent
 import com.onetwoid.sdk.biometrics.aws.AwsFaceLivenessCapture
@@ -40,6 +41,21 @@ class Wallet(private val context: Context, private val backend: Backend) {
      * second time only when 12id rejected the first.
      */
     suspend fun open() {
+        if (backend.hasOldWallet) {
+            // A wallet belongs to one 12id environment. The SDK can delete it only after it tried to open it; whether
+            // that worked does not matter.
+            try {
+                initialize()
+            } catch (e: OneTwoIdException) {
+                Log.i(TAG, "the old wallet did not open; deleting it", e)
+            }
+            reset()
+            backend.oldWalletDeleted()
+        }
+        initialize()
+    }
+
+    private suspend fun initialize() {
         OneTwoId.initialize(
             context,
             OneTwoIdConfig(
