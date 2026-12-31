@@ -297,6 +297,36 @@ export function ensureRegistry(deps: RegistryDeps, tenantId: string, credentialD
   })
 }
 
+/** Published revocable cred defs that cannot issue: none of their registries is active with room. */
+export function definitionsWithoutRegistry(db: Database): Promise<{ id: string; tenantId: string }[]> {
+  return db
+    .select({ id: ledgerObjects.id, tenantId: ledgerObjects.tenantId })
+    .from(ledgerObjects)
+    .innerJoin(tenants, eq(tenants.id, ledgerObjects.tenantId))
+    .where(
+      and(
+        eq(ledgerObjects.kind, 'credential_definition'),
+        eq(ledgerObjects.status, 'published'),
+        eq(ledgerObjects.revocable, true),
+        eq(tenants.status, 'ready'),
+        sql`not exists (select 1 from ${revocationRegistries} r
+                         where r.credential_definition_object_id = ${ledgerObjects.id} and r.status = 'active' and r.next_index < r.size)`
+      )
+    )
+}
+
+/**
+ * Run once at the start: gives every cred def without a usable registry a new one, or resumes the one a crash or an
+ * error interrupted. After a restore this is all of them, because dr-rebuild.sh retires the active registries. One
+ * after another, so that the ledger gets no burst; one that fails is tried again by the next offer (exchanges.ts).
+ */
+export async function ensureRegistries(deps: RegistryDeps): Promise<void> {
+  for (const { id, tenantId } of await definitionsWithoutRegistry(deps.db)) {
+    // Logged and kept on the registry row by advanceRegistry.
+    await ensureRegistry(deps, tenantId, id).catch(() => undefined)
+  }
+}
+
 /**
  * The allocator the issuing format service uses (format.ts). Idempotent per exchange: a retried issue gets the
  * slot it had. Takes the oldest active registry with room; the one that hands out its last index goes `full`.

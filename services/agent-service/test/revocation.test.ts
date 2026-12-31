@@ -6,14 +6,14 @@
 import assert from 'node:assert/strict'
 import { after, before, describe, it } from 'node:test'
 
-import { eq } from 'drizzle-orm'
+import { and, eq, inArray } from 'drizzle-orm'
 import pino from 'pino'
 
 import { createDatabase } from '../src/db/client.ts'
 import { ensureDatabase, runMigrations } from '../src/db/migrate.ts'
 import { ledgerObjects, outbox, revocationAllocations, revocationRegistries, tenants } from '../src/db/schema.ts'
 import { RevocationError, getRevocation, nextStatus, requestRevocationChange } from '../src/revocation/changes.ts'
-import { hasRegistryWithRoom, slotAllocator } from '../src/revocation/registries.ts'
+import { definitionsWithoutRegistry, hasRegistryWithRoom, slotAllocator } from '../src/revocation/registries.ts'
 import { statusListChange } from '../src/revocation/worker.ts'
 
 describe('nextStatus', () => {
@@ -144,6 +144,16 @@ describe('revocation against Postgres', { skip: database ? false : 'no test data
 
     assert.equal(await allocate({ tenantId: TENANT, credentialDefinitionId: 'Nym1111111111111111111:3:CL:8:default', credentialExchangeId: 'ex-old' }), null, 'a non-revocable cred def gets no slot')
     void otherCredDefId
+  })
+
+  it('finds the revocable cred defs that cannot issue, as after a restore', async () => {
+    const { db } = database!
+    const ids = async () => (await definitionsWithoutRegistry(db)).filter((d) => d.tenantId === TENANT).map((d) => d.id)
+    assert.deepEqual(await ids(), [], 'one registry still has room; the one that is not revocable needs none')
+    // What dr-rebuild.sh does after restoring the database.
+    const retired = await db.update(revocationRegistries).set({ status: 'full' }).where(and(eq(revocationRegistries.tenantId, TENANT), eq(revocationRegistries.status, 'active'))).returning()
+    assert.deepEqual(await ids(), [credDefId])
+    await db.update(revocationRegistries).set({ status: 'active' }).where(inArray(revocationRegistries.id, retired.map((r) => r.id)))
   })
 
   it('records requests, keeps them pending for the worker, and refuses anything out of revoked', async () => {

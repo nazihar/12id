@@ -177,7 +177,7 @@ try {
   const pending = new PendingCorrelations()
   const stopOutbox = startOutboxListener(agent, db, logger, pending)
   cleanup.push(async () => stopOutbox())
-  const exchanges: ExchangeDeps = { agent, db, didcommEndpoint: config.DIDCOMM_ENDPOINT, logger, pendingCorrelations: pending }
+  const exchanges: ExchangeDeps = { agent, db, didcommEndpoint: config.DIDCOMM_ENDPOINT, logger, pendingCorrelations: pending, startRegistry: () => undefined }
 
   // --- tenant, schema, revocable cred def + registry ----------------------------------------------------------
   const tenantId = await createTenantRecord(registryDeps, `${run}-bank`)

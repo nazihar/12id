@@ -231,7 +231,7 @@ describe('approval before issuing', { skip: database ? false : 'no test database
     const id = (await offer()).json().issuanceRequest.id
     const original = agent.client.offerCredential
     agent.client.offerCredential = async () => {
-      throw new AgentError(409, 'exchange', 'the credential definition has no revocation registry with room yet; publish it again to resume its registry')
+      throw new AgentError(409, 'exchange', 'the credential definition has no revocation registry with room yet; it is being created, try again in a minute')
     }
     try {
       const res = await call('POST', `/v1/change-requests/${id}/approve`, as('owner', 'ada'))

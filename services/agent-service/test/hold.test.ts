@@ -65,6 +65,7 @@ function fakeDeps(initial: { credentials?: FakeRecord[]; proofs?: FakeRecord[]; 
     didcommEndpoint: 'https://agent.test',
     logger: silent,
     pendingCorrelations: new PendingCorrelations(),
+    startRegistry: () => undefined,
   } as unknown as ExchangeDeps
   return { deps, calls, outboxRows, store }
 }
