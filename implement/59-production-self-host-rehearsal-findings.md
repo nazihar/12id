@@ -219,3 +219,25 @@ unless the client's monitoring watches it; the runbook says how. Our own staging
 `INTERNAL_NETWORKS` emptied, the edge restarted, `init.sh verify` passes. From the internet: the console's sign-in page 200, the
 backend API 401 without a key, the operator and service APIs 404, ledger and internal ports closed. Sign-up is refused, one
 operator exists, with its second factor. The night before, the first unattended backup reached staging and matched production's.
+
+## S4: the demo on production (2026-12-31)
+
+Demo Corp was made in the console as any client's organisation, with the same schema, card and proof templates as on
+staging. The website says Demo Corp; the Demo app keeps Jubilee, on purpose.
+
+- **Website:** `https://demo.12id.com`, 8 pages, 14 of 14 webhooks answered 200. `reference-credo.ts` passes from inside:
+  card in 16 s, transfer in 5 s.
+- **Face check:** its own AWS user that can only open Demo Corp's role. AWS refuses the role without the external ID. The
+  console's connection test passes; the settings and the four rules are the same as on staging.
+- **Demo app 21**, a signed build of `ed2e2b0`, installed over version 20 as an update: it opened at sign-in, deleted the
+  staging wallet and made a new one. Staging saw no request from it.
+
+| On the phone | Result | Face check |
+|---|---|---|
+| Card | issued | passed on attempt 1 |
+| Transfer of 1,000 | approved in 2.6 s | not asked |
+| Transfer of 5,000 | approved in 13 s, mostly the face check | passed on attempt 1 |
+
+All 17 webhooks of that test were answered 200 the first time, and no service logged an error.
+
+Not tested on production: the website's sign-in, `/staff`, `/atm` and `/shop` with the app.

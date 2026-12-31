@@ -1,6 +1,6 @@
 # Production as a rehearsal of a client's install: plan
 
-**Status (2026-12-30):** S3 is done: production runs 0.16.0 on `12id.com`. The 37 places where the guide or the scripts fell short are fixed on the branch for the next release. Next: S4.
+**Status (2026-12-31):** S3 and S6 are done. S4: the demo runs on production and passed on a phone (findings 59); the Demo app's release is left. The fixes from S3 are merged and wait for the next platform release. Next: S5.
 S1 is done and S2 is built and tested on throwaway servers (`59-production-self-host-rehearsal-findings.md`), `v0.16.0-rc.1` on staging since 2026-12-29. The Android SDK 0.7.0 passed on a phone, reading the ledger over HTTPS, the same day. Both were released on 2026-12-29: platform `v0.16.0` and SDK `sdk-android-v0.7.0`. The iOS SDK is not released yet. Nazihar agreed to the idea on 2026-12-27; the choices in "Open" are
 theirs. Evidence goes in `59-production-self-host-rehearsal-findings.md`. This replaces W5 and the go-live gate of
 [`18-phase-9-production.md`](18-phase-9-production.md).
