@@ -30,6 +30,8 @@ export interface ExchangeDeps {
   didcommEndpoint: string
   logger: PinoLogger
   pendingCorrelations: PendingCorrelations
+  /** Starts or resumes the next registry of a revocable cred def, in the background. */
+  startRegistry: (tenantId: string, credentialDefinitionObjectId: string) => void
 }
 
 type TenantAgent = Parameters<Parameters<RootAgent['modules']['tenants']['withTenantAgent']>[1]>[0]
@@ -120,7 +122,8 @@ export async function offerCredential(
   if (schema.status === 'deprecated' || credDef.status !== 'published') throw new ExchangeError(409, 'schema version is deprecated for new offers')
   // Refused here rather than when the holder answers: issuing without a slot would make the credential unrevocable.
   if (credDef.revocable && !(await hasRegistryWithRoom(deps.db, credDef.id))) {
-    throw new ExchangeError(409, 'the credential definition has no revocation registry with room yet; publish it again to resume its registry')
+    deps.startRegistry(tenantId, credDef.id)
+    throw new ExchangeError(409, 'the credential definition has no revocation registry with room yet; it is being created, try again in a minute')
   }
 
   const attributes = buildOfferAttributes(schema.attributes, input.values, Math.floor(Date.now() / 1000))

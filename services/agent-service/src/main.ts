@@ -24,7 +24,7 @@ import { startReconciler } from './exchanges/reconcile.ts'
 import { commandRoutes } from './http/command-routes.ts'
 import { type ReadinessReport, buildInternalApi } from './http/internal-api.ts'
 import { type EventSource, InFlightTracker, createDrain } from './lifecycle/drain.ts'
-import { type RegistryDeps, slotAllocator } from './revocation/registries.ts'
+import { type RegistryDeps, ensureRegistries, ensureRegistry, slotAllocator } from './revocation/registries.ts'
 import { startRevocationWorker } from './revocation/worker.ts'
 
 const config = loadConfig()
@@ -83,7 +83,14 @@ const internalApi = buildInternalApi({
   commands: commandRoutes({
     onboarding: shared,
     catalogue: shared,
-    exchanges: { agent, db, didcommEndpoint: config.DIDCOMM_ENDPOINT, logger, pendingCorrelations },
+    exchanges: {
+      agent,
+      db,
+      didcommEndpoint: config.DIDCOMM_ENDPOINT,
+      logger,
+      pendingCorrelations,
+      startRegistry: (tenantId, id) => void ensureRegistry(registryDeps, tenantId, id).catch(() => undefined),
+    },
     revocation: { db },
     outbox: { db, settleMs: config.OUTBOX_SETTLE_MS },
   }),
@@ -92,6 +99,7 @@ await internalApi.listen({ host: config.INTERNAL_API_HOST, port: config.INTERNAL
 const stopReconciler = startReconciler(agent, db, { ttlMs: config.RECONCILE_TTL_MS, intervalMs: config.RECONCILE_INTERVAL_MS }, logger)
 const stopOutboxPrune = startOutboxPrune(db, { retentionDays: config.OUTBOX_RETENTION_DAYS, intervalMs: config.OUTBOX_PRUNE_INTERVAL_MS }, logger)
 const stopMessagePurge = startMessagePurge(agent, db, { intervalMs: config.MESSAGE_PURGE_INTERVAL_MS }, logger)
+void ensureRegistries(registryDeps).catch((error: unknown) => logger.error({ err: error }, 'revocation registries not checked'))
 const stopRevocationWorker = startRevocationWorker(agent, db, { intervalMs: config.REVOCATION_INTERVAL_MS }, logger)
 
 const drain = createDrain(

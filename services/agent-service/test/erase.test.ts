@@ -39,6 +39,7 @@ function fakeDeps(records: { credentials?: { id: string; state: string }[]; proo
     didcommEndpoint: 'https://agent.test',
     logger: silent,
     pendingCorrelations: new PendingCorrelations(),
+    startRegistry: () => undefined,
   } as unknown as ExchangeDeps
   return { deps, deleted }
 }
