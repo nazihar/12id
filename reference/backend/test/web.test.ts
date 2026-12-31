@@ -23,6 +23,7 @@ const config: Config = {
   dataFile: '',
   appDownloadUrl: null,
   contactEmail: null,
+  bankName: 'Test & Co',
   tenant: {
     credentialDefinitionId: 'cred-def-1',
     credential: { validDays: 365, attributes: { memberId: '{memberId}' } },
@@ -242,6 +243,13 @@ test('payment from the website: needs the session, sends the amount for the face
   }
   const { payments } = (await call('GET', '/web/account', undefined, { cookie })).json
   assert.deepEqual(payments.map((p: { amount: string }) => p.amount).sort(), ['1000', '50000'])
+})
+
+test('the pages name the bank from the settings', async () => {
+  for (const path of ['/', '/bank', '/staff', '/atm', '/q', '/privacy']) {
+    const html = await (await fetch(`${base}${path}`)).text()
+    assert.ok(html.includes('Test &#38; Co') && !html.includes('{{') && !html.includes('Jubilee'), path)
+  }
 })
 
 test('a page is off until its template is set', async () => {

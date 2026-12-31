@@ -188,7 +188,7 @@ export function createApp(deps: AppDeps): Server {
 
     if (is('GET', '/healthz')) return { ok: true }
     if (is('GET', '/privacy') || is('GET', '/delete-account')) {
-      const html = pathname === '/privacy' ? privacyPage(config.contactEmail) : deletionPage(config.contactEmail)
+      const html = pathname === '/privacy' ? privacyPage(config.contactEmail, config.bankName) : deletionPage(config.contactEmail)
       response.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=300' }).end(html)
       return undefined
     }

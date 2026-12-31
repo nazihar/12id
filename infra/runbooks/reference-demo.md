@@ -4,6 +4,10 @@ What it is: `reference/` (a stand-in customer backend and an Android app), descr
 
 On the VM it lives in `/opt/12id-reference/backend`, with three files that exist only there: `.env`, `tenant.json` and `data/store.json`.
 
+**On production** (`demo.12id.com`, since 2026-12-31) it is set up the same way, with three differences: the site file is
+`infra/env/production/caddy/demo.caddy`, `BANK_NAME=Demo Corp` in `.env` (the tenant's name there, chosen by Nazihar), and
+`PLATFORM_API_URL=https://api.12id.com`. The deploy user is `12id`, uid 1000 must own `data/`. Its address and login are not in this repository.
+
 ## First deployment
 
 1. **The tenant, in the console** (as a customer would; `reference/README.md` "In the 12iD console"):
@@ -18,7 +22,8 @@ On the VM it lives in `/opt/12id-reference/backend`, with three files that exist
 3. **The settings**, on the VM:
    ```bash
    cd /opt/12id-reference/backend
-   install -m 600 env.example .env && nano .env      # PLATFORM_API_KEY, WEBHOOK_SECRET, ACCESS_CODE, APP_DOWNLOAD_URL
+   install -m 600 env.example .env && nano .env      # PLATFORM_API_URL, APP_DOWNLOAD_URL, CONTACT_EMAIL, BANK_NAME
+   ./set-env.sh PLATFORM_API_KEY WEBHOOK_SECRET ACCESS_CODE   # hidden, one by one
    docker run --rm --env-file .env -v "$PWD":/app:ro -w /app node:22.20.0-bookworm-slim node src/tenant-info.ts   # prints the ids
    cp tenant.example.json tenant.json && nano tenant.json
    mkdir -p data && docker compose up -d

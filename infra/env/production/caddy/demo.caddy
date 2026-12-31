@@ -1,0 +1,15 @@
+# The reference integration's backend (reference/backend, infra/runbooks/reference-demo.md): a stand-in
+# customer backend for demos, run from its own compose file, not from the release bundle. It is a customer
+# of the platform like any other: an API key and signed webhooks, nothing internal. The app and the
+# platform's webhooks both arrive here. Imported by infra/compose/caddy/Caddyfile.
+demo.12id.com {
+	import hardening
+	import tls_{$EDGE_TLS}
+
+	import per_ip_limit demo_per_ip 300 1m
+	request_body {
+		max_size 1MB
+	}
+
+	reverse_proxy 127.0.0.1:3700
+}

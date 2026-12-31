@@ -24,6 +24,7 @@ const config: Config = {
   dataFile: '',
   appDownloadUrl: 'https://example.test/app.apk',
   contactEmail: 'privacy@example.test',
+  bankName: 'Test & Co',
   tenant: {
     credentialDefinitionId: 'cred-def-1',
     credential: { validDays: 365, attributes: { fullName: '{name}', memberId: '{memberId}', level: '2' } },

@@ -23,6 +23,7 @@ const config: Config = {
   dataFile: '',
   appDownloadUrl: null,
   contactEmail: null,
+  bankName: 'Test & Co',
   tenant: {
     credentialDefinitionId: 'cred-def-1',
     credential: { validDays: 365, attributes: { memberId: '{memberId}' } },
