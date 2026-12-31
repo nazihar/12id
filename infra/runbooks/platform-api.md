@@ -92,7 +92,7 @@ endorser, ~0.5 s); a `failed` tenant can be retried with `POST /admin/tenants/<i
   need no endorser). Checks behind the alerts, in `agent_service`:
   - stuck changes (`RevocationChangesStuck`): `SELECT tenant_id, registry_id, status, ledger_status, pending_since FROM revocation_allocations WHERE pending_since IS NOT NULL ORDER BY pending_since`, and agent-service's log line "revocation changes not written". The usual cause is the ledger (check the write probe);
   - a registry that stopped (`RevocationRegistryFailing`): `SELECT tag, status, last_error FROM revocation_registries WHERE status NOT IN ('active', 'full')`. An endorser refusal or a ledger error; the tenant publishing its credential definition again (console or `POST /v1/credential-definitions`) resumes it where it stopped;
-  - no room (`RevocableDefinitionCannotIssue`): offers for that definition answer 409 until a registry is active. The next one is normally created at 80% use; the same resume applies.
+  - no room (`RevocableDefinitionCannotIssue`): offers for that definition answer 409 until a registry is active. The next one is normally created at 80% use, and at agent-service's start for every definition without one (after a restore that is all of them). A refused offer starts one too, so try again after a minute; the same resume applies.
   - Tails files are in `/opt/12id/tails` (uid 1000), served at `https://<AGENT_HOST>/tails/<hash>`; `.base-url` records that URL, and `deploy.sh` refuses to change it.
 - **Mediator upgrades:** re-apply both patched files (`infra/staging/mediator/patch/`).
 - **Backups:** `platform_api` is included in `backup-postgres.sh`; restore as for the agent databases.

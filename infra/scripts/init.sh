@@ -12,6 +12,8 @@
 #
 #   configure                   asks for the domain, the addresses and the mail server, writes infra/env/$ENV.env
 #
+#   images                      fetches every image of the release beforehand (`deploy` fetches what is missing)
+#
 # Steps, in order (`all` runs them; each one is safe to run again and keeps what exists):
 #   check                       tools, Docker, size, the environment file, the certificate, DNS, ports, the
 #                               registry, mail, and before the first start: the network as the containers see it
@@ -366,6 +368,8 @@ check_tls() {
       if [ -n "$ca" ]; then
         if sudo test -s "$ca"; then
           sudo openssl verify -CAfile "$ca" -untrusted "$cert" "$cert" > /dev/null 2>&1 && ok "TLS: $cert chains to EDGE_CA_FILE" || fail "$cert does not chain to $ca"
+          # The services read it as an ordinary user; without this they start and then trust nothing.
+          case "$(sudo stat -Lc %A "$ca")" in ???????r*) ;; *) fail "EDGE_CA_FILE $ca is not readable by the services: sudo chmod 644 $ca" ;; esac
         else fail "EDGE_CA_FILE $ca is missing or empty"; fi
       elif sudo openssl verify -untrusted "$cert" "$cert" > /dev/null 2>&1; then ok "TLS: $cert chains to a public CA"
       else fail "$cert is not from a CA this host trusts: set EDGE_CA_FILE to your CA's certificate"; fi
@@ -772,6 +776,23 @@ publish_genesis() {
   say "  genesis $version published, signed, sha256 $sha"
 }
 
+# Every image as the Compose files name it, from release.env alone: it also works on a machine without settings.
+step_images() {
+  local var value registry version ref n=0
+  [ -s "$RELEASE_FILE" ] || die "no $RELEASE_FILE"
+  registry="$(sed -n 's/^REGISTRY=//p' "$RELEASE_FILE")"; version="$(sed -n 's/^VERSION=//p' "$RELEASE_FILE")"
+  while IFS='=' read -r var value; do
+    case "$var" in
+      *_DIGEST) ref="$registry/12id-$(tr 'A-Z_' 'a-z-' <<< "${var%_DIGEST}"):$version@$value" ;;
+      *_IMAGE) ref="$value" ;;
+      *) continue ;;
+    esac
+    docker pull -q "$ref" > /dev/null < /dev/null || die "cannot pull $ref (docker login?)"
+    n=$((n + 1)); say "  $ref"
+  done < "$RELEASE_FILE"
+  say "$n images of $version are here"
+}
+
 # The edge serves the genesis, which the endorser bootstrap and the agents fetch through it (review 3).
 publish_edge() {
   local url want got n=0 mode
@@ -1114,6 +1135,7 @@ case "$cmd" in
   configure) step_configure ;;
   upgrade) step_upgrade "$@" ;;
   check) step_check ;;
+  images) step_images ;;
   keys)
     recipients=()
     while [ $# -gt 0 ]; do

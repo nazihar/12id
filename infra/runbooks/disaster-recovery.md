@@ -57,7 +57,9 @@ records; `agent_service` maps them (tenants, catalogue, outbox). **Restore both 
     credential could get the slot of one issued after the backup; revoking either would revoke both. So every
     registry that was active is retired: `dr-rebuild.sh restore` does it, and after restoring `agent_service` by
     hand run `UPDATE revocation_registries SET status = 'full' WHERE status = 'active'` before agent-service
-    starts. Issuing continues on new registries.
+    starts. At its start agent-service makes a new registry for each definition, one after another, about 10
+    seconds each; until then offers for that definition answer 409. Releases up to 0.16.0 do not: publish each
+    credential definition again (console or `POST /v1/credential-definitions`).
 
 ## The mediator queue
 `message_pickup.queued_message` holds still-encrypted messages waiting for a poll. Restoring an old copy
@@ -127,6 +129,21 @@ own certificate if you use one. The trustee seeds only if the ledger cannot be r
    genesis carries the old address: publish a rotated genesis ([genesis-rotation.md](genesis-rotation.md)).
 5. **Afterwards:** take the offline key's media away, give the backup machine access to the new host, and consider rotating
    the secrets.
+
+## Rehearsing the whole host
+Do it once before real users, and after a change to the setup. The real host keeps running, so the copy must never reach it.
+1. **A fresh machine** as above, with the tools, the bundle and **all images** of the release that made the backup
+   (`offline-kit.sh load`, or `init.sh images`), and the encrypted backup.
+2. **Cut its network before anything is decrypted**, and leave it cut. The backup holds the validators' keys, the mail password,
+   the face-check vendor's access and the webhooks of the real installation: a copy that is online would write to the
+   real ledger's validators, send mail and call your customers' systems.
+3. As the deploy user: `REHEARSAL=1 OFFLINE_KEY=/dev/shm/offline.key BACKUP=/path/to/<backup> infra/scripts/dr-rebuild.sh all`.
+   The hostnames lead to the machine itself, with a certificate authority of its own. It ends with `init.sh verify`, where only
+   the mail server cannot be reached. The key belongs in memory (`/dev/shm`) or on removable media, not on the disk.
+4. **Compare** the row counts it prints with the real host's at the time of the backup.
+5. **Delete the machine**, its volumes, the key and the copy of the backup. Never connect it to a network.
+
+It does not cover what needs the outside: the face check, webhooks, mail and real phones.
 
 ## Drills
 | Drill | Where | Last run |
