@@ -209,6 +209,9 @@ export async function createAgent() {
     // request to the WS server
     inboundTransport?.server?.on('upgrade', (request, socket, head) => {
         socketServer.handleUpgrade(request, socket, head, (socket) => {
+            // 12id patch: ws reports a frame it refuses as an 'error' on this connection and closes it. Node ends the
+            // whole process when nobody listens for it.
+            socket.on('error', (error) => logger.warn('websocket closed after an error', { reason: error.message }));
             socketServer.emit('connection', socket, request);
         });
     });
