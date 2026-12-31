@@ -58,7 +58,7 @@ person's name or face is shown, and leave out the camera screen. Most phones tod
 
 | Form | Answer |
 |---|---|
-| Privacy policy | `https://demo.12id.naziharitsolution.com/privacy` |
+| Privacy policy | `https://demo.12id.com/privacy` |
 | Ads | No, the app contains no ads |
 | App access | **All or some functionality is restricted.** Instructions below |
 | Content rating | Questionnaire below; expected result Everyone / PEGI 3 / IARC 3+ |
@@ -70,11 +70,11 @@ person's name or face is shown, and leave out the camera screen. Most phones tod
 | Financial features | **"My app doesn't provide any financial features."** The app moves no money and holds no accounts; the description says so. (Judgement call: if a reviewer disagrees, answer their question by pointing at the description's second paragraph, not by declaring banking features the app does not have.) |
 | Health | No health features |
 | Advertising ID | No, the app does not use the advertising ID (no `AD_ID` permission) |
-| Account deletion | Users can create an account: **Yes**. Deletion URL: `https://demo.12id.naziharitsolution.com/delete-account`. In-app: Profile → Delete my account |
+| Account deletion | Users can create an account: **Yes**. Deletion URL: `https://demo.12id.com/delete-account`. In-app: Profile → Delete my account |
 
 **App access instructions** (name: "Demo access"):
 
-> Sign in with any name. The access code is shown under the code field on the sign-in screen; tap it to fill it in. At the first sign-in the app asks for a photo of your face (it uses the phone's camera app), then a short face check with the front camera; the card arrives after it. "Send money" with an amount under 5000 is approved without the camera; 5000 or more asks for the face check again. "Scan" reads the QR code of the demo's own web pages with the back camera (for example https://demo.12id.naziharitsolution.com/shop); no picture is kept or sent. Profile → Delete my account removes everything. No real money is involved.
+> Sign in with any name. The access code is shown under the code field on the sign-in screen; tap it to fill it in. At the first sign-in the app asks for a photo of your face (it uses the phone's camera app), then a short face check with the front camera; the card arrives after it. "Send money" with an amount under 5000 is approved without the camera; 5000 or more asks for the face check again. "Scan" reads the QR code of the demo's own web pages with the back camera (for example https://demo.12id.com/shop); no picture is kept or sent. Profile → Delete my account removes everything. No real money is involved.
 
 **Content rating questionnaire:** email `licence@nazihargroup.com`; category **All other app types**. Answer **No** to: violence, sexuality, language, controlled substances, gambling, user-generated content or user-to-user interaction, sharing the user's location, purchases of digital goods, unrestricted web access. (The app shows the user's own name and a photo they take of themselves; nothing is shared with other users.)
 
@@ -106,4 +106,4 @@ person's name or face is shown, and leave out the camera screen. Most phones tod
 1. **Setup → App signing:** keep "Google-generated key" (Play App Signing). The first upload makes the AAB's certificate (`CN=12iD reference app`, the reference keystore in `offline-keys/`) the **upload key**. Keep that keystore safe: without it, no update can be uploaded until Google resets the upload key.
 2. **Test and release → Internal testing:** create a release, upload `12id-demo.aab` from the latest `reference-app-vN` release in `nazihar/12id-maven`, release name `13`, notes "First release: Jubilee Islami Digital Bank demo with AWS face checks." Add testers by email list.
 3. Play warns that the bundle has no native debug symbols (CI has no NDK). It is only a warning: crash reports for the native libraries will be less readable.
-4. **Production:** a personal developer account created after November 2023 must first run a closed test with at least 12 testers for 14 days; an organisation account (needs a D-U-N-S number) does not. Keep `demo.12id.naziharitsolution.com` and staging up while Google reviews: the review signs in and runs the flows.
+4. **Production:** a personal developer account created after November 2023 must first run a closed test with at least 12 testers for 14 days; an organisation account (needs a D-U-N-S number) does not. Keep `demo.12id.com` up while Google reviews: the review signs in and runs the flows.

@@ -140,8 +140,8 @@ staging deploy each need Nazihar's word.
    memory limit is 256 MB, so it needs no larger VM.
 3. **The face check** with AWS: a new AWS key for production, and the demo bank's external ID in the AWS role.
 4. **The Demo app:** a new version that points to production, with production's genesis key. The addresses are build
-   settings, so staging keeps a test build. **To check first:** what the app does when it is updated while it still holds a
-   staging card. It must start clean, not fail.
+   settings, so staging keeps a test build. The bank in the app stays Jubilee; the website and everything else on
+   production say Demo Corp. Installed over a staging version, it starts again at sign-in and deletes the old wallet.
 5. **It needs the new Android SDK** (C), and passes production's genesis key itself, as a client's app does.
 
 Everyone who has the demo today needs the new app and a new card. Staging's demo keeps running until production's has
