@@ -12,6 +12,8 @@ for key in "$@"; do
   read -rs -p "$key (hidden): " value; echo
   value="${value//[[:space:]]/}"
   [ -n "$value" ] || { echo "  kept"; continue; }
+  # Compose would read a $, a quote or a # in the file as something else.
+  [[ "$value" =~ ^[A-Za-z0-9_.:/+=@-]+$ ]] || { echo "  only letters, digits and _ . : / + = @ -; nothing changed" >&2; exit 1; }
   case "$key:$value" in
     PLATFORM_API_KEY:12id_sk_* | WEBHOOK_SECRET:whsec_*) ;;
     PLATFORM_API_KEY:*) echo "  an API key starts with 12id_sk_; nothing changed" >&2; exit 1 ;;

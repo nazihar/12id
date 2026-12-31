@@ -6,7 +6,8 @@ On the VM it lives in `/opt/12id-reference/backend`, with three files that exist
 
 **On production** (`demo.12id.com`, since 2026-12-31) it is set up the same way, with three differences: the site file is
 `infra/env/production/caddy/demo.caddy`, `BANK_NAME=Demo Corp` in `.env` (the tenant's name there, chosen by Nazihar), and
-`PLATFORM_API_URL=https://api.12id.com`. The deploy user is `12id`, uid 1000 must own `data/`. Its address and login are not in this repository.
+`PLATFORM_API_URL=https://api.12id.com`. The deploy user is `12id` with
+uid 1002, and the container runs as uid 1000: `sudo install -d -o 1000 -g 1000 -m 0700 data`. The nightly backup leaves this folder out. Its address and login are not in this repository.
 
 ## First deployment
 
