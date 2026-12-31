@@ -29,6 +29,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Config } from './config.ts'
 import { HttpError, sameSecret, sha256 } from './http.ts'
 import type { Action, OutsideRequest, Store, User } from './store.ts'
+import { escape } from './pages.ts'
 import { isLate } from './webhooks.ts'
 
 /**
@@ -153,6 +154,8 @@ export function createWeb({ config, store, begin, readJson }: WebDeps) {
   const atmOn = Object.hasOwn(tenant.actions, 'cashWithdrawal')
   const shopOn = Object.hasOwn(tenant.actions, 'transfer')
   const codes = new Map<string, Code>()
+  // The pages name the bank as `{{bank}}`.
+  const pages = new Map(Object.entries(FILES).filter(([, f]) => f.type.startsWith('text/html')).map(([path, f]) => [path, f.body.toString('utf8').replaceAll('{{bank}}', () => escape(config.bankName))]))
 
   /**
    * A real bank answers the same for an unknown customer, so that nobody can try out numbers. Here a
@@ -280,7 +283,7 @@ export function createWeb({ config, store, begin, readJson }: WebDeps) {
           // Only this page's own files run, and no other site can show the page inside its own.
           'content-security-policy': "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
         })
-        .end(body)
+        .end(pages.get(pathname) ?? body)
       return null
     }
 

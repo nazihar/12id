@@ -43,6 +43,8 @@ export interface Config {
   appDownloadUrl: string | null
   /** Shown on the privacy and account-deletion pages (pages.ts). */
   contactEmail: string | null
+  /** The made-up bank's name on the web pages. The app has its own (reference/android, bankName). */
+  bankName: string
   tenant: Tenant
 }
 
@@ -61,6 +63,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     dataFile: env.DATA_FILE ?? './data/store.json',
     appDownloadUrl: env.APP_DOWNLOAD_URL || null,
     contactEmail: env.CONTACT_EMAIL || null,
+    bankName: env.BANK_NAME || 'Jubilee Islami Digital Bank',
     tenant: loadTenant(env.TENANT_FILE ?? './tenant.json'),
   }
 }

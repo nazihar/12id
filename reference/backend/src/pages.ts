@@ -8,7 +8,7 @@ const UPDATED = '23 December 2026'
 const COMPANY = 'Nazihar Sourcing Limited'
 const ADDRESS = 'Suite 2, 10 Abbey Parade, London SW19 1DG, United Kingdom'
 
-const escape = (text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
+export const escape = (text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 
 function page(title: string, body: string): string {
   return `<!DOCTYPE html>
@@ -37,12 +37,12 @@ ${body}
 const contact = (email: string | null) =>
   email ? `<a href="mailto:${escape(email)}">${escape(email)}</a>` : 'the address given in the app\'s store listing'
 
-export function privacyPage(contactEmail: string | null): string {
+export function privacyPage(contactEmail: string | null, bankName: string): string {
   return page('Privacy policy', `
 <h1>12iD Demo: privacy policy</h1>
 <p class="muted">Last updated ${UPDATED}</p>
 
-<p>12iD Demo shows how a bank's app can use 12iD, a digital identity wallet: the app keeps a verified customer card on your phone and uses it to approve transfers, with a face check where the bank asks for one. <strong>Jubilee Islami Digital Bank is a made-up bank.</strong> There are no real accounts and no real money: balances, transactions and transfers in the app are demo figures.</p>
+<p>12iD Demo shows how a bank's app can use 12iD, a digital identity wallet: the app keeps a verified customer card on your phone and uses it to approve transfers, with a face check where the bank asks for one. <strong>${escape(bankName)} is a made-up bank.</strong> There are no real accounts and no real money: balances, transactions and transfers in the app are demo figures.</p>
 
 <h2>Who we are</h2>
 <p>The app, the demo's server and the 12iD platform are run by <strong>${COMPANY}</strong>, ${ADDRESS}. We decide how your data is used (the "controller" under UK data protection law). Contact: ${contact(contactEmail)}.</p>
