@@ -24,13 +24,22 @@
 # 7. secrets-entrypoint.sh (Phase 9 W2, review M11): reads NAME_FILE secrets (and NAME_URL_PASSWORD)
 #    into the environment, then execs the image's unchanged command. Not a patch of upstream code.
 #
+# 8. ws 8.23.4 over the image's 8.18.3 (2026-12-31): anyone can open a WebSocket on the mediator, and a stream of
+#    tiny chunks could block the older versions (GHSA-25qv-j4h4-x525). The package has no dependencies, so its
+#    files are replaced in place. Drop this once the pinned image brings 8.23.4 or later.
+#
 # Everything else is the pinned image. Re-check every file on every mediator upgrade.
 # Pinned by digest (Phase 9 M17): the tag is upstream's commit, but a tag can be re-pushed.
+FROM alpine:3.22@sha256:5291449c3df73caf6ed85e649dec1b9e818b39a5d8c871e97afc13e9cd5e8fa8 AS ws
+ADD --checksum=sha256:59990f8b4b3109a7ad3ce00796bf5bfc59a87e2897e9d104b799e0517339ac76 https://registry.npmjs.org/ws/-/ws-8.23.4.tgz /ws.tgz
+RUN tar -xzf /ws.tgz
+
 FROM ghcr.io/openwallet-foundation/didcomm-mediator-credo/mediator:375518d@sha256:4e0cbbd28b19c3d473fbc64155b5f19b35da6850642414213664b5bdc8ef7976
 COPY --chown=agent:agent patch/TransportQueuePostgres.js /app/packages/transport-queue-postgres/build/TransportQueuePostgres.js
 COPY --chown=agent:agent patch/agent.js /app/apps/mediator/build/agent.js
 COPY --chown=agent:agent patch/index.js /app/apps/mediator/build/index.js
 COPY --chown=agent:agent patch/queryToDrizzlePostgres.mjs /app/node_modules/.pnpm/@credo-ts+drizzle-storage@0.6.0_@hyperledger+anoncreds-shared@0.3.4_drizzle-orm@0.44.7__9bddfa36e957075bf8704d55767df5f1/node_modules/@credo-ts/drizzle-storage/build/adapter/queryToDrizzlePostgres.mjs
+COPY --from=ws --chown=agent:agent /package/ /app/node_modules/.pnpm/ws@8.18.3/node_modules/ws/
 COPY --chmod=0555 secrets-entrypoint.sh /usr/local/bin/secrets-entrypoint.sh
 ENTRYPOINT ["/usr/local/bin/secrets-entrypoint.sh"]
 CMD ["node", "apps/mediator/build/index.js"]
