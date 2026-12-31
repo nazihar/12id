@@ -28,6 +28,9 @@
 #    tiny chunks could block the older versions (GHSA-25qv-j4h4-x525). The package has no dependencies, so its
 #    files are replaced in place. Drop this once the pinned image brings 8.23.4 or later.
 #
+# 9. apps/mediator/build/agent.js (2026-12-31): an 'error' listener on each WebSocket. Without it a message that ws
+#    refuses, such as one over the limit of item 3, ended the whole process instead of that one connection.
+#
 # Everything else is the pinned image. Re-check every file on every mediator upgrade.
 # Pinned by digest (Phase 9 M17): the tag is upstream's commit, but a tag can be re-pushed.
 FROM alpine:3.22@sha256:5291449c3df73caf6ed85e649dec1b9e818b39a5d8c871e97afc13e9cd5e8fa8 AS ws
