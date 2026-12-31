@@ -105,7 +105,7 @@ stage_prep() {
   # A new host key takes the lost one's place in this environment's rule: the first recipient.
   mkdir -p "$R/secrets" && chmod 700 "$R/secrets"
   rule="$(awk -v env="infra/env/$ENV/secrets/" 'index($0, "path_regex: " env) { grab = 1; next } grab && /age:/ { print; exit }' "$R/.sops.yaml")"
-  old="$(grep -oE 'age1[a-z0-9]+' <<< "$rule" | head -1)"
+  old="$(grep -oE 'age1[a-z0-9]+' <<< "$rule" | head -1 || true)"
   [ -n "$old" ] || die "$R/.sops.yaml has no rule for $ENV"
   (umask 077; age-keygen -o "$R/secrets/age.key" 2> /dev/null)
   new="$(age-keygen -y "$R/secrets/age.key")"
@@ -189,6 +189,7 @@ stage_ledger() {
   else
     say "no validators in this backup: an existing network, nothing to restore"
   fi
+  [ -d "$R/tls" ] || sudo install -d -m 700 "$R/tls"    # before Docker makes it, open to all
   deploy edge up -d    # serves the genesis, which the agents fetch at their start
   if [ "${REHEARSAL:-}" = 1 ]; then
     n=0
@@ -196,7 +197,6 @@ stage_ledger() {
       n=$((n + 1)); [ "$n" -lt 60 ] || die "Caddy made no certificate authority within a minute (docker logs edge-caddy-1)"
       sleep 1
     done
-    [ -d "$R/tls" ] || sudo install -d -m 700 "$R/tls"
     # Readable by everyone: the services run as an ordinary user.
     docker exec edge-caddy-1 cat /data/caddy/pki/authorities/local/root.crt | sudo install -m 644 /dev/stdin "$R/tls/rehearsal-ca.pem"
     put EDGE_CA_FILE "$R/tls/rehearsal-ca.pem"

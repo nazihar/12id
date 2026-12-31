@@ -241,3 +241,33 @@ staging. The website says Demo Corp; the Demo app keeps Jubilee, on purpose.
 All 17 webhooks of that test were answered 200 the first time, and no service logged an error.
 
 Not tested on production: the website's sign-in, `/staff`, `/atm` and `/shop` with the app.
+
+## S5: the restore, on a throwaway machine (2026-12-31)
+
+A Rocky Linux 9.9 machine (a container with its own Docker on the Windows laptop), bundle 0.16.0, all images fetched
+beforehand, then no network at all. Only one encrypted backup from staging and the offline key, which Nazihar put in.
+
+| Run | Backup | Time | Result |
+|---|---|---|---|
+| 1, 0.16.0's script by hand | last night's, before Demo Corp | just under 4 min | 10 databases, 4 validators, a ledger write, the same endorser DID and genesis |
+| 2, the same | an extra one with Demo Corp | about 4 min | 28 row counts equal production's, ledger 116 entries, tails file complete |
+| 3, the fixed script, `REHEARSAL=1` | the same | about 90 s | the same; `init.sh verify` passes, only the mail sign-in warns |
+
+**Demo Corp's keys work on the copy:** a restored card was suspended and reinstated; a new Credo wallet got a card, answered
+two proof requests, and the card was revoked.
+
+**Found and fixed on the branch:**
+1. **After a restore no revocable card could be issued.** The restore retires the active registries, and nothing made new ones
+   until the definition was published again. agent-service now does it at its start (active 17 s after the start) and when
+   an offer is refused (accepted 9 s later). While it generates one it answers nothing for up to 4.6 s.
+2. `REHEARSAL=1` needed the internet: containers did not know the names or trust the certificate. It now also refuses to run
+   where the real host answers.
+3. An `EDGE_CA_FILE` that only root can read passed `check`, and the first service that needs it failed.
+4. A failed job's reason was only in `docker logs`; `dr-rebuild.sh` shows it now.
+5. The pull token was only on the server that is lost. The guide says to keep it with the offline key, and `init.sh images`
+   fetches everything beforehand.
+6. The write probe measured with the wall clock, and once reported a negative duration.
+
+**Not tested:** `all` in one go with the fixed script (its steps were run one by one), `init.sh images`, the fixes in a built
+image (the sources were mounted), a console sign-in on the copy, and what needs the outside: the face check, webhooks, mail,
+a real phone.
