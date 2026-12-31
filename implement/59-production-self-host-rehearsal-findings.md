@@ -214,3 +214,8 @@ tested there: SELinux, a reboot, a real mail sign-in.
 
 The rest were single sentences in the guide or in a script's output. Not changed: the pull still tells nobody when it fails
 unless the client's monitoring watches it; the runbook says how. Our own staging does not watch it yet.
+
+## S6: the console made public (2026-12-31)
+`INTERNAL_NETWORKS` emptied, the edge restarted, `init.sh verify` passes. From the internet: the console's sign-in page 200, the
+backend API 401 without a key, the operator and service APIs 404, ledger and internal ports closed. Sign-up is refused, one
+operator exists, with its second factor. The night before, the first unattended backup reached staging and matched production's.

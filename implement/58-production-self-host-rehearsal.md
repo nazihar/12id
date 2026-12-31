@@ -121,9 +121,8 @@ staging deploy each need Nazihar's word.
   guide is unclear is written down. Someone new to 12iD would find more; that is left to the first client.
 - **Without internet, with three exceptions** in the firewall: mail, as in S1, and two because it also serves the demo,
   Let's Encrypt for the certificates and AWS for the face check. A closed-off bank brings its own certificate and uses Prism.
-- **Console:** reachable only from the office Wi-Fi's public address, in `INTERNAL_NETWORKS` (Nazihar, 2026-12-30: so that
-  their phone can use it too). It needs no VPN. If the internet provider changes the address, the console stops answering
-  until the new one is set over SSH. The address stays out of the repository.
+- **Console:** installed closed, reachable only from the office Wi-Fi's public address, in `INTERNAL_NETWORKS`, and tested that
+  way from inside and outside. Open since S6.
 - **Addresses:** `api`, `console`, `agent`, `mediator`, `genesis`, `vdr` and `demo` under `12id.com`. `api` to `vdr` are
   already in `infra/env/production.env`.
 - **Ledger:** network and namespace `onetwoid`, as the product is called (Nazihar, 2026-12-30). Staging keeps `twelveid:staging`.
@@ -153,14 +152,13 @@ passed the checks below.
 - **Restore** last night's backup on a throwaway machine with the offline key only, the ledger included.
 - From then on every release goes to production after staging. That second install rehearses each client's upgrade.
 
-### S6: open the console, for demonstrations
-After S5 our own console becomes public (Nazihar, 2026-12-30), so that it can be shown anywhere. A client's install keeps
-it closed; the guide does not change.
-- **How:** `INTERNAL_NETWORKS` empty, then `outside-check.sh --console-open`. No new code. It opens the backend part of
-  the API as well, which then relies on its API keys, as on staging today.
-- **What protects it then:** no sign-up, a password and a second factor, a lock after wrong tries.
-- **Before opening:** S5 has passed with the console closed; only accounts that are needed exist, each with its second
-  factor set; demonstrations use an account of the demo bank, never an operator's.
+### S6: the console is open, for demonstrations (done 2026-12-31)
+Our own console is public, so that it can be shown anywhere. Nazihar moved this before S4 and S5 on 2026-12-31, after the
+closed setup had been tested from inside and outside. A client's install keeps it closed; the guide does not change.
+- **How:** `INTERNAL_NETWORKS` empty, then the edge again. It opens the backend part of the API as well, which then relies on
+  its API keys, as on staging.
+- **What protects it:** no sign-up, a password and a second factor, a "not a robot" check, a lock after wrong tries.
+- **Demonstrations** use an account of the demo bank, never an operator's.
 - **Back:** put the office address in again; one setting and a restart of the edge.
 
 ## Done when
