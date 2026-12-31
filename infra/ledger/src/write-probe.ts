@@ -53,7 +53,7 @@ function writeMetrics(success: boolean, seconds: number) {
   renameSync(tmp, `${OUT_DIR}/ledger_write_probe.prom`)
 }
 
-const started = Date.now()
+const started = performance.now() // not the wall clock, which a time correction moves
 let success = false
 let detail = ''
 try {
@@ -81,7 +81,7 @@ try {
   detail = error instanceof Error ? error.message : String(error)
 }
 
-const seconds = (Date.now() - started) / 1000
+const seconds = (performance.now() - started) / 1000
 writeMetrics(success, seconds)
 if (success) {
   console.log(`ledger write probe OK: ${detail} in ${seconds.toFixed(1)}s`)

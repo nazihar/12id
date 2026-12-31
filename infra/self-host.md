@@ -188,7 +188,9 @@ docker login ghcr.io -u <the account name 12iD gave you>      # the token at the
   it in time, then `docker login` again.
 - Docker keeps it readable in `~/.docker/config.json` (this user only). It can only read these packages. To leave none on the
   server between upgrades: `docker logout ghcr.io`.
-- The images are 21, about 10 GB on disk; fetching them took 5 minutes on our server.
+- **Keep the token off the server too**, with the offline key: a new server after a disaster needs both.
+- The images are 21, about 10 GB on disk; fetching them took 5 minutes on our server. `infra/scripts/init.sh images` fetches them
+  all beforehand; for a rehearsal without network that is needed.
 
 **Without internet: the offline kit.** Bring the kit to the host, then, before `init.sh check`:
 ```sh
@@ -215,7 +217,7 @@ Set `EDGE_TLS` in your environment file:
 | `files` | your own | one certificate covering the six hostnames (SANs or a wildcard), full chain first, as `/opt/12id/tls/fullchain.pem` and `privkey.pem` (root-only directory; `EDGE_TLS_DIR` to move it) |
 
 **A certificate from your own CA** (not a public one):
-- set `EDGE_CA_FILE` to your CA's certificate (PEM) on the host: the services that call these hostnames
+- set `EDGE_CA_FILE` to your CA's certificate (PEM) on the host, readable by everyone (`chmod 644`): the services that call these hostnames
   themselves (the agents, monitoring, webhooks to your own backends, mail) trust it;
 - **every app must trust it too**: its network security config names the CA (the SDK guide, "Genesis
   trust"). An app without it cannot connect at all;
@@ -357,7 +359,8 @@ and is for tests only.
   It brings back everything, your own ledger included. Add `PUBLIC_IP=<address>` if the new server is reached on another
   one, then point the names there. **The lost server must never come back** next to the new one: each would write a
   ledger of its own, and they no longer agree. What happened after the backup is lost; `infra/runbooks/disaster-recovery.md` says what that means.
-- **Rehearse it** once before real users, on a machine that cannot reach the running server.
+- **Rehearse it** once before real users, on a machine without any network: `infra/runbooks/disaster-recovery.md`,
+  "Rehearsing the whole host".
 
 ## 12. Upgrades
 
@@ -401,7 +404,8 @@ A release that changes the validators' image says so; `upgrade` then prints how 
 - **Revocation alerts:** `RevocationChangesStuck` (critical: a revoke, suspend or reinstate not on the ledger
   after 5 minutes, so verifiers still accept a credential the organisation revoked), `RevocationRegistryFailing`
   and `RevocableDefinitionCannotIssue` (an organisation's offers are refused until a registry with room is
-  active; publishing its credential definition again resumes one). `infra/runbooks/platform-api.md` has the
+  active. agent-service starts one by itself; if that failed, the next offer or publishing its credential
+  definition again resumes it). `infra/runbooks/platform-api.md` has the
   checks.
 
 ## 14. Runbooks in the bundle

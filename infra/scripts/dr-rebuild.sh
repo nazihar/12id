@@ -13,14 +13,17 @@
 #   BACKUP        one backup directory (default: the newest under $BACKUPS/daily)
 #   PUBLIC_IP     only when the new host is reached on another address than the lost one
 #   REPO          only for backups without settings.tar.gz.age (before 0.16): a copy of the repo with infra/env/<env>
-#   REHEARSAL=1   no public DNS or certificate here: the hostnames point at 127.0.0.1, Caddy signs its own certificates
+#   REHEARSAL=1   a test on a machine without any network, while the real host keeps running: the hostnames lead to this
+#                 machine, Caddy signs its own certificates. The backup holds the live ledger keys, mail password and
+#                 webhooks, so cut the machine off before you start; it refuses to run where the real host answers.
+#                 Have the images here first (offline-kit.sh load, or init.sh images)
 #
 # Steps, in order (`all` runs them):
 #   prep      settings, a new host age key, every sops file re-keyed to it, the genesis and its signing key, tails files
 #   ledger    the validators' volumes from the backup, then the validators, then the edge with the genesis
 #   restore   the two Postgres instances, roles, every dump, roles again
 #   deploy    every stack, in the bring-up order
-#   check     row counts, then init.sh timers and verify (REHEARSAL=1: edge probes only)
+#   check     row counts, then init.sh timers and verify (REHEARSAL=1: verify only; it cannot sign in to the mail server)
 set -euo pipefail
 
 export PATH="$PATH:/usr/local/bin"
@@ -53,8 +56,16 @@ setting() { sed -n "s/^$1=//p" "$ENV_FILE" | tail -1; }
 put() { sed -i "/^$1=/d" "$ENV_FILE"; printf '%s=%s\n' "$1" "$2" >> "$ENV_FILE"; }
 deploy() { # quiet unless it fails
   local out
-  out="$("$S/deploy.sh" "$@" 2>&1)" || { tail -20 <<< "$out" >&2; die "deploy.sh $* failed"; }
+  out="$("$S/deploy.sh" "$@" 2>&1)" || { tail -20 <<< "$out" >&2; failed_jobs "$1"; die "deploy.sh $* failed"; }
 }
+failed_jobs() { # Compose only says that a job failed; the job's own log says why
+  local id
+  for id in $(docker ps -aq --filter "label=com.docker.compose.project=$1" --filter status=exited); do
+    [ "$(docker inspect -f '{{.State.ExitCode}}' "$id")" != 0 ] || continue
+    { echo "--- docker logs $(docker inspect -f '{{.Name}}' "$id" | tr -d /)"; docker logs --tail 20 "$id" 2>&1; } >&2
+  done
+}
+rehearsal_hosts() { for h in CONSOLE_HOST API_HOST AGENT_HOST MEDIATOR_HOST GENESIS_HOST VDR_HOST; do setting "$h"; done; }
 wait_healthy() {
   local c n
   for c in "$@"; do
@@ -67,7 +78,7 @@ wait_healthy() {
 }
 
 stage_prep() {
-  local f h hosts="" kept new old rule
+  local f h s v t overlay hosts kept new old rule
   [ ! -e "$R/secrets/age.key" ] || die "$R/secrets/age.key exists: this host already holds an installation. Use a fresh one"
   (cd "$B" && sha256sum -c --quiet SHA256SUMS) || die "$B is damaged; take another backup"
   say "backup $B: checksums ok"
@@ -87,6 +98,9 @@ stage_prep() {
     fi
   fi
   [ -f "$ENV_FILE" ] || die "no $ENV_FILE: this backup has no settings, name a copy of them with REPO="
+  if [ "${REHEARSAL:-}" = 1 ] && timeout 5 bash -c "exec 3<> /dev/tcp/$(setting PUBLIC_IP)/443" 2> /dev/null; then
+    die "this machine reaches $(setting PUBLIC_IP), where the real installation runs. Cut its network, then rehearse on a fresh machine"
+  fi
 
   # A new host key takes the lost one's place in this environment's rule: the first recipient.
   mkdir -p "$R/secrets" && chmod 700 "$R/secrets"
@@ -128,10 +142,26 @@ stage_prep() {
     fi
   fi
   if [ "${REHEARSAL:-}" = 1 ]; then
-    for h in CONSOLE_HOST API_HOST AGENT_HOST MEDIATOR_HOST GENESIS_HOST VDR_HOST; do hosts+=" $(setting $h)"; done
-    for h in $hosts; do sudo sed -i "/[[:space:]]$h\([[:space:]]\|$\)/d" /etc/hosts; done
-    echo "127.0.0.1$hosts" | sudo tee -a /etc/hosts > /dev/null
+    hosts="$(rehearsal_hosts)"
+    # Written in place: in a container /etc/hosts is a mount, which sed -i cannot replace.
+    t="$(mktemp)"; cp /etc/hosts "$t"
+    for h in $hosts; do sed -i "/[[:space:]]$h\([[:space:]]\|$\)/d" "$t"; done
+    echo "127.0.0.1 $(echo $hosts)" >> "$t"
+    sudo cp "$t" /etc/hosts; rm -f "$t"
     put EDGE_TLS internal
+    sed -i '/^EDGE_CA_FILE=/d' "$ENV_FILE"    # Caddy's own, once it runs (stage_ledger)
+    # Containers do not read /etc/hosts: an overlay per stack gives them the names.
+    for s in mediator agent ledger biometric platform console monitoring; do
+      overlay="$R/infra/env/$ENV/compose.$s.yml"
+      [ ! -e "$overlay" ] || { say "WARN $overlay exists: add the hostnames to its services as extra_hosts (host-gateway) yourself"; continue; }
+      v="$("$S/deploy.sh" "$s" --profile '*' config --services 2> /dev/null)" || die "cannot list the services of $s"
+      { echo "services:"
+        for v in $v; do
+          printf '  %s:\n    extra_hosts:\n' "$v"
+          for h in $hosts; do printf '      - "%s:host-gateway"\n' "$h"; done
+        done; } > "$t"
+      cp "$t" "$overlay"; rm -f "$t"
+    done
     say "rehearsal: hostnames on 127.0.0.1, Caddy's own CA (EDGE_TLS=internal)"
   fi
   printf 'ENV=%s\n' "$ENV" | sudo tee /etc/default/12id > /dev/null
@@ -160,6 +190,18 @@ stage_ledger() {
     say "no validators in this backup: an existing network, nothing to restore"
   fi
   deploy edge up -d    # serves the genesis, which the agents fetch at their start
+  if [ "${REHEARSAL:-}" = 1 ]; then
+    n=0
+    until docker exec edge-caddy-1 test -s /data/caddy/pki/authorities/local/root.crt 2> /dev/null; do
+      n=$((n + 1)); [ "$n" -lt 60 ] || die "Caddy made no certificate authority within a minute (docker logs edge-caddy-1)"
+      sleep 1
+    done
+    [ -d "$R/tls" ] || sudo install -d -m 700 "$R/tls"
+    # Readable by everyone: the services run as an ordinary user.
+    docker exec edge-caddy-1 cat /data/caddy/pki/authorities/local/root.crt | sudo install -m 644 /dev/stdin "$R/tls/rehearsal-ca.pem"
+    put EDGE_CA_FILE "$R/tls/rehearsal-ca.pem"
+    say "the services trust Caddy's own CA"
+  fi
 }
 
 stage_restore() {
@@ -182,7 +224,7 @@ stage_restore() {
   "$S/pg-roles.sh" all 2>&1 | tail -3
   # Revocation (implement/32): a registry's next free slot rolled back with the backup, so a slot handed out
   # after it could be handed out again, and revoking one credential would revoke both. Retire every registry that
-  # was active; issuing continues on new ones (each costs two ledger writes).
+  # was active; agent-service makes a new one for each definition when it starts (two ledger writes each).
   docker exec agent-agent-postgres-1 psql -U postgres -d agent_service -qtAc \
     "update revocation_registries set status = 'full', updated_at = now() where status = 'active' returning tag" 2> /dev/null \
     | wc -l | xargs -I{} echo "revocation registries retired after the restore: {}"
@@ -208,24 +250,13 @@ stage_check() {
     "mediator-postgres-1|drizzle|select count(*) from \"DidcommMediation\""
     "mediator-postgres-1|message_pickup|select count(*) from queued_message"
   )
-  local c container db q u ca cacert=()
+  local c container db q
   for c in "${checks[@]}"; do
     IFS='|' read -r container db q <<< "$c"
     say "$db: $q = $(docker exec "$container" psql -U postgres -d "$db" -Atc "$q")"
   done
-  if [ "${REHEARSAL:-}" != 1 ]; then
-    "$S/init.sh" timers
-    "$S/init.sh" verify
-    return
-  fi
-  docker ps --format '{{.Names}}\t{{.Status}}' | sort
-  ca="$(mktemp)"
-  docker exec edge-caddy-1 cat /data/caddy/pki/authorities/local/root.crt > "$ca" 2> /dev/null && cacert=(--cacert "$ca")
-  for u in "https://$(setting GENESIS_HOST)/$(setting GENESIS_VERSION)/pool_transactions_genesis" "https://$(setting MEDIATOR_HOST)/health" \
-           "https://$(setting AGENT_HOST)/readyz" "https://$(setting API_HOST)/v1/health" "https://$(setting API_HOST)/v1/ledger" \
-           "https://$(setting CONSOLE_HOST)/api/health" "https://$(setting VDR_HOST)/genesis"; do
-    printf '%s %s\n' "$(curl -s -o /dev/null -m 15 "${cacert[@]}" -w '%{http_code}' "$u")" "$u"
-  done
+  [ "${REHEARSAL:-}" = 1 ] || "$S/init.sh" timers
+  "$S/init.sh" verify
 }
 
 case "$STAGE" in
