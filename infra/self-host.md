@@ -364,8 +364,18 @@ and is for tests only.
 
 ## 12. Upgrades
 
-1. Read the release notes.
-2. Unpack the new release beside the running one, as the deploy user:
+**What is away during an upgrade** (measured on our own server; 3 to 5 minutes in all, a backup included):
+
+| Part | Away | What people notice |
+|---|---|---|
+| Mediators | not at all: one is replaced after the other | an open app reconnects |
+| agent-service, and the API that depends on it | about 15 seconds | a card or a proof has to be tried again |
+| API | about 10 seconds more | your backend gets an error and must repeat the request; webhooks arrive late, not never |
+| Console, edge | a few seconds | reload the page |
+
+If the release brings a new Postgres image, the databases restart too, and everything is away for about a minute.
+
+1. Unpack the new release beside the running one, as the deploy user:
    ```sh
    sha256sum -c 12id-X.Y.Z.sha256
    mkdir -p /opt/12id/releases/X.Y.Z
@@ -374,12 +384,14 @@ and is for tests only.
    ```
    With the offline kit, `verify` it, then instead of the last line:
    `infra/scripts/offline-kit.sh load <kit> --release-env-out /opt/12id/releases/X.Y.Z/release.env`
-3. Run the new release's own script:
+2. Read `/opt/12id/releases/X.Y.Z/infra/release-notes.md`: what changes, and if there are new settings or secrets.
+3. Run the new release's own script, inside `tmux`, so that a lost SSH connection does not stop it half-way:
    ```sh
+   tmux new -s upgrade        # after a lost connection: tmux attach -t upgrade
    /opt/12id/releases/X.Y.Z/infra/scripts/init.sh upgrade
    ```
    It fetches the images before it changes anything, makes a backup, asks for new secrets if the release has any, restarts
-   the services in order and runs `verify`. Plan for a few minutes in which a request may have to be repeated.
+   the services in order and runs `verify`. If it stops, run it again once the cause is fixed: what is done stays done.
 4. **The way back** is the command it prints at the end, and also if it fails: `… init.sh upgrade --to
    /opt/12id/releases/<the previous version>`. Database changes stay compatible with the release before, so no restore is
    needed.
