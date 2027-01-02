@@ -39,10 +39,10 @@ jobs:
       - name: The release must have notes (infra/release-notes.md)
         run: |
           version="${TAG#v}"
-          awk -v h="## ${version%%-rc.*}" '$0 == h { on = 1; next } /^## / { on = 0 } on' infra/release-notes.md > notes.md
-          grep -q . notes.md || { echo "::error::infra/release-notes.md has no section ${version%%-rc.*}"; exit 1; }
+          awk -v h="## ${version%%-rc.*}" '$0 == h { on = 1; next } /^## / { on = 0 } on' infra/release-notes.md > "$RUNNER_TEMP/notes.md"
+          grep -q . "$RUNNER_TEMP/notes.md" || { echo "::error::infra/release-notes.md has no section ${version%%-rc.*}"; exit 1; }
           printf '\n---\nImages `ghcr.io/nazihar/12id-*:%s`; their digests are in `release-%s.env`. Upgrade: `infra/self-host.md` section 12.\n' \
-            "$version" "$version" >> notes.md
+            "$version" "$version" >> "$RUNNER_TEMP/notes.md"
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
       - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
         with:
@@ -74,5 +74,5 @@ jobs:
           prerelease=""
           if [[ "$TAG" == *-rc.* ]]; then prerelease="--prerelease"; fi
           gh release create "$TAG" $prerelease --title "$TAG" \
-            --notes-file notes.md \
+            --notes-file "$RUNNER_TEMP/notes.md" \
             "12id-bundle-${TAG#v}.tar.gz" "release-${TAG#v}.env" "12id-${TAG#v}.sha256"
