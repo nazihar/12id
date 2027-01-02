@@ -368,7 +368,7 @@ and is for tests only.
 
 | Part | Away | What people notice |
 |---|---|---|
-| Mediators | not at all: one is replaced after the other | an open app reconnects |
+| Mediators | not at all: one is replaced after the other | an open app loses its connection up to three times and connects again |
 | agent-service, and the API that depends on it | about 15 seconds | a card or a proof has to be tried again |
 | API | about 10 seconds more | your backend gets an error and must repeat the request; webhooks arrive late, not never |
 | Console, edge | a few seconds | reload the page |

@@ -300,5 +300,20 @@ address, each closed only their own connection; both mediators kept running. Pro
    this way back has it; the release notes say so.
 5. `upgrade` shows each fetched stack and the names of the changed files.
 
-**Not tested:** the one-by-one replacement with the real mediators (staging's next deploy), and that an open app reconnects without a
-fault during it.
+
+## 0.16.2 on staging and production (2027-01-02)
+The one-by-one replacement with the real mediators. All seven staging checks pass on 0.16.2-rc.1; production's upgrade took
+4 min 2 s, `verify` passes, all row counts are unchanged. Asked once a second from outside:
+
+| | Staging | Production |
+|---|---|---|
+| Mediator | 1 of 3,444 requests failed | 1 of 261 |
+| An open WebSocket | cut twice, back in 0.3 s and 0.8 s | cut three times, back in 0.3 s, 0.6 s and 1.1 s |
+| API health | not measured | failing 17 s, then 9 s, then 1 s |
+| Demo website | not measured | 1 of 261 |
+
+The single failures are the edge's own restart. The WebSocket was a test program's, not a phone's.
+
+**Open, small:** a mediator does not react to the stop signal (Node is process 1, without an init process), so Docker kills it
+after 10 s. That makes an upgrade about 20 s longer and cuts connections instead of closing them. `init: true` in
+`compose.mediator.yml` would probably shorten it; not tried.
