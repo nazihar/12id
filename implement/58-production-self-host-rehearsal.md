@@ -1,6 +1,6 @@
 # Production as a rehearsal of a client's install: plan
 
-**Status (2026-12-31):** S1 to S4 and S6 are done: the demo runs on production, and Demo app 21 is released. S5: the restore is proven on a throwaway machine (findings 59), and its fixes wait for the next platform release. Left: the upgrade to that release.
+**Status (2027-01-02):** S1 to S6 are done. The demo runs on production with Demo app 21. S5: the restore is proven on a throwaway machine, and production went to 0.16.1, back to 0.16.0 and forward again (findings 59). What the upgrade showed is fixed for the next platform release.
 S1 is done and S2 is built and tested on throwaway servers (`59-production-self-host-rehearsal-findings.md`), `v0.16.0-rc.1` on staging since 2026-12-29. The Android SDK 0.7.0 passed on a phone, reading the ledger over HTTPS, the same day. Both were released on 2026-12-29: platform `v0.16.0` and SDK `sdk-android-v0.7.0`. The iOS SDK is not released yet. Nazihar agreed to the idea on 2026-12-27; the choices in "Open" are
 theirs. Evidence goes in `59-production-self-host-rehearsal-findings.md`. This replaces W5 and the go-live gate of
 [`18-phase-9-production.md`](18-phase-9-production.md).

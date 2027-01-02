@@ -394,7 +394,7 @@ If the release brings a new Postgres image, the databases restart too, and every
    the services in order and runs `verify`. If it stops, run it again once the cause is fixed: what is done stays done.
 4. **The way back** is the command it prints at the end, and also if it fails: `… init.sh upgrade --to
    /opt/12id/releases/<the previous version>`. Database changes stay compatible with the release before, so no restore is
-   needed.
+   needed. It interrupts as much as an upgrade, and makes a backup too.
 
 A release that changes the validators' image says so; `upgrade` then prints how to replace them one at a time.
 

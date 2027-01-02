@@ -1058,7 +1058,7 @@ With the offline kit, instead of the second line: offline-kit.sh load <kit> --re
   trap - EXIT
   say ""
   say "$ENV runs $new_version."
-  [ "$old_version" = "$new_version" ] || say "To go back to $old_version: $back"
+  [ "$old_version" = "$new_version" ] || say "To change to $old_version again: $back"
   if [ "$(state_value ledger-mode)" = new ] && [ "$(node_image "$kept/release.env")" != "$(node_image "$new/release.env")" ]; then
     say "The validators have a new image too. Replace them one at a time, each healthy before the next:"
     say "  for n in 1 2 3 4; do infra/scripts/deploy.sh ledger-nodes up -d --no-deps --wait node\$n || break; done"
