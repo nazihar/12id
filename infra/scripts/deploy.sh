@@ -140,5 +140,23 @@ if [ "$STACK" = agent ] || [ "$STACK" = edge ]; then
   [ -s "$recorded" ] || echo "$tails_url" | sudo tee "$recorded" >/dev/null
 fi
 
-docker compose --project-directory "$BUNDLE" "${files[@]}" \
-  --env-file "$ENV_FILE" --env-file "$RELEASE_FILE" "$@"
+run_compose() {
+  docker compose --project-directory "$BUNDLE" "${files[@]}" --env-file "$ENV_FILE" --env-file "$RELEASE_FILE" "$@"
+}
+
+# A plain `up` of the whole mediator stack while both replicas run: one replica after the other. Compose stops every
+# container it will replace before it starts the first new one, so phones had no mediator for 15 s (implement/59, S5).
+one_by_one() {
+  local arg
+  [ "$STACK" = mediator ] && [ "$1" = up ] || return 1
+  for arg in "${@:2}"; do case "$arg" in --force-recreate) return 1 ;; -*) ;; *) return 1 ;; esac; done
+  [ "$(run_compose ps -q --status running mediator-1 mediator-2 | wc -l)" = 2 ]
+}
+if one_by_one "$@"; then
+  before="$(run_compose ps -q mediator-1)"
+  run_compose "$@" mediator-1
+  run_compose up -d --no-deps --wait mediator-1
+  # The edge leaves a replica that refused a connection alone for 30 s (the Caddyfile's fail_duration).
+  if [ "$(run_compose ps -q mediator-1)" != "$before" ]; then sleep "${REPLICA_PAUSE:-35}"; fi
+fi
+run_compose "$@"
