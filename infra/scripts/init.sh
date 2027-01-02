@@ -1009,12 +1009,13 @@ With the offline kit, instead of the second line: offline-kit.sh load <kit> --re
   [ -n "$old_version" ] && [ -n "$new_version" ] || die "a release.env names no VERSION"
   step_title "upgrade ($ENV) $old_version -> $new_version"
 
-  say "  1. images, before anything changes"
+  say "  1. images, before anything changes (a few minutes)"
   for s in "${STACKS[@]}"; do
     BUNDLE="$new/infra/compose" RELEASE_FILE="$new/release.env" "$S/deploy.sh" "$s" pull -q >> "$LOG" 2>&1 || {
       tail -5 "$LOG" >&2
       die "cannot pull $s's images of $new_version; nothing was changed (the registry login, or the offline kit is not loaded)"
     }
+    say "     $s"
   done
 
   say "  2. backup"
@@ -1039,9 +1040,10 @@ With the offline kit, instead of the second line: offline-kit.sh load <kit> --re
   say "  3. files"
   changed="$(install_release "$new")"
   say "     $(grep -c . <<< "$changed" || true) changed"
+  [ -z "$changed" ] || sed 's/^/       /' <<< "$changed"
   step_secrets
 
-  say "  4. services"
+  say "  4. services (the two mediators one after the other, about 1.5 minutes)"
   quiet deploy mediator up -d; say "     mediator"
   "$S/check-mediator-tables.sh" --after-start | tail -1 | sed 's/^/     /'
   for s in "${STACKS[@]:1}"; do quiet deploy "$s" up -d; say "     $s"; done
