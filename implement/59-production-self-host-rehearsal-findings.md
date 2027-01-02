@@ -271,3 +271,34 @@ two proof requests, and the card was revoked.
 **Not tested:** `all` in one go with the fixed script (its steps were run one by one), `init.sh images`, the fixes in a built
 image (the sources were mounted), a console sign-in on the copy, and what needs the outside: the face check, webhooks, mail,
 a real phone.
+
+## S5: the upgrade, back and forward (2027-01-02)
+Production from 0.16.0 to 0.16.1 by section 12 of the guide, then back to 0.16.0 and forward again, each asked for by Nazihar.
+Every 2 s the mediator, the API and the demo were asked from outside.
+
+| | Upgrade | Back to 0.16.0 | Forward again |
+|---|---|---|---|
+| Time | 3 min 13 s (69 s of it fetching images) | 2 min 12 s | 2 min |
+| Mediator away | 15 s | 15 s | 21 s, then 2 s |
+| API health failing | 16 s, then 8 s | 16 s, then 10 s | 16 s, 8 s, 2 s |
+| Demo website away | no failure seen | no failure seen | 2 s |
+
+After each: `verify` passes, every service runs that release's digests, none restarted by itself, all row counts unchanged. Only
+the ledger grew, by the 5 write tests. It ended on 0.16.1. Neither direction moved a file away.
+
+**Before it, on staging (0.16.1-rc.1):** the seven checks pass. 8 messages that are too large or faulty, sent through the public
+address, each closed only their own connection; both mediators kept running. Production was not sent any.
+
+**Found:**
+1. **Both mediators were away at once.** Compose stops every container it will replace before it starts the first new one, so the
+   start order does not help. `deploy.sh` now replaces one, waits until the edge uses it again, then the other. Tried with
+   stand-in services behind the same Caddy settings: 1 of 9 requests failed the old way (5 s), none of 204 the new. It adds 35 s.
+2. The release had no notes, though the guide says to read them: `infra/release-notes.md`, in the bundle and on the release.
+   A release without a section there is refused.
+3. The guide did not say what is away or for how long, nor that a lost SSH connection ends the upgrade: a table, and `tmux`.
+4. On 0.16.0 the backup user can read none of the backups, also those made before. Upgrading again repairs it. Only
+   this way back has it; the release notes say so.
+5. `upgrade` shows each fetched stack and the names of the changed files.
+
+**Not tested:** the one-by-one replacement with the real mediators (staging's next deploy), and that an open app reconnects without a
+fault during it.

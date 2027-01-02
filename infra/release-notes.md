@@ -16,7 +16,7 @@ What a release changes for the one who runs 12iD. Newest first. How to upgrade: 
   Before, no new cards of that definition could be issued after a restore until it was published again.
 - `dr-rebuild.sh` with `REHEARSAL=1` runs without internet. `init.sh images` fetches all images before a restore.
 - `host-setup.sh` no longer restarts Docker on a server that is already set up. The backup machine has its own user,
-  `12id-backup`. If you go back to 0.16.0, that user cannot read the backups made there until you upgrade again.
+  `12id-backup`. If you go back to 0.16.0, that user can read no backup until you upgrade again.
 
 ## 0.16.0
 **New settings:** `INTERNAL_NETWORKS`, `EDGE_TRUSTED_PROXIES`, `LEDGER_READS`. An installation without them works as before.
