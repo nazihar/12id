@@ -6,9 +6,9 @@ name: ci-infra
 on:
   push:
     branches: [master]
-    paths: ['infra/compose/**', 'infra/build/caddy/**', 'infra/runbooks/**', 'infra/self-host.md', 'infra/scripts/**', 'infra/ci/**', 'infra/env/**', '.github/workflows/ci-infra.yml']
+    paths: ['infra/compose/**', 'infra/build/caddy/**', 'infra/runbooks/**', 'infra/self-host.md', 'infra/release-notes.md', 'infra/scripts/**', 'infra/ci/**', 'infra/env/**', '.github/workflows/ci-infra.yml']
   pull_request:
-    paths: ['infra/compose/**', 'infra/build/caddy/**', 'infra/runbooks/**', 'infra/self-host.md', 'infra/scripts/**', 'infra/ci/**', 'infra/env/**', '.github/workflows/ci-infra.yml']
+    paths: ['infra/compose/**', 'infra/build/caddy/**', 'infra/runbooks/**', 'infra/self-host.md', 'infra/release-notes.md', 'infra/scripts/**', 'infra/ci/**', 'infra/env/**', '.github/workflows/ci-infra.yml']
   workflow_dispatch:
 
 permissions:
@@ -38,7 +38,7 @@ jobs:
       - name: The client's documents do not name our own servers
         run: |
           # The same exclusions as the bundle's in release-images.yml.
-          if grep -rnE 'naziharitsolution|123\.176\.' infra/self-host.md infra/env/template.env infra/scripts infra/runbooks \
+          if grep -rnE 'naziharitsolution|123\.176\.' infra/self-host.md infra/release-notes.md infra/env/template.env infra/scripts infra/runbooks \
             --exclude=reference-demo.md --exclude=staging-from-github.md --exclude=customer-access.md --exclude=production-bringup.md; then exit 1; fi
       - name: Every stack renders
         env:

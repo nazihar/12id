@@ -58,8 +58,8 @@ install_packages() {
 }
 say "== tools"
 [ "$family" = redhat ] || apt-get -q update > /dev/null || say "note: apt-get update failed; going on with what is there"
-if [ "$family" = redhat ]; then needed=(curl openssl python3 tar gzip sudo iproute util-linux gawk ca-certificates)
-else needed=(curl openssl python3 tar gzip sudo iproute2 util-linux gawk ca-certificates); fi
+if [ "$family" = redhat ]; then needed=(curl openssl python3 tar gzip sudo iproute util-linux gawk ca-certificates tmux)
+else needed=(curl openssl python3 tar gzip sudo iproute2 util-linux gawk ca-certificates tmux); fi
 missing=()
 for package in "${needed[@]}"; do
   if [ "$family" = redhat ]; then rpm -q --whatprovides "$package" > /dev/null 2>&1 || missing+=("$package")
